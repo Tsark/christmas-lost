@@ -90,6 +90,8 @@ function init() {
     game, get player() { return player; }, get world() { return world; }, combat, art, chat, ui, Player,
     get weather() { return weather; }, save: () => save(), loadSave: () => loadSave(),
     startBoss: (z, remote) => startBoss(z, remote), onKeyRemote: (id) => onKeyRemote(id),
+    respawnMember: (enc, i) => combat.spawnMember(enc, i, 1 + 0.15 * (player.level - 1) + 0.3 * game.keys, partyScale(game.partySize)),
+    onJoined: () => onJoined(),
     enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
@@ -1057,9 +1059,13 @@ function manageEncounters() {
     // only the lone first elf exists until Santa has seen the cave door
     const active = enc.first ? !game.flags.firstDone : !!game.flags.sawDoor;
     if (!active) continue;
-    // fallen elves come back two minutes later, but only while Santa is away from the spot
+    // the clearing is a safe place: no groups gather within a stone's throw of the campfire
+    if (Math.hypot(enc.x - world.hub.x, enc.y - world.hub.y) < world.hub.r + 320) continue;
+    // fallen elves come back two minutes later, but only while Santa (and every friend) is away from
+    // the spot. In someone else's world the host decides when they come back.
     const d = Math.hypot(enc.x - player.x, enc.y - player.y);
-    if (!enc.first && enc.dead && d > 600) {
+    const guest = mp && mp.isGuest(), dAll = mp && mp.net.active ? mp.nearestPlayer(enc.x, enc.y) : d;
+    if (!enc.first && enc.dead && dAll > 600 && !guest) {
       enc.dead.forEach((dead, i) => {
         if (!dead || game.playT - (enc.deadAt?.[i] ?? game.playT) < RESPAWN_SECONDS) return;
         enc.dead[i] = false;
@@ -1067,8 +1073,10 @@ function manageEncounters() {
       });
     }
     const allDead = enc.dead && enc.dead.length && enc.members.every((_, i) => enc.dead[i]);
-    if (!enc.spawned && d < 520 && !allDead && !game.bossFight) combat.spawnEncounter(enc, scale, party);
-    else if (enc.spawned && d > 900 && !combat.enemies.some((e) => e.enc === enc && e.state !== 'idle')) combat.despawn(enc);
+    // the host keeps foes awake near any player, so it always knows about the fights its friends are in
+    const dNear = guest ? d : dAll;
+    if (!enc.spawned && dNear < 520 && !allDead && !game.bossFight) combat.spawnEncounter(enc, scale, party);
+    else if (enc.spawned && dNear > 900 && !combat.enemies.some((e) => e.enc === enc && e.state !== 'idle')) combat.despawn(enc);
   }
 }
 
@@ -1199,6 +1207,22 @@ function onKey(id) {
   ];
   if (game.keys === 6) lines.push('All six keys! The ice cave is waiting.');
   dialog.show(lines);
+}
+
+// joining a friend's world: start at the clearing (no foes there), and at level 2 at least, so a
+// brand-new Santa can pick an ability path straight away
+function onJoined() {
+  const h = world.hub;
+  player.x = h.x + 46; player.y = h.y + 70; player.vx = player.vy = 0; player.dead = false; player.hp = player.maxHp;
+  for (const s of combat.sentries) { s.x = player.x + 20; s.y = player.y + 6; }
+  game.checkpoint = { x: Math.round(h.x), y: Math.round(h.y + 40) };
+  game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
+  if (player.level < 2) {
+    while (player.level < 2) player.addXp(player.xpNeeded() - player.xp);
+    refreshSkillUi();
+    setTimeout(() => ui.banner(`Level 2! Press ${input.touchMode ? 'the i button' : shortKey('menu')} to choose an ability path.`), 1800);
+  }
+  save();
 }
 
 // a friend picked up a guardian's key in this (the host's) world

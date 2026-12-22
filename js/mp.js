@@ -9,7 +9,7 @@
 import { Net, prettyCode } from './net.js';
 import { drawBubble } from './chat.js';
 
-const STATE_HZ = 15, WORLD_HZ = 10, FLAGS_EVERY = 1.5;
+const STATE_HZ = 15, WORLD_HZ = 10, FLAGS_EVERY = 1.5, ENCS_EVERY = 1;
 const STATE_KEYS = ['x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging'];
 const round = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
 
@@ -44,7 +44,7 @@ export function createMultiplayer(H) {
   const net = new Net();
   const remotes = new Map(); // id -> { pl, name, tx, ty, bubble, seen }
   const M = { net, remotes, name: 'Santa', hostFlags: null, ownSave: null };
-  let tState = 0, tWorld = 0, tFlags = 0, lastFlagsJson = '', applying = false;
+  let tState = 0, tWorld = 0, tFlags = 0, tEncs = 0, lastFlagsJson = '', lastEncsJson = '', applying = false;
 
   const P = () => H.player, G = H.game, C = H.combat;
   // only the Santas in the same place as us (the forest, or the ice cave)
@@ -132,6 +132,40 @@ export function createMultiplayer(H) {
     return best || me;
   };
 
+  // which roadside foes are down, as the host sees it: { encounterId: [member indexes] }
+  function encDead() {
+    const o = {};
+    for (const enc of H.world.encounters) {
+      if (!enc.dead) continue;
+      const l = []; enc.dead.forEach((d, i) => { if (d) l.push(i); });
+      if (l.length) o[enc.id] = l;
+    }
+    return o;
+  }
+  // a guest's world follows the host's: foes the host has down are gone here too, and foes the
+  // host has brought back (its two-minute respawn) come back here as well
+  function applyEncDead(o) {
+    M.hostEncs = o;
+    const now = G.playT || 0;
+    for (const enc of H.world.encounters) {
+      const want = new Set(o[enc.id] || []);
+      enc.dead = enc.dead || []; enc.deadAt = enc.deadAt || [];
+      const n = Math.max(enc.dead.length, enc.members.length + (G.partySize - 1), ...want, 0);
+      for (let i = 0; i < n; i++) {
+        const was = !!enc.dead[i], down = want.has(i);
+        if (down && !was) {
+          enc.dead[i] = true; enc.deadAt[i] = now;
+          C.enemies = C.enemies.filter((e) => { const gone = e.enc === enc && e.idx === i; if (gone && e.onRemove) e.onRemove(C); return !gone; });
+        } else if (!down && was && now - (enc.deadAt[i] ?? 0) > 4) {
+          // (a foe we only just beat here may not have reached the host yet: leave it down)
+          enc.dead[i] = false;
+          if (enc.spawned) H.respawnMember(enc, i);
+        }
+      }
+    }
+  }
+  M.nearestPlayer = (x, y) => { let d = Math.hypot(P().x - x, P().y - y); for (const r of remotes.values()) if (!r.cave) d = Math.min(d, Math.hypot(r.pl.x - x, r.pl.y - y)); return d; };
+
   function worldSnapshot() {
     const list = [];
     for (const e of C.enemies) { const id = netId(e); if (id && !e.dead) list.push([id, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.maxHp)]); }
@@ -168,7 +202,7 @@ export function createMultiplayer(H) {
       case 'hello': {
         if (!host) return;
         remoteFor(from, m.name);
-        net.send({ t: 'welcome', you: from, flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
+        net.send({ t: 'welcome', you: from, dead: encDead(), flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
         net.send({ t: 'hi', id: from, name: m.name, except: from });
         net.send({ t: 'party', n: G.partySize });
         return;
@@ -228,8 +262,11 @@ export function createMultiplayer(H) {
       case 'welcome': {
         M.hostFlags = JSON.parse(JSON.stringify(m.flags));
         G.flags = m.flags; G.keys = m.keys; lastFlagsJson = JSON.stringify(G.flags);
-        if (m.checkpoint) G.checkpoint = { ...m.checkpoint };
-        const p = P(); p.x = m.at.x + 30; p.y = m.at.y + 20; p.vx = p.vy = 0;
+        // the roadside foes are the host's: drop whatever this game had spawned, then follow the host
+        C.enemies = C.enemies.filter((e) => { if (e.enc) { if (e.onRemove) e.onRemove(C); e.enc.spawned = false; return false; } return true; });
+        for (const enc of H.world.encounters) { enc.dead = []; enc.deadAt = []; enc.spawned = false; }
+        applyEncDead(m.dead || {});
+        H.onJoined();
         H.weather.sync(m.w[0], m.w[1]);
         remoteFor('host', m.players[0][1]);
         for (const [id, name] of m.players.slice(1)) remoteFor(id, name);
@@ -242,6 +279,7 @@ export function createMultiplayer(H) {
       case 'bye': { dropRemote(m.id); return; }
       case 'party': { G.partySize = m.n; return; }
       case 'en': { if (!host) applySnapshot(m); return; }
+      case 'encs': { if (!host) applyEncDead(m.d); return; }
       default:
     }
   });
@@ -258,6 +296,13 @@ export function createMultiplayer(H) {
     tState -= dt; tWorld -= dt; tFlags -= dt;
     if (tState <= 0) { tState = 1 / STATE_HZ; net.send(myState()); }
     if (net.role === 'host' && tWorld <= 0 && remotes.size) { tWorld = 1 / WORLD_HZ; net.send(worldSnapshot()); }
+    // a guest re-checks the host's list now and then (a respawn held back for a moment gets its turn)
+    if (net.role === 'guest' && (tEncs -= dt) <= 0 && M.hostEncs) { tEncs = ENCS_EVERY; applyEncDead(M.hostEncs); }
+    if (net.role === 'host' && (tEncs -= dt) <= 0 && remotes.size) {
+      tEncs = ENCS_EVERY;
+      const d = encDead(), j = JSON.stringify(d);
+      if (j !== lastEncsJson) { lastEncsJson = j; net.send({ t: 'encs', d }); }
+    }
     if (tFlags <= 0) {
       tFlags = FLAGS_EVERY;
       const j = JSON.stringify(G.flags);
