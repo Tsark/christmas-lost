@@ -31,6 +31,8 @@ export const SPECIALS = {
   sprint: 'Dash and roll recharge 25% faster.',
   featherfall: 'Rolls are longer and safer.',
   warmth: 'A steady warmth: regenerates health.',
+  avalanche: 'For a moment after every roll, every blow lands with the weight of an avalanche: two and a half times the damage.',
+  coaleyes: 'Every few seconds its coal eyes flare, and a burning coal flies at the nearest foe.',
 };
 export const ACTIVES = {
   bells: { name: 'Sleigh-Bell Shockwave', cd: 12, desc: 'A ringing shockwave that hurts and stuns everything around Santa.' },
@@ -110,6 +112,12 @@ const LIST = [
   A('sledboots', 'Sled Boots', 4, 'boots', { armor: 3, speed: 6 }, 'featherfall', ['#c4342e', '#d4a84a']),
   A('cometboots', 'Comet Boots', 5, 'boots', { speed: 10, resist: 0.04 }, 'sprint', ['#fff1b0', '#ff8a2a']),
   A('lastmile', 'Boots of the Last Mile', 5, 'boots', { armor: 4, hp: 20, speed: 7 }, 'featherfall', ['#3a2a1a', '#ffd36b']),
+  // one of a kind: found only in the secret places (never dropped, never sold)
+  { ...A('yetimantle', "The Yeti's Mantle", 5, 'robe', { armor: 8, hp: 60, resist: 0.06 }, 'avalanche', ['#eef3f8', '#5a6a8a']), unique: true },
+  { ...A('coaltophat', 'Coal-Eyed Top Hat', 5, 'hat', { armor: 4, hp: 25, cdr: 0.08 }, 'coaleyes', ['#2a2a30', '#ff3a2a']), unique: true },
+  { ...A('firstrunners', 'Runners of the First Sleigh', 5, 'boots', { armor: 3, speed: 12, cdr: 0.06 }, 'sprint', ['#5c3a27', '#d8433b']), unique: true },
+  { ...W('wishblade', 'The Wishing Blade', 5, 'sword', { power: 21, regen: 0.6 }, 'luck', 'starfall', ['#bfe9ff', '#ffd36b']), unique: true },
+  { ...W('wishwand', 'The Wishing Wand', 5, 'wand', { power: 19, cdr: 0.1 }, 'luck', 'starfall', ['#bfe9ff', '#ffd36b']), unique: true },
 ];
 export const GEAR = Object.fromEntries(LIST.map((g) => [g.id, g]));
 
@@ -152,7 +160,7 @@ export function rollItem(minT, maxT, rnd = Math.random, slot = null) {
   for (let t = minT; t <= maxT; t++) tiers.push([t, Math.pow(0.45, t - minT)]);
   let r = rnd() * tiers.reduce((a, b) => a + b[1], 0), tier = minT;
   for (const [t, w] of tiers) { if ((r -= w) <= 0) { tier = t; break; } }
-  const pool = LIST.filter((g) => g.tier === tier && (!slot || g.slot === slot));
+  const pool = LIST.filter((g) => g.tier === tier && !g.unique && (!slot || g.slot === slot));
   return pool[Math.floor(rnd() * pool.length)].id;
 }
 
@@ -181,6 +189,7 @@ function icon(g) {
   }
   pb.outline(O);
   for (const f of after) f();
+  if (g.unique) { const w = K('#ffffff'); pb.set(1, 1, w); pb.set(0, 1, w); pb.set(2, 1, w); pb.set(1, 0, w); pb.set(1, 2, w); }
   return pb.toCanvas();
 }
 export function buildGearArt() {

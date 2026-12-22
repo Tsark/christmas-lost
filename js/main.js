@@ -140,7 +140,7 @@ function applySave(s) {
   player.x = game.checkpoint.x; player.y = game.checkpoint.y;
   for (const enc of world.encounters) if (enc.first && game.flags.firstDone) enc.dead = enc.members.map(() => true);
   // a guardian beaten before the key was picked up leaves its key waiting in the arena
-  for (const id in game.flags.defeated || {}) if (!game.flags.beat?.[id]) { const z = world.zone(id); if (z) dropKey(id, z.x, z.y); }
+  for (const id in game.flags.defeated || {}) if (!game.flags.beat?.[id] && !SECRET_IDS.includes(id)) { const z = world.zone(id); if (z) dropKey(id, z.x, z.y); }
   // saves from before rewards existed get theirs now
   for (const id in game.flags.beat || {}) grantReward(id);
   player.hp = player.maxHp;
@@ -753,14 +753,15 @@ const chat = new Chat({
 // on phones the keyboard only opens if focus happens inside the tap itself
 $('chatBtn').addEventListener('click', () => { if (game.state !== 'play') return; chat.show(); chat.input.focus(); });
 const BOSS_IDS = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'];
-const ALIAS = { car: 'sportscar', choco: 'chocolate', food: 'chocolate', smartphone: 'phone', center: 'hub', clearing: 'hub', home: 'workshop', santa: 'workshop', door: 'cave' };
+const SECRET_IDS = ['yeti', 'snowman'];
+const ALIAS = { evil: 'snowman', 'evil-snowman': 'snowman', sleigh: 'first-sleigh', pond: 'wishing-pond', hollow: 'yeti-s-hollow', garden: 'snowmen-s-garden', car: 'sportscar', choco: 'chocolate', food: 'chocolate', smartphone: 'phone', center: 'hub', clearing: 'hub', home: 'workshop', santa: 'workshop', door: 'cave' };
 const COMMANDS = {
   help: ['/help', 'list the commands'],
   tp: ['/tp <place> | /tp <x> <y> | /tp list', 'teleport'],
   keys: ['/keys <0-6|all>', 'set how many guardian keys you hold'],
   key: ['/key <guardian>', "take one guardian's key (counts as beaten)"],
   unbeat: ['/unbeat <guardian|all>', 'let a guardian be fought again'],
-  boss: ['/boss <guardian>', "teleport into a guardian's arena to fight it"],
+  boss: ['/boss <guardian|yeti|snowman>', "teleport into a guardian's (or secret boss's) arena to fight it"],
   phase: ['/phase <2|3>', 'skip the current boss to that phase'],
   god: ['/god', 'toggle invincibility'],
   noclip: ['/noclip', 'toggle walking through anything'],
@@ -787,6 +788,7 @@ function placeList() {
   const out = [{ id: 'hub', name: 'Central clearing', x: world.hub.x, y: world.hub.y }];
   for (const d of world.dests) out.push({ id: d.id, name: d.name || d.id, x: d.x, y: d.y + (d.boss ? d.r * 0.75 : 0) });
   for (const p of world.pois) out.push({ id: (p.name || '').toLowerCase().replace(/^the /, '').replace(/[^a-z]+/g, '-'), name: p.name, x: p.x, y: p.y });
+  for (const z of world.secrets) out.push({ id: z.name.toLowerCase().replace(/^the /, '').replace(/[^a-z]+/g, '-'), name: z.name + ' (secret)', x: z.x, y: z.y + (z.boss ? z.r * 0.75 : 40) });
   return out;
 }
 function findPlace(q) {
@@ -794,7 +796,7 @@ function findPlace(q) {
   const all = placeList();
   return all.find((p) => p.id === q) || all.find((p) => p.id.startsWith(q)) || all.find((p) => (p.name || '').toLowerCase().includes(q));
 }
-function bossId(q) { q = ALIAS[q] || q; return BOSS_IDS.find((b) => b === q || b.startsWith(q)); }
+function bossId(q, any = true) { q = ALIAS[q] || q; return (any ? [...BOSS_IDS, ...SECRET_IDS] : BOSS_IDS).find((b) => b === q || b.startsWith(q)); }
 function leaveFight() {
   if (!game.bossFight || game.inCave) return;
   const b = game.bossFight.boss;
@@ -853,14 +855,14 @@ function runCommand(line) {
       return `You now hold ${game.keys} of 6 keys.`;
     }
     case 'key': {
-      const id = bossId(a0);
+      const id = bossId(a0, false);
       if (!id) return 'Usage: /key <phone|mirror|laptop|car|chocolate|money>';
       if (!takeKey(id)) return 'You already have that key.';
       save();
       return `Took ${BOSS_INFO[id].name}'s key (${game.keys}/6).`;
     }
     case 'unbeat': case 'reset': {
-      const ids = a0 === 'all' ? BOSS_IDS : [bossId(a0)].filter(Boolean);
+      const ids = a0 === 'all' ? [...BOSS_IDS, ...SECRET_IDS] : [bossId(a0)].filter(Boolean);
       if (!ids.length) return 'Usage: /unbeat <guardian|all>';
       for (const id of ids) { if (game.flags.beat) delete game.flags.beat[id]; if (game.flags.defeated) delete game.flags.defeated[id]; combat.pickups = combat.pickups.filter((k) => !(k.kind === 'key' && k.id === id)); }
       game.keys = Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length;
@@ -869,12 +871,13 @@ function runCommand(line) {
     }
     case 'boss': case 'fight': {
       const id = bossId(a0);
-      if (!id) return 'Usage: /boss <phone|mirror|laptop|car|chocolate|money>';
+      if (!id) return 'Usage: /boss <phone|mirror|laptop|car|chocolate|money|yeti|snowman>';
       if (game.flags.beat) delete game.flags.beat[id];
       if (game.flags.defeated) delete game.flags.defeated[id];
       game.flags.sawDoor = true; game.flags.firstDone = true;
       game.keys = Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length;
-      const z = world.dests.find((d) => d.id === id);
+      const z = world.bossZone(id);
+      if (!z) return 'That place could not be found in this world.';
       return teleport(z.x, z.y + 12) || `Into ${BOSS_INFO[id].name}'s arena.`;
     }
     case 'phase': {
@@ -1320,7 +1323,7 @@ function manageBoss() {
     bf.here = true; world.setArena({ x: bf.zone.x, y: bf.zone.y, r: bf.zone.r * 0.9 }); sfx('roar');
   }
   if (!game.flags.sawDoor || game.state !== 'play' || game.bossFight) return;
-  for (const z of world.dests) {
+  for (const z of [...world.dests, ...world.secrets]) {
     if (!z.boss || game.flags.beat?.[z.id] || game.flags.defeated?.[z.id]) continue;
     if (Math.hypot(player.x - z.x, (player.y - z.y) * 1.25) < z.r * 0.55) { startBoss(z); return; }
   }
@@ -1356,6 +1359,7 @@ function onBossDefeated(boss) {
   game.flags.defeated = game.flags.defeated || {};
   game.flags.defeated[id] = true;
   save();
+  if (SECRET_IDS.includes(id)) { onSecretDefeated(id, boss); return; }
   dropKey(id, boss.x, boss.y + 6);
   for (let i = 0; i < 3; i++) {
     const a = -Math.PI / 2 + (i - 1) * 0.9;
@@ -1369,6 +1373,60 @@ function onBossDefeated(boss) {
   // Santa's parting words to the guardian
   if (BOSS_INFO[id]?.outro) setTimeout(() => { if (!dialog.open) dialog.show([{ who: 'Santa', text: BOSS_INFO[id].outro }]); }, 900);
 }
+// the secret bosses: no key (they are not Krampus' doing), but a one-of-a-kind treasure, and a new hero
+const SECRET_LOOT = { yeti: 'yetimantle', snowman: 'coaltophat' };
+function onSecretDefeated(id, boss) {
+  player.rewarded = player.rewarded || {};
+  if (!player.rewarded[id]) { player.rewarded[id] = true; combat.dropItem(boss.x, boss.y + 16, SECRET_LOOT[id]); }
+  else combat.dropItem(boss.x, boss.y + 16, rollItem(5, 5));
+  for (let i = 0; i < 3; i++) combat.pickups.push({ kind: 'potion', x: boss.x - 30 + i * 30, y: boss.y + 30, z: 20, vz: 110 + i * 20, t: 0 });
+  combat.pickups.push({ kind: 'star', x: boss.x + 40, y: boss.y + 4, z: 20, vz: 140, t: 0 });
+  for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2; combat.pickups.push({ x: boss.x + Math.cos(a) * 46, y: boss.y + 12 + Math.sin(a) * 20, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
+  const fresh = !profile[id];
+  profile[id] = true; saveProfile();
+  ui.banner(`${boss.T.name} is defeated!`);
+  game.victoryT = 4.5;
+  save();
+  setTimeout(() => {
+    if (dialog.open) return;
+    const lines = [{ who: 'Santa', text: BOSS_INFO[id].outro }];
+    if (fresh) lines.push(`A new hero has been unlocked: ${id === 'yeti' ? 'the Yeti' : 'the Evil Snowman'}.`);
+    dialog.show(lines);
+  }, 900);
+}
+// the two easter eggs: the First Sleigh and the Wishing Pond
+function onSecretSpot(it) {
+  player.rewarded = player.rewarded || {};
+  if (it.secret === 'firstsleigh') {
+    if (player.rewarded.firstsleigh) { dialog.show(['The old sleigh sleeps in its ice. Its runners are gone: Santa is wearing them.']); return; }
+    player.rewarded.firstsleigh = true;
+    const z = world.zone('firstsleigh');
+    combat.dropItem(z.spot.x + 26, z.spot.y + 6, 'firstrunners');
+    sfx('level', 0.8); combat.burst(z.spot.x, z.spot.y - 10, ['#ffd36b', '#ffffff', '#bfe9ff'], 30, 90);
+    dialog.show([...it.text, 'Santa works the runners free. They are light as a feather, and still warm somehow.']);
+    save();
+    return;
+  }
+  if (it.secret === 'pond') {
+    const first = !player.rewarded.pond;
+    if (player.cookies < 1) { dialog.show(['Santa has no cookies to toss. The star under the ice seems to wait patiently.']); return; }
+    player.cookies -= 1;
+    const z = world.zone('pond');
+    combat.burst(z.x, z.y, ['#ffe9a0', '#ffffff', '#bfe9ff'], 24, 70); sfx('magic', 0.8);
+    if (first) {
+      player.rewarded.pond = true;
+      const id = player.path === 'crunch' || player.char === 'reindeer' ? 'wishblade' : 'wishwand';
+      combat.dropItem(z.x, z.y + 20, id);
+      sfx('level', 0.8);
+      dialog.show(['Santa tosses a cookie onto the ice. It slides to the very middle, right above the sleeping star...', 'The ice glows from underneath. When the light fades, something lies on the ice that was not there before.']);
+    } else {
+      player.hp = player.maxHp;
+      dialog.show([['The cookie slides across the ice. The star beneath it twinkles, just once.', 'The ice hums. Santa feels warm all the way through.', 'Somewhere far off, a child laughs in their sleep.'][Math.floor(Math.random() * 3)]]);
+    }
+    save();
+  }
+}
+
 // lasting rewards: some are stat gains (saved with Santa), others come from the beaten list
 function grantReward(id) {
   player.rewarded = player.rewarded || {};
@@ -1589,6 +1647,7 @@ function update(dt) {
     else if (near.door) onDoor(near);
     else if (near.present) openPresent(near.present);
     else if (near.shop) openShop();
+    else if (near.secret) onSecretSpot(near);
     else dialog.show(near.text);
   }
   updateHudDom();

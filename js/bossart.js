@@ -189,6 +189,70 @@ function reflections(santa) {
   return { left: santa.left.map(tint), right: santa.right.map(tint) };
 }
 
+/* --------------------------------------------------------------- the Yeti (secret) */
+// A huge, shaggy white beast with a slate-blue face, long arms and small, sad eyes.
+function yeti(f, roar) {
+  const W = 72, H = 76, pb = new PixBuf(W, H);
+  const F = K('#eef3f8'), Fd = K('#c9d6e6'), Fs = K('#a9b8cc'), S = K('#5a6a8a'), Sd = K('#3a4868'), E = roar ? K('#ff6a5a') : K('#1a1a2a');
+  // legs
+  const lift = f ? 2 : 0;
+  pb.ellipse(24, 66 - lift, 9, 8, F); pb.ellipse(48, 66 - (2 - lift), 9, 8, F);
+  pb.rect(16, 70 - lift, 16, 4, S); pb.rect(40, 70 - (2 - lift), 16, 4, S);
+  // body: a shaggy mound of fur
+  pb.ellipse(36, 44, 25, 22, F);
+  for (let i = 0; i < 70; i++) { const x = 12 + ((i * 37) % 48), y = 26 + ((i * 23) % 36); pb.set(x, y, (x + y) % 3 ? Fd : Fs); pb.set(x, y + 1, Fd); }
+  // long arms hanging to the ground (raised when it roars)
+  if (roar) { pb.thick(14, 34, 4, 12, 8, F); pb.thick(58, 34, 68, 12, 8, F); pb.ellipse(4, 10, 5, 5, S); pb.ellipse(68, 10, 5, 5, S); }
+  else { pb.thick(13, 34, 8, 60 + lift, 8, F); pb.thick(59, 34, 64, 60 - lift, 8, F); pb.ellipse(8, 63 + lift, 5, 4, S); pb.ellipse(64, 63 - lift, 5, 4, S); }
+  // head with a blue face and a crest of fur
+  pb.ellipse(36, 20, 15, 13, F);
+  pb.poly([[24, 12], [30, 3], [36, 9], [42, 2], [48, 12]], F);
+  pb.ellipse(36, 23, 10, 8, S); pb.ellipse(36, 26, 7, 4, Sd);
+  pb.rect(30, 19, 3, 3, E); pb.rect(39, 19, 3, 3, E); pb.set(31, 19, roar ? K('#ffd36b') : K('#8090b0')); pb.set(40, 19, roar ? K('#ffd36b') : K('#8090b0'));
+  pb.line(28, 17, 33, 18, Sd); pb.line(44, 17, 39, 18, Sd); // worried brows
+  if (roar) { pb.rect(31, 25, 10, 6, K('#2a1a2a')); pb.rect(32, 25, 2, 2, F); pb.rect(38, 25, 2, 2, F); }
+  else pb.rect(33, 28, 6, 1, Sd);
+  pb.outline(INK);
+  return pb.toCanvas();
+}
+/* --------------------------------------------------------------- the Evil Snowman (secret) */
+// Three snowballs, a battered top hat, a long carrot nose and coal eyes that glow.
+function snowman(f, part) {
+  const W = 56, H = 80, pb = new PixBuf(W, H);
+  const S = K('#f5f8fc'), Sd = K('#c9d6e6'), Ss = K('#a9b8cc'), C = K('#2a2a30'), G = f ? K('#ff6a3a') : K('#ff3a2a');
+  const ball = (cx, cy, r) => { pb.circle(cx, cy, r, S); for (let i = 0; i < r * 3; i++) { const a = i * 2.4, rr = (i * 7) % r; pb.set(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr), (i % 3) ? Sd : S); } pb.circle(cx + r * 0.25, cy + r * 0.3, r * 0.7, S); for (let a = 0; a < 6.28; a += 0.15) pb.set(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), a > 0.3 && a < 2.8 ? Ss : Sd); };
+  if (part !== 'top') ball(28, 64, 15);
+  if (part !== 'base') ball(28, 40, 12);
+  if (part !== 'base') {
+    ball(28, 20, 10);
+    // hat
+    pb.rect(17, 10, 22, 3, C); pb.rect(20, -1, 16, 12, C); pb.rect(20, 7, 16, 2, K('#7a1e1c')); pb.set(33, 2, K('#4a4a52'));
+    // eyes, nose, a coal grin
+    pb.rect(23, 17, 3, 3, C); pb.rect(30, 17, 3, 3, C); pb.set(24, 18, G); pb.set(31, 18, G);
+    pb.line(22, 15, 26, 16, C); pb.line(34, 15, 30, 16, C);
+    pb.poly([[28, 20], [41 + f, 22], [28, 23]], K('#e8862a')); pb.set(30, 21, K('#c4621a'));
+    for (const [x, y] of [[22, 25], [25, 26], [28, 26], [31, 26], [34, 25]]) pb.set(x, y, C);
+    // a scarf, tattered
+    pb.rect(18, 29, 20, 3, K('#3f7a4a')); pb.rect(33, 31, 4, 8, K('#3f7a4a')); pb.set(34, 39, K('#24602c'));
+    // stick arms
+    pb.thick(17, 38, 5, 30 - f * 2, 1.5, K('#6a4028')); pb.thick(7, 32 - f * 2, 3, 27, 1, K('#6a4028'));
+    pb.thick(39, 38, 51, 30 + f * 2, 1.5, K('#6a4028')); pb.thick(48, 32 + f * 2, 53, 28, 1, K('#6a4028'));
+    for (const y of [36, 41, 46]) pb.rect(27, y, 2, 2, C);
+  }
+  pb.outline(INK);
+  return pb.toCanvas();
+}
+function snowling(f) {
+  const pb = new PixBuf(18, 24), S = K('#f5f8fc'), Sd = K('#c9d6e6'), C = K('#2a2a30');
+  pb.circle(9, 17, 6, S); pb.circle(9, 8, 5, S); pb.set(6, 19, Sd); pb.set(12, 15, Sd);
+  pb.rect(7, 7, 1, 2, C); pb.rect(10, 7, 1, 2, C); pb.set(7, 7, K('#ff3a2a')); pb.set(10, 7, K('#ff3a2a'));
+  pb.poly([[9, 9], [14, 10], [9, 11]], K('#e8862a'));
+  pb.thick(4, 15, 1, 12 - f, 1, K('#6a4028')); pb.thick(14, 15, 17, 12 + f, 1, K('#6a4028'));
+  pb.rect(6, 22, 2, 2, Sd); pb.rect(11, 22 - f, 2, 2, Sd);
+  pb.outline(INK);
+  return pb.toCanvas();
+}
+
 export function buildBossArt(santa) {
   return {
     phone: { ...set([phone(0, false), phone(1, false)]), glare: phone(0, true) },
@@ -199,5 +263,8 @@ export function buildBossArt(santa) {
     chocoSmall: set([choco(0, true), choco(1, true)]),
     money: set([money(0), money(1)]),
     popup: popup(), popupFlash: whiteOf(popup()), coin: coin(), bubble: bubble(), reflections: reflections(santa),
+    yeti: { ...set([yeti(0, false), yeti(1, false)]), roar: set([yeti(0, true)]) },
+    snowman: { ...set([snowman(0), snowman(1)]), top: set([snowman(0, 'top'), snowman(1, 'top')]), base: snowman(0, 'base') },
+    snowling: set([snowling(0), snowling(1)]),
   };
 }

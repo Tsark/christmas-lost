@@ -77,7 +77,7 @@ export class MapView {
     for (const z of zones) {
       if (!this.isSeen(z.x, z.y)) continue;
       const x = z.x / PX, y = z.y / PX;
-      const col = z.id === 'hub' ? '#ff9a3c' : z.id === 'workshop' ? '#d8433b' : z.id === 'cave' ? '#7fd0ff' : z.boss ? '#ff5a5a' : '#f0c94e';
+      const col = z.id === 'hub' ? '#ff9a3c' : z.id === 'workshop' ? '#d8433b' : z.id === 'cave' ? '#7fd0ff' : z.secret ? '#b48cff' : z.boss ? '#ff5a5a' : '#f0c94e';
       g.fillStyle = '#120c14'; g.fillRect(x - 6, y - 6, 12, 12);
       g.fillStyle = col; g.fillRect(x - 4, y - 4, 8, 8);
       g.fillStyle = '#120c14'; g.fillText(z.name, x + 2, y - 12);

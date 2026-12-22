@@ -930,3 +930,48 @@ export function makeStall() {
   pb.outline(INK);
   return done(pb, 32, 57, 'building', { light: { x: 32, y: 30 } });
 }
+
+// The Yeti's nest: a heap of lost mittens, every colour, collected over many winters.
+export function makeMittenHeap() {
+  const pb = new PixBuf(64, 30), R = rng(77);
+  const cols = ['#c4342e', '#2d5fc0', '#3f7a4a', '#d4a84a', '#8a4ac0', '#e8a0a8', '#efe6d2', '#d8433b', '#5b94cd'];
+  pb.ellipse(32, 22, 30, 8, SND); pb.ellipse(32, 20, 26, 7, SN);
+  for (let k = 0; k < 46; k++) {
+    const x = 6 + Math.floor(R() * 52), y = 8 + Math.floor(R() * 14) + Math.abs(x - 32) * 0.18, c = K(cols[Math.floor(R() * cols.length)]);
+    pb.rect(x, y, 4, 4, c); pb.rect(x + (R() < 0.5 ? -1 : 4), y + 1, 1, 2, c);
+    pb.rect(x, y + 3, 4, 1, K('#efe6d2'));
+  }
+  for (let k = 0; k < 20; k++) pb.set(6 + Math.floor(R() * 52), 6 + Math.floor(R() * 18), SNL);
+  pb.outline(INK);
+  return done(pb, 32, 28, 'deco');
+}
+
+// The First Sleigh: small, old, hand-carved, frozen into a block of ice long ago.
+export function makeFirstSleigh() {
+  const pb = new PixBuf(56, 40);
+  const ICE = K('#bfe9ff', 0.55), IC2 = K('#e3f3ff', 0.7), WD = K('#5c3a27'), WL = K('#8a5a3a');
+  // a lumpy, half-buried block of old ice
+  pb.ellipse(28, 23, 26, 14, ICE); pb.ellipse(20, 17, 14, 9, ICE); pb.ellipse(38, 19, 13, 8, ICE);
+  pb.line(8, 30, 26, 10, IC2); pb.line(22, 34, 44, 12, IC2);
+  // the runners curl up at the front
+  pb.thick(8, 31, 44, 31, 2, WD); pb.thick(44, 31, 48, 24, 2, WD); pb.circle(47, 22, 2, WD);
+  for (const x of [12, 22, 32, 40]) pb.rect(x, 26, 2, 5, WD);
+  // the body: plain boards, a faded red bench, a little carved star
+  pb.rect(10, 16, 32, 10, WL); pb.rect(10, 16, 32, 2, K('#a87048'));
+  pb.rect(8, 10, 6, 16, WL); pb.rect(14, 18, 14, 4, K('#9a3a34'));
+  pb.set(34, 20, K('#ffd36b')); pb.set(33, 21, K('#ffd36b')); pb.set(35, 21, K('#ffd36b')); pb.set(34, 22, K('#ffd36b')); pb.set(34, 21, K('#fff1b0'));
+  pb.ellipse(20, 9, 12, 3, SN); pb.ellipse(37, 12, 10, 3, SN); pb.ellipse(28, 36, 27, 3, SND);
+  pb.outline(K('#5a7a9a'));
+  return done(pb, 28, 38, 'big');
+}
+
+// A little stone at the edge of the wishing pond, worn smooth by many hands.
+export function makeWishStone() {
+  const pb = new PixBuf(22, 26);
+  pb.ellipse(11, 16, 8, 9, K('#8a93a6')); pb.ellipse(9, 13, 5, 6, K('#a8b0c0'));
+  pb.rect(4, 6, 14, 3, SN);
+  pb.set(10, 15, K('#ffd36b')); pb.set(11, 14, K('#ffd36b')); pb.set(12, 15, K('#ffd36b')); pb.set(11, 16, K('#ffd36b')); pb.set(11, 15, K('#fff1b0'));
+  pb.rect(3, 23, 16, 3, SND);
+  pb.outline(INK);
+  return done(pb, 11, 25, 'deco');
+}

@@ -40,8 +40,9 @@ export class Player {
     return this._gs;
   }
   has(special) { return this.gs().specials.has(special); }
-  get power() { return this._b.power + this.gs().power; }
-  set power(v) { this._b.power = v - this.gs().power; }
+  // (the Yeti's Mantle: for a moment after a roll, everything hits two and a half times as hard)
+  get power() { return (this._b.power + this.gs().power) * (this.avalancheT > 0 ? 2.5 : 1); }
+  set power(v) { this._b.power = v / (this.avalancheT > 0 ? 2.5 : 1) - this.gs().power; }
   get maxHp() { return this._b.maxHp + this.gs().hp + V.stamina(this.ranks?.stamina || 0); }
   set maxHp(v) { this._b.maxHp = v - this.gs().hp - V.stamina(this.ranks?.stamina || 0); }
   get armor() { return this._b.armor + this.gs().armor; }
@@ -122,6 +123,21 @@ export class Player {
     for (const a of BUFFERED) {
       if (!frozen && input.pressed(a)) this.buf[a] = 0.3;
       else if (this.buf[a] > 0) this.buf[a] -= dt;
+    }
+    if (this.avalancheT > 0) this.avalancheT -= dt;
+    // the Coal-Eyed Top Hat: a burning coal at the nearest foe every few seconds
+    if (combat && !frozen && this.has('coaleyes')) {
+      this.coalCd = (this.coalCd ?? 2) - dt;
+      if (this.coalCd <= 0) {
+        let best = null, bd = 230;
+        for (const e of combat.enemies) { if (e.dead || e.object || e.untargetable) continue; const d = Math.hypot(e.x - this.x, e.y - this.y); if (d < bd) { bd = d; best = e; } }
+        if (best) {
+          this.coalCd = 3;
+          const a = Math.atan2(best.y - 10 - (this.y - 22), best.x - this.x);
+          combat.shoot({ x: this.x, y: this.y - 22, ang: a, speed: 260, dmg: this.power * 1.2, team: 'player', kind: 'ember', life: 1.4 });
+          combat.burst(this.x, this.y - 24, ['#ff3a2a', '#ff8a2a'], 6, 40); sfx('magic', 0.4);
+        } else this.coalCd = 0.5;
+      }
     }
     if (this.rank('glow')) this.hp = Math.min(this.maxHp, this.hp + V.glow(this.rank('glow')) * dt);
     if (this.gs().regen && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.gs().regen * dt);
@@ -370,6 +386,7 @@ export class Player {
     this.rollT = this.rollMax = ROLL_T + (this.has('featherfall') ? 0.07 : 0); this.rollAng = this.moveDir ?? ANG[this.dir];
     if (this.rank('vanish')) this.vanishReady = true;
     this.rollBoost = Math.max(0, boost); this.rollLong = false;
+    if (this.has('avalanche')) this.avalancheT = this.rollT + 0.9;
     this.z = 0; this.vz = 150;
     this.sqx = 0.8; this.sqy = 1.25;
     sfx('roll');
@@ -679,6 +696,11 @@ export class Player {
     const suit = hero || (this.art.suits && this.art.suits[this.path || 'classic']) || null;
     const art = suit ? { ...this.art, santa: suit.set, santaFlash: suit.flash } : this.art;
     const hw = (art.santa.down[1].width >> 1); // half the sprite's width (the Reindeer is wider)
+    if (this.avalancheT > 0) {
+      // the Yeti's Mantle: a swirl of heavy snow while the avalanche is ready
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 8; i++) { const a = t * 6 + i * 0.785, r = 16 + Math.sin(t * 9 + i) * 3; ctx.fillRect(Math.round(this.x - cx + Math.cos(a) * r), Math.round(this.y - cy - 14 + Math.sin(a) * r * 0.6), 2, 2); }
+    }
     for (const tr of this.trail) {
       ctx.globalAlpha = Math.max(0, tr.t) * 1.6;
       ctx.drawImage(art.santaFlash[tr.dir][1], Math.round(tr.x - cx - hw), Math.round(tr.y - cy - 35));

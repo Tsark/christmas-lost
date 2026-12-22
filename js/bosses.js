@@ -56,12 +56,25 @@ export const BOSS_INFO = {
     reply: 'Gold melts away in the snow, Leo, but a snowman stands all winter. I know an old trick for making one day last long enough to build him.',
     reward: 'Santa remembers what really matters: +15% damage.',
   },
+  // the secret bosses (no keys: they are not Krampus' doing)
+  yeti: {
+    name: 'The Yeti',
+    intro: 'Something huge shifts in the hollow. A great white beast rises from a nest of lost mittens, hugs one to its chest... and roars.',
+    outro: 'All those mittens, and no one to give them back to. Come down to the clearing sometime, old friend. There is always room by the fire.',
+  },
+  snowman: {
+    name: 'The Evil Snowman',
+    intro: 'The biggest snowman in the garden turns its head with a sound like cracking ice. Its coal eyes begin to glow.',
+    outro: "They meant to come back for you. Children always mean to. Next winter, I'll see that they do.",
+  },
 };
 
 const BASE = {
   // (doubled health and damage, 2026-12-21; damage +25% again with the bullet patterns)
   phone: { hp: 2640, dmg: 35, color: '127,233,255' }, mirror: { hp: 2860, dmg: 40, color: '255,255,255' }, laptop: { hp: 2860, dmg: 40, color: '255,90,90' },
   sportscar: { hp: 3080, dmg: 45, color: '255,138,42' }, chocolate: { hp: 3160, dmg: 40, color: '201,122,58' }, money: { hp: 3340, dmg: 38, color: '240,201,78' },
+  // the secret bosses: as tough as a late guardian from the start
+  yeti: { hp: 5600, dmg: 44, color: '220,235,255', secret: true }, snowman: { hp: 5200, dmg: 40, color: '200,230,255', secret: true },
 };
 
 /* ----------------------------------------------------------------- drawing helpers */
@@ -1641,16 +1654,304 @@ class Money extends Boss {
   }
 }
 
-const CLASSES = { phone: Phone, mirror: Mirror, laptop: Laptop, sportscar: Car, chocolate: Choco, money: Money };
+
+/* ========================================================================== The Yeti (secret)
+   A lonely giant in a hidden hollow, guarding a heap of lost mittens it has collected for years.
+   Phase 1: lumbers after Santa, swipes, lobs snowballs (their shadows show where they land), pounds
+   the ground (it rears up first: a red ring) sending out a ring of icicles with a gap, and leaps (its
+   shadow grows on the landing spot). After a pound or a leap it is stuck in the snow: open.
+   Phase 2: Blizzard Roar. It throws its arms up and roars: the wind shoves Santa back while walls of
+   icicles blow across with a gap to slip through; then it is winded and open. Icicles fall too.
+   Phase 3: Avalanche. Giant snowballs come rolling through in lanes (each lane hangs, flickering,
+   before it rolls), its leaps come in pairs, and every pound sends out two rings. */
+class Yeti extends Boss {
+  constructor(o) {
+    super({ ...o, name: BOSS_INFO.yeti.name, r: 24 });
+    this.hitRect = { w: 56, h: 66 };
+    this.cdn = { pound: 3, balls: 2, leap: 5, roar: 2, rain: 4, roll: 2 };
+    this.tint3 = '16,30,64'; this.blastCol = '238,243,248'; this.lift3Max = 0; this.chain = 1;
+  }
+  onPhase2() { this.cdn.roar = 1.5; }
+  onPhase3() { this.cdn.roll = 1.5; this.chain = 2; }
+  // Avalanche: sheets of snow pour down the screen and huge snowballs thunder past
+  trans3Fx(c, dt, u) {
+    this.tickS = (this.tickS || 0) - dt;
+    if (this.tickS <= 0) { this.tickS = 0.4 - u * 0.25; sfx('boom', 0.3 + u * 0.4); c.shake(2 + u * 3); }
+    if (Math.random() < dt * 40) c.parts.push({ x: this.x + (Math.random() - 0.5) * 200, y: this.y - 120, vx: (Math.random() - 0.5) * 30, vy: 80 + Math.random() * 80, life: 1, max: 1, c: '#ffffff', size: 2, grav: 60 });
+  }
+  drawTrans3(ctx, x, y, oy, u, build, vis, t) {
+    const W = ctx.canvas.width, H = ctx.canvas.height;
+    for (let i = 0; i < Math.ceil(W / 10); i++) {
+      const len = Math.round(build * (30 + ((i * 47) % 120))) + Math.round(Math.sin(t * 3 + i) * 6), off = (t * (90 + (i % 5) * 20) + i * 31) % 40;
+      ctx.fillStyle = `rgba(240,246,255,${0.55 * vis})`; ctx.fillRect(i * 10, 0, 8, Math.max(0, len));
+      ctx.fillStyle = `rgba(255,255,255,${0.8 * vis})`; ctx.fillRect(i * 10 + 2, Math.round(off * build), 2, 6);
+    }
+    for (let k = 0; k < 3; k++) {
+      const bx = ((t * (140 + k * 40) + k * 260) % (W + 120)) - 60, by = H - 40 - k * 34;
+      ctx.globalAlpha = vis; LOOK.boulder(ctx, Math.round(bx), Math.round(by)); ctx.globalAlpha = 1;
+      ctx.fillStyle = `rgba(255,255,255,${0.5 * vis})`; for (let s = 1; s < 6; s++) ctx.fillRect(Math.round(bx - 14 - s * 6), Math.round(by + 6), 4, 1);
+    }
+    for (let k = 0; k < 3; k++) { const ph = (u * 4 + k / 3) % 1; ringDots(ctx, x, oy, 20 + ph * 120, `rgba(220,235,255,${(1 - ph) * 0.7 * vis})`, 48, 2, 0.75); }
+  }
+  // lanes of rolling snowballs: two lanes are always left open
+  rollingBoulders(c) {
+    const lanes = 5, open = Math.floor(Math.random() * lanes), fromLeft = Math.random() < 0.5, R = this.arena.r;
+    for (let i = 0; i < lanes; i++) {
+      if (i === open || i === (open + 2) % lanes) continue;
+      const ly = this.arena.y + ((i / (lanes - 1)) - 0.5) * 1.3 * R / 1.25;
+      const sx = this.arena.x + (fromLeft ? -R : R);
+      this.shot(c, sx, ly, fromLeft ? 0 : Math.PI, 150, 0.9, LOOK.boulder, { hr: 14, delay: 0.9, ghostly: true, life: (2 * R) / 150 + 1.4 });
+    }
+    sfx('warn'); sfx('boom', 0.4);
+  }
+  update(dt, p, c) {
+    if (this.common(dt, c, p)) return;
+    if (p.dead) return;
+    for (const k in this.cdn) this.cdn[k] -= dt;
+    const d = this.distTo(p), a = Math.atan2(p.y - this.y, p.x - this.x);
+    switch (this.state) {
+      case 'poundUp':
+        this.st -= dt;
+        if (this.st <= 0) {
+          sfx('boom', 1.3); c.shake(7); c.ring(this.x, this.y, 72, '#ffffff', '#9fdcff');
+          if (Math.hypot(p.x - this.x, (p.y - this.y) * 1.2) < 74) p.hurt(this.dmg * 1.3, this.x, this.y, c);
+          const gap = Math.floor(Math.random() * 18);
+          this.ring(c, this.x, this.y - 10, 18, 125, 0.55, LOOK.icicle, { gap, gapW: 3, life: 2.4 });
+          if (this.phase === 3) c.later(0.35, () => { if (!this.dead) this.ring(c, this.x, this.y - 10, 18, 100, 0.55, LOOK.icicle, { gap: (gap + 9) % 18, gapW: 3, life: 2.8 }); });
+          this.state = 'stuck'; this.st = 1.5; this.expose(c, 1.5);
+        }
+        return;
+      case 'crouch':
+        this.st -= dt;
+        if (this.st <= 0) { this.state = 'air'; this.st = this.airMax = 0.8; this.from = [this.x, this.y]; }
+        return;
+      case 'air': {
+        this.st -= dt;
+        const u = Math.min(1, 1 - this.st / this.airMax);
+        this.x = this.from[0] + (this.leapTo[0] - this.from[0]) * u; this.y = this.from[1] + (this.leapTo[1] - this.from[1]) * u;
+        this.lift = Math.sin(u * Math.PI) * 80;
+        if (this.st <= 0) {
+          this.lift = 0; sfx('boom', 1.4); c.shake(9); c.ring(this.x, this.y, 62, '#ffffff', '#c9d6e6');
+          if (this.distTo(p) < 64) p.hurt(this.dmg * 1.5, this.x, this.y, c);
+          this.ring(c, this.x, this.y - 10, 12, 115, 0.5, LOOK.snowball, { life: 1.8, off: Math.random() });
+          const left = this.chainLeft ?? this.chain;
+          if (this.phase === 3 && left > 1) { this.chainLeft = left - 1; this.state = 'crouch'; this.st = 0.45; this.leapTo = this.clampTo(p.x, p.y); sfx('warn'); }
+          else { this.chainLeft = undefined; this.state = 'stuck'; this.st = 1.6; this.expose(c, 1.6); }
+        }
+        return;
+      }
+      case 'roarUp':
+        this.st -= dt;
+        if (this.st <= 0) { this.state = 'roar'; this.st = 2.4; this.wallT = 0; sfx('roar', 1.2); c.shake(6); }
+        return;
+      case 'roar':
+        // the gale shoves Santa away, and walls of icicles ride it
+        this.st -= dt; this.wallT -= dt;
+        p.vx += Math.cos(a) * 520 * dt; p.vy += Math.sin(a) * 420 * dt;
+        if (Math.random() < dt * 40) c.parts.push({ x: this.x + Math.cos(a) * 30, y: this.y - 30 + (Math.random() - 0.5) * 40, vx: Math.cos(a) * 260, vy: Math.sin(a) * 200, life: 0.6, max: 0.6, c: '#e3f3ff', size: 2, grav: 0 });
+        if (this.wallT <= 0) { this.wallT = 0.85; this.wall(c, a, 15, 2 + Math.floor(Math.random() * 11), 3.2, 120, 0.55, LOOK.icicle, { delay: 0.35 }); }
+        if (this.st <= 0) { this.state = 'winded'; this.st = 2.0; this.expose(c, 2.0); }
+        return;
+      case 'stuck': case 'winded':
+        this.st -= dt; if (this.st <= 0) this.state = 'move'; return;
+      default: break;
+    }
+    if (this.phase === 3 && this.cdn.roll <= 0) { this.cdn.roll = 4.2; this.rollingBoulders(c); }
+    if (this.phase >= 2 && this.cdn.rain <= 0) {
+      this.cdn.rain = 5;
+      const spots = []; for (let k = 0; k < 9; k++) spots.push(this.arenaPoint(30));
+      this.skyDrop(c, spots, { r: 14, t: 1.2, mul: 0.6, img: LOOK.icicle, color: '120,200,255', bits: ['#bfe9ff', '#ffffff'], snd: 'shatter' });
+    }
+    if (this.state === 'move') {
+      if (this.phase >= 2 && this.cdn.roar <= 0) { this.state = 'roarUp'; this.st = 0.8; this.cdn.roar = 11; sfx('warn'); return; }
+      if (this.cdn.leap <= 0 && d > 90) { this.state = 'crouch'; this.st = 0.6; this.leapTo = this.clampTo(p.x, p.y); this.cdn.leap = this.phase === 3 ? 5 : 7; sfx('warn'); return; }
+      if (this.cdn.pound <= 0 && d < 110) { this.state = 'poundUp'; this.st = 0.85; this.cdn.pound = this.phase === 1 ? 6 : 5; sfx('warn'); return; }
+      if (this.cdn.balls <= 0) {
+        this.cdn.balls = this.phase === 3 ? 2.8 : this.phase === 2 ? 3.4 : 4;
+        const n = this.phase === 3 ? 8 : this.phase === 2 ? 6 : 4, spots = [[p.x, p.y]];
+        for (let k = 1; k < n; k++) { const aa = Math.random() * Math.PI * 2, rr = 30 + Math.random() * 80; spots.push([p.x + Math.cos(aa) * rr, p.y + Math.sin(aa) * rr * 0.7]); }
+        this.skyDrop(c, spots, { r: 16, t: 1.15, mul: 0.7, img: LOOK.snowball, color: '255,120,90', bits: ['#ffffff', '#c9d6e6'], snd: 'land' });
+        sfx('swing', 0.8);
+      }
+    }
+    if (this.melee(dt, p, c, 40, 0.55, 0.8, 1.1)) return;
+    this.toward(p.x, p.y, this.phase === 3 ? 100 : this.phase === 2 ? 85 : 70, dt, c);
+  }
+  clampTo(x, y) { return this.inArena(x, y, 30) ? [x, y] : this.arenaAt(Math.atan2((y - this.arena.y) * 1.25, x - this.arena.x), 0.75); }
+  draw(ctx, cx, cy, t) {
+    if (this.state === 'air' || this.state === 'crouch') {
+      const tx = this.leapTo[0] - cx, ty = this.leapTo[1] - cy, u = this.state === 'air' ? 1 - this.st / this.airMax : 0;
+      ellipseFill(ctx, tx, ty, 16 + 46 * u, (16 + 46 * u) * 0.5, `rgba(120,20,20,${0.25 + 0.35 * u})`);
+      ringDots(ctx, tx, ty, 62, 'rgba(255,70,50,0.7)', 44, 2, 0.5);
+    }
+    if (this.state === 'poundUp') { const pr = 1 - this.st / 0.85; ringDots(ctx, this.x - cx, this.y - cy, 72 * (0.4 + 0.6 * pr), `rgba(255,70,50,${0.35 + 0.55 * pr})`, 52); }
+    shadow(ctx, this.x - cx, this.y - cy, 30);
+    this.drawOpen(ctx, cx, cy, t);
+    this.meleeTell(ctx, cx, cy, 40);
+    const roaring = this.state === 'roarUp' || this.state === 'roar' || this.state === 'poundUp';
+    const img = roaring && this.flash <= 0 ? (this.dir === 'right' ? this.art.yeti.roar.right[0] : this.art.yeti.roar.left[0]) : this.sprite(this.art.yeti, Math.floor(this.anim) % 2);
+    const shake = this.state === 'roar' || this.state === 'crouch' ? Math.round(Math.sin(t * 50) * 2) : 0;
+    this.blit(ctx, img, cx, cy, -Math.round(this.lift || 0) - (this.state === 'poundUp' ? Math.round((1 - this.st / 0.85) * 12) : 0), shake);
+  }
+}
+
+/* ===================================================================== The Evil Snowman (secret)
+   The biggest snowman in a garden the children built and forgot when the thaw came.
+   Phase 1: fans of carrot darts (its stick arms shake first), coal-eye streams (a dotted line shows
+   the aim and turns solid red just before it fires; afterwards it is spent: open), snowlings that
+   waddle after Santa, and a belly-bump up close (red ring).
+   Phase 2: it splits. Its bottom ball breaks away and rolls around the arena, bouncing off the walls
+   (an arrow on the snow shows where it is headed); the rest hops after Santa, faster.
+   Phase 3: Blizzard Crown. It grows huge and spins out arms of icicles (red lines show the arms first),
+   then slumps for a moment: open. */
+class RollingBase extends Unit {
+  constructor(o) {
+    super(o);
+    this.T = { name: 'Snowball', r: 14, xp: 0 }; this.xpValue = 0; this.untargetable = true;
+    this.hitRect = { w: 30, h: 30 };
+    const a = Math.random() * Math.PI * 2; this.vx = Math.cos(a) * 130; this.vy = Math.sin(a) * 105; this.hitCd = 0; this.spin = 0;
+  }
+  onHit() { return 0; }
+  update(dt, p, c) {
+    this.age += dt; this.hitCd -= dt; this.spin += dt * 8;
+    const nx = this.x + this.vx * dt, ny = this.y + this.vy * dt, A = this.arena;
+    if (Math.hypot(nx - A.x, (ny - A.y) * 1.25) > A.r - 18) {
+      // bounce off the arena wall (reflect off its normal), with a little random kick
+      const ex = nx - A.x, ey = (ny - A.y) * 1.25, L = Math.hypot(ex, ey) || 1, ux = ex / L, uy = ey / L;
+      const vy2 = this.vy * 1.25, dot = this.vx * ux + vy2 * uy;
+      const rx = this.vx - 2 * dot * ux, ry = vy2 - 2 * dot * uy, turn = (Math.random() - 0.5) * 0.5, sp = Math.hypot(rx, ry) || 1;
+      const ang = Math.atan2(ry, rx) + turn; this.vx = Math.cos(ang) * sp; this.vy = (Math.sin(ang) * sp) / 1.25;
+      sfx('land', 0.5); c.shake(2);
+    } else { this.x = nx; this.y = ny; }
+    if (!p.dead && this.hitCd <= 0 && Math.hypot(p.x - this.x, (p.y - this.y) * 1.2) < 22) {
+      if (p.hurt(this.boss.dmg * 1.0, this.x, this.y, c)) { this.hitCd = 0.8; p.vx += this.vx; p.vy += this.vy; } else this.hitCd = 0.2;
+    }
+  }
+  draw(ctx, cx, cy) {
+    const x = Math.round(this.x - cx), y = Math.round(this.y - cy), img = this.art.snowman.base;
+    shadow(ctx, x, y, 16);
+    dashLine(ctx, x, y - 4, Math.atan2(this.vy, this.vx), 46, 'rgba(255,90,60,0.6)', 6, 2);
+    ctx.drawImage(img, 0, 46, 56, 34, x - 28, y - 32 - Math.round(Math.abs(Math.sin(this.spin)) * 2), 56, 34);
+  }
+}
+class EvilSnowman extends Boss {
+  constructor(o) {
+    super({ ...o, name: BOSS_INFO.snowman.name, r: 20 });
+    this.hitRect = { w: 40, h: 74 };
+    this.cdn = { carrot: 2, coal: 4, mins: 5, spiral: 3 };
+    this.tint3 = '10,22,56'; this.blastCol = '220,235,255'; this.lift3Max = 10;
+  }
+  onPhase2(c) {
+    this.split = true; this.hitRect = { w: 34, h: 52 };
+    c.enemies.push(new RollingBase({ x: this.x + 20, y: this.y + 10, hp: 1, art: this.art, arena: this.arena, boss: this, summoner: this }));
+    c.burst(this.x, this.y - 10, ['#ffffff', '#c9d6e6'], 30, 120); sfx('crash'); c.shake(5);
+  }
+  onPhase3() { this.cdn.spiral = 2; this.scale3 = 1.3; this.hitRect = { w: 44, h: 68 }; }
+  // Blizzard Crown: frost creeps in from the edges of the screen; a whirl of snow crowns the snowman
+  trans3Fx(c, dt, u) {
+    this.tickS = (this.tickS || 0) - dt;
+    if (this.tickS <= 0) { this.tickS = 0.35 - u * 0.2; sfx('freeze', 0.3 + u * 0.4); }
+    if (Math.random() < dt * 30) { const a = Math.random() * Math.PI * 2; c.parts.push({ x: this.x + Math.cos(a) * 70, y: this.originY() + Math.sin(a) * 50, vx: -Math.sin(a) * 120, vy: Math.cos(a) * 90, life: 0.6, max: 0.6, c: '#ffffff', size: 2, grav: 0 }); }
+  }
+  drawTrans3(ctx, x, y, oy, u, build, vis, t) {
+    const W = ctx.canvas.width, H = ctx.canvas.height, depth = 10 + build * 70;
+    for (let i = 0; i < 80; i++) {
+      const side = i % 4, f = ((i * 53) % 100) / 100, len = depth * (0.4 + ((i * 29) % 60) / 100);
+      const sx = side === 0 ? f * W : side === 1 ? W : side === 2 ? f * W : 0, sy = side === 0 ? 0 : side === 1 ? f * H : side === 2 ? H : f * H;
+      const a = side === 0 ? Math.PI / 2 : side === 1 ? Math.PI : side === 2 ? -Math.PI / 2 : 0;
+      for (let k = 0; k < len; k += 2) {
+        const px = sx + Math.cos(a) * k, py = sy + Math.sin(a) * k;
+        ctx.fillStyle = `rgba(220,240,255,${(0.75 - (k / len) * 0.5) * vis})`; ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
+        if (k % 8 === 0) { ctx.fillRect(Math.round(px + Math.cos(a + 0.8) * 5), Math.round(py + Math.sin(a + 0.8) * 5), 2, 2); ctx.fillRect(Math.round(px + Math.cos(a - 0.8) * 5), Math.round(py + Math.sin(a - 0.8) * 5), 2, 2); }
+      }
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + t * (2 + u * 4), r = 30 + 30 * build + Math.sin(t * 4 + i) * 6, fx = Math.round(x + Math.cos(a) * r), fy = Math.round(oy - 20 + Math.sin(a) * r * 0.5);
+      ctx.fillStyle = `rgba(255,255,255,${vis})`; ctx.fillRect(fx - 2, fy, 5, 1); ctx.fillRect(fx, fy - 2, 1, 5);
+    }
+    ctx.fillStyle = `rgba(255,60,40,${0.6 * vis})`; ctx.fillRect(Math.round(x - 6), Math.round(oy - 30), 3, 2); ctx.fillRect(Math.round(x + 3), Math.round(oy - 30), 3, 2);
+  }
+  update(dt, p, c) {
+    if (this.common(dt, c, p)) return;
+    if (p.dead) return;
+    for (const k in this.cdn) this.cdn[k] -= dt;
+    const d = this.distTo(p);
+    switch (this.state) {
+      case 'coalAim':
+        this.st -= dt; if (this.st > 0.25) this.aim = this.angTo(p);
+        if (this.st <= 0) { this.state = 'coalFire'; this.st = 0.7; this.tick = 0; sfx('boom', 0.6); }
+        return;
+      case 'coalFire':
+        this.st -= dt; this.tick -= dt;
+        if (this.tick <= 0) { this.tick = 0.05; this.shot(c, this.x, this.originY() - 14, this.aim + (Math.random() - 0.5) * 0.05, 230, 0.5, LOOK.coal, { life: 2 }); }
+        if (this.st <= 0) { this.state = 'spent'; this.st = 1.6; this.expose(c, 1.6); }
+        return;
+      case 'spiralTell':
+        this.st -= dt; if (this.st <= 0) { this.state = 'spiral'; this.st = 3.2; this.tick = 0; }
+        return;
+      case 'spiral':
+        this.st -= dt; this.spinA += dt * 1.9; this.tick -= dt;
+        if (this.tick <= 0) { this.tick = 0.12; for (let k = 0; k < 4; k++) this.shot(c, this.x, this.originY(), this.spinA + (k / 4) * Math.PI * 2, 95, 0.5, LOOK.icicle, { life: 3.2 }); sfx('freeze', 0.2); }
+        if (this.st <= 0) { this.state = 'spent'; this.st = 2.4; this.expose(c, 2.4); }
+        return;
+      case 'spent': this.st -= dt; if (this.st <= 0) this.state = 'move'; return;
+      default: break;
+    }
+    if (this.state === 'move') {
+      if (this.phase === 3 && this.cdn.spiral <= 0) { this.state = 'spiralTell'; this.st = 0.9; this.spinA = Math.random() * 6; this.cdn.spiral = 9; sfx('warn'); return; }
+      if (this.cdn.coal <= 0 && d < 260) { this.state = 'coalAim'; this.st = 0.9; this.aim = this.angTo(p); this.cdn.coal = this.phase === 1 ? 6 : 5; sfx('charge'); return; }
+      if (this.cdn.carrot <= 0) {
+        this.cdn.carrot = this.phase === 3 ? 2.2 : this.phase === 2 ? 2.6 : 3.2;
+        const n = this.phase === 1 ? 7 : 9;
+        this.volley(c, 0.45, () => {
+          this.fan(c, this.x, this.originY(), this.angTo(p), n, 1.1, 150, 0.55, LOOK.carrot);
+          if (this.phase === 3) c.later(0.3, () => { if (!this.dead) this.fan(c, this.x, this.originY(), this.angTo(p), n - 1, 1.0, 130, 0.55, LOOK.carrot); });
+          sfx('swing', 0.8);
+        }, 'warn');
+      }
+      if (this.cdn.mins <= 0) {
+        this.cdn.mins = this.phase === 3 ? 8 : 10;
+        if (this.minions(c).filter((e) => !(e instanceof RollingBase)).length < 6) {
+          for (let k = 0; k < (this.phase === 3 ? 4 : 2); k++) {
+            const [mx, my] = this.arenaPoint(30);
+            c.enemies.push(new Chaser({ x: mx, y: my, hp: Math.round(40 * this.minionScale), dmg: Math.round(this.dmg * 0.4), speed: 70, name: 'Snowling', xp: 4, look: this.art.snowling, summoner: this }));
+            c.burst(mx, my - 10, ['#ffffff', '#c9d6e6'], 12, 60);
+          }
+          sfx('freeze', 0.6);
+        }
+      }
+    }
+    if (this.melee(dt, p, c, 36, 0.6, 0.9, 1.2, 46)) return;
+    // it keeps a little distance to throw, and hops along when split
+    const sp = this.split ? 95 : 62;
+    if (d > 120) this.toward(p.x, p.y, sp, dt, c); else if (d < 70 && d > 1) this.move(-(p.x - this.x) / d * sp, -(p.y - this.y) / d * sp, dt, c); else this.moving = false;
+  }
+  draw(ctx, cx, cy, t) {
+    if (this.state === 'coalAim') dashLine(ctx, this.x - cx, this.originY() - cy - 14, this.aim, 280, this.st <= 0.25 ? 'rgba(255,50,40,0.95)' : 'rgba(255,60,40,0.45)', this.st <= 0.25 ? 3 : 7, 2);
+    if (this.state === 'spiralTell') for (let k = 0; k < 4; k++) dashLine(ctx, this.x - cx, this.originY() - cy, this.spinA + (k / 4) * Math.PI * 2, 90, 'rgba(255,70,60,0.8)', 5, 2);
+    shadow(ctx, this.x - cx, this.y - cy, this.split ? 16 : 22);
+    this.drawOpen(ctx, cx, cy, t);
+    this.meleeTell(ctx, cx, cy, 46);
+    const set = this.split ? this.art.snowman.top : this.art.snowman;
+    const hop = this.split && this.moving ? -Math.round(Math.abs(Math.sin(this.age * 9)) * 5) : 0;
+    const shake = this.telling > 0 || this.state === 'coalAim' ? Math.round(Math.sin(t * 60)) : 0;
+    if (this.state === 'spent') ctx.globalAlpha = 0.8;
+    this.blit(ctx, this.sprite(set, Math.floor(this.anim) % 2), cx, cy, hop + (this.split ? 24 : 0), shake);
+    ctx.globalAlpha = 1;
+  }
+}
+
+const CLASSES = { phone: Phone, mirror: Mirror, laptop: Laptop, sportscar: Car, chocolate: Choco, money: Money, yeti: Yeti, snowman: EvilSnowman };
 
 // keys = keys collected so far (guardians grow tougher as you go), party = partyScale(...)
 export function createBoss(id, zone, art, world, keys, level, party) {
   const b = BASE[id];
-  const hp = Math.round(b.hp * (1 + 0.25 * keys) * party.bossHp);
-  const dmg = Math.round(b.dmg * (1 + 0.15 * keys) * party.bossDmg);
+  const kk = b.secret ? Math.max(keys, 3) : keys;
+  const hp = Math.round(b.hp * (1 + 0.25 * kk) * party.bossHp);
+  const dmg = Math.round(b.dmg * (1 + 0.15 * kk) * party.bossDmg);
   const arena = { x: zone.x, y: zone.y, r: zone.r * 0.9 };
   return new CLASSES[id]({
-    id, x: zone.x, y: zone.y - 30, hp, dmg, xp: 150 + 30 * keys, art, world, arena, color3: b.color,
+    id, x: zone.x, y: zone.y - 30, hp, dmg, xp: (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color,
     minionScale: 1 + 0.15 * (level - 1) + 0.3 * keys,
   });
 }

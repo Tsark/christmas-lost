@@ -988,6 +988,194 @@ export function buildWorld() {
     decal(x - 6, y - 4, x + 6, y + 4, (put) => { for (let yy = -3; yy <= 3; yy++) for (let xx = -5; xx <= 5; xx++) { const e = (xx / 5) ** 2 + (yy / 3) ** 2; if (e <= 1) put(x + xx, y + yy, e > 0.6 ? col('#e4eef8') : col('#1d3a57')); } });
   }
 
+  /* ---------- secret places (own random stream; laid in last so nothing else moves) ----------
+     No road leads to them and no signpost names them. Each has its own faint clue:
+     the Yeti's huge footprints, a line of lonely snowmen, old sleigh-runner tracks, and for the
+     Wishing Pond only a verse on a waystone. */
+  const secrets = [];
+  {
+    const R5 = rng(4242);
+    const pick2 = (arr, r) => arr[Math.floor(r() * arr.length)];
+    const SECRET_DEFS = [
+      { id: 'yeti', name: "Yeti's Hollow", ang: 118, dist: 4300, r: 230, boss: true, clue: 'prints' },
+      { id: 'snowman', name: "The Snowmen's Garden", ang: -66, dist: 4100, r: 230, boss: true, clue: 'snowmen' },
+      { id: 'firstsleigh', name: 'The First Sleigh', ang: 25, dist: 3600, r: 120, clue: 'runners' },
+      { id: 'pond', name: 'The Wishing Pond', ang: -151, dist: 3250, r: 130, clue: 'verse' },
+    ];
+    const dryArea = (x, y, r) => {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        for (const f of [0, 0.5, 1, 1.25]) {
+          const px = x + Math.cos(a) * r * f, py = y + Math.sin(a) * r * f * 0.85;
+          if (px < EDGE + 60 || py < EDGE + 60 || px > WW - EDGE - 60 || py > WH - EDGE - 60) return false;
+          if (riverV(px, py) > -0.6 || lakeV(px, py) > -0.5 || isHigh(px, py) || faceDepth(px, py) || trailV(px, py) > -0.8 || bridgeAt(px, py)) return false;
+        }
+      }
+      return !inPlace(x, y, r + 120);
+    };
+    const insertProp = (spr, x, y, extra = {}) => {
+      const p = add(spr, x, y, extra);
+      props.pop();
+      let lo = 0, hi = props.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (props[m].y < p.y) lo = m + 1; else hi = m; }
+      props.splice(lo, 0, p);
+      return p;
+    };
+    // clear the woods out of a circle (trees, bushes, trunks and their collision)
+    const clearCircle = (x, y, r) => {
+      for (let i = props.length - 1; i >= 0; i--) { const p = props[i]; if (!p.present && Math.hypot(p.x - x, (p.y - y) * 1.15) < r) props.splice(i, 1); }
+      for (let i = circles.length - 1; i >= 0; i--) { const q = circles[i]; if (Math.hypot(q.x - x, (q.y - y) * 1.15) < r) circles.splice(i, 1); }
+    };
+    // trees just south of a clearing would stand in front of it: take out any whose crown reaches in
+    const clearView = (x, y, r) => {
+      const gone = [];
+      for (let i = props.length - 1; i >= 0; i--) {
+        const p = props[i];
+        if (p.kind !== 'tree' || p.y < y || p.y > y + r + 200 || Math.abs(p.x - x) > r + 30) continue;
+        let hit = false;
+        for (let k = 20; k < p.h - 10 && !hit; k += 10) hit = Math.hypot(p.x - x, (p.y - k - y) * 1.15) < r;
+        if (hit) { gone.push(p); props.splice(i, 1); }
+      }
+      for (const p of gone) for (let i = circles.length - 1; i >= 0; i--) { const q = circles[i]; if (Math.abs(q.x - p.x) < 2 && Math.abs(q.y - p.y + 2) < 2) circles.splice(i, 1); }
+    };
+    for (const d of SECRET_DEFS) {
+      // find dry, flat, roadless ground near the planned spot
+      let at = null;
+      for (let k = 0; k < 400 && !at; k++) {
+        const a = d.ang + (k ? (R5() - 0.5) * Math.min(30, 4 + k * 0.2) : 0), dd = d.dist + (k ? (R5() - 0.5) * Math.min(1200, 60 + k * 6) : 0);
+        const [x, y] = polar(a, dd);
+        if (dryArea(x, y, d.r + 30)) at = [Math.round(x), Math.round(y)];
+      }
+      if (!at) continue;
+      const z = { id: d.id, name: d.name, x: at[0], y: at[1], r: d.r, boss: !!d.boss, secret: true };
+      secrets.push(z); zones.push(z);
+      // open snow in the clearing
+      F.open.stamp(z.x, z.y, z.r * 0.85, 40);
+      for (let k = 0; k < 5; k++) { const a = R5() * Math.PI * 2, dd = z.r * (0.25 + R5() * 0.3); F.open.stamp(z.x + Math.cos(a) * dd, z.y + Math.sin(a) * dd * 0.85, z.r * (0.5 + R5() * 0.3), 40); }
+      clearCircle(z.x, z.y, z.r * 1.05);
+      clearView(z.x, z.y, z.r * 0.95);
+
+      // the clue: from the nearest road, a winding way in
+      let best = null, bd = 1e9;
+      for (const t of trails) for (let i = 0; i < t.pts.length; i += 4) {
+        const q = t.pts[i], dd = Math.hypot(q[0] - z.x, q[1] - z.y);
+        if (dd < bd && !inPlace(q[0], q[1], 60) && !bridgeAt(q[0], q[1])) { bd = dd; best = { q, t }; }
+      }
+      z.road = best ? best.t.dest.id : null;
+      const way = [];
+      if (best) {
+        let x = best.q[0], y = best.q[1];
+        for (let s = 0; s < 400; s++) {
+          const toA = Math.atan2(z.y - y, z.x - x), L = Math.hypot(z.x - x, z.y - y);
+          if (L < z.r * 0.8) break;
+          const a = toA + Math.sin(s * 0.21 + d.ang) * 0.5 + (R5() - 0.5) * 0.3;
+          const nx = x + Math.cos(a) * 18, ny = y + Math.sin(a) * 18;
+          if (riverV(nx, ny) > -0.5 || lakeV(nx, ny) > -0.4) { x += Math.cos(toA) * 18; y += Math.sin(toA) * 18; } else { x = nx; y = ny; }
+          way.push([x, y]);
+        }
+      }
+      z.way = way;
+      if (d.clue === 'prints') {
+        // huge three-toed footprints, a long stride apart
+        const BIG = col('#b3c0d4'), BIGD = col('#9aaac2');
+        way.forEach(([x, y], i) => {
+          if (i % 3 || i < 2) return;
+          const n = way[Math.min(way.length - 1, i + 1)], a = Math.atan2(n[1] - y, n[0] - x), side = (i / 3) % 2 ? 7 : -7;
+          const px = x - Math.sin(a) * side, py = y + Math.cos(a) * side;
+          decal(px - 9, py - 9, px + 9, py + 9, (put) => {
+            for (let yy = -3; yy <= 3; yy++) for (let xx = -4; xx <= 4; xx++) if ((xx / 4.5) ** 2 + (yy / 3.5) ** 2 <= 1) put(px + Math.cos(a) * xx - Math.sin(a) * yy * 0.8, py + Math.sin(a) * xx + Math.cos(a) * yy * 0.8, BIG);
+            for (const o of [-0.6, 0, 0.6]) { const ta = a + o; for (let r = 5; r < 8; r++) put(px + Math.cos(ta) * r, py + Math.sin(ta) * r, BIGD); }
+          });
+        });
+        for (const [x, y] of way.filter((_, i) => i % 2 === 0)) F.open.stamp(x, y, 22, 26);
+      } else if (d.clue === 'runners') {
+        // two faint old runner tracks, half drifted over
+        const OLD = col('#cad4e2');
+        way.forEach(([x, y], i) => {
+          if (i % 2 || hash2(i, 31) < 0.3) return;
+          const n = way[Math.min(way.length - 1, i + 1)], a = Math.atan2(n[1] - y, n[0] - x);
+          for (const s of [-7, 7]) {
+            const tx = x - Math.sin(a) * s, ty = y + Math.cos(a) * s;
+            decal(tx - 10, ty - 10, tx + 10, ty + 10, (put) => { for (let r = -9; r <= 9; r++) put(tx + Math.cos(a) * r, ty + Math.sin(a) * r, OLD); });
+          }
+        });
+        for (const [x, y] of way.filter((_, i) => i % 2 === 0)) F.open.stamp(x, y, 22, 26);
+      } else if (d.clue === 'snowmen') {
+        // a line of lonely snowmen, far from any house, each a little further into the trees
+        let n = 0;
+        for (let i = 6; i < way.length; i += 9) {
+          const [x, y] = way[i], ox = x + (R5() - 0.5) * 30, oy = y + (R5() - 0.5) * 20;
+          if (riverV(ox, oy) > -0.5 || isHigh(ox, oy) || faceDepth(ox, oy)) continue;
+          clearCircle(ox, oy, 26);
+          insertProp(art.snowman, ox, oy); circ(ox, oy - 2, 8);
+          if (n === 0) interact.push({ x: ox, y: oy + 8, r: 24, label: 'Look', text: ['A snowman, all alone, a long way from any house.', 'Its stick arm points off into the trees. Someone has given it a scarf.'] });
+          n++;
+        }
+      } else if (d.clue === 'verse') {
+        // a waystone beside the nearest road, carved with a verse that points the way
+        if (best) {
+          const t = best.t, i0 = t.pts.indexOf(best.q), n = t.pts[Math.min(t.pts.length - 1, i0 + 1)];
+          const dx = n[0] - best.q[0], dy = n[1] - best.q[1], L = Math.hypot(dx, dy) || 1;
+          for (const side of [1, -1]) {
+            const x = best.q[0] - (dy / L) * 40 * side, y = best.q[1] + (dx / L) * 40 * side;
+            if (!spot(x, y, 12)) continue;
+            insertProp(art.runes[1], x, y); circ(x, y - 3, 8);
+            interact.push({ x, y: y + 8, r: 22, label: 'Read', text: ['This stone is older than the others. Its verse is nearly worn away:', '"Where the giants fell and the mirror shines, between them, a star sleeps under the ice. Go quietly. Bring something sweet."'] });
+            break;
+          }
+        }
+      }
+      // the places themselves
+      if (d.id === 'yeti') {
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * Math.PI * 2 + R5() * 0.3, rr = z.r * (1.0 + R5() * 0.12), x = z.x + Math.cos(a) * rr, y = z.y + Math.sin(a) * rr * 0.8;
+          const big = R5() < 0.45, spr = big ? art.boulder : pick2(art.rocks, R5);
+          insertProp(spr, x, y); circ(x, y - 3, big ? 18 : spr.w * 0.32);
+        }
+        const hx = z.x, hy = z.y - z.r * 0.85;
+        insertProp(art.mittenHeap, hx, hy); circ(hx, hy - 6, 26);
+        interact.push({ x: hx, y: hy + 10, r: 34, label: 'Look', text: ['A great heap of mittens: red, blue, striped, some tiny, some with names stitched inside.', 'Every one of them lost, somewhere in the snow, over a great many winters.', 'Someone has gathered them all up and kept them safe.'] });
+        for (let k = 0; k < 3; k++) { const x = z.x + (R5() - 0.5) * z.r, y = z.y + (R5() - 0.5) * z.r * 0.7; insertProp(art.keepsakes.mitten, x, y); }
+      } else if (d.id === 'snowman') {
+        for (let k = 0; k < 22; k++) {
+          const a = (k / 22) * Math.PI * 2 + R5() * 0.15, rr = z.r * (1.0 + R5() * 0.15), x = z.x + Math.cos(a) * rr, y = z.y + Math.sin(a) * rr * 0.8;
+          insertProp(art.snowman, x, y); circ(x, y - 2, 8);
+        }
+        interact.push({ x: z.x + z.r * 0.95, y: z.y + 8, r: 26, label: 'Look', text: ['Rows and rows of snowmen, built by many small hands, a long time ago.', 'Their scarves are faded. Some have lost their noses. All of them face the way the children went home.'] });
+      } else if (d.id === 'firstsleigh') {
+        const x = z.x, y = z.y;
+        insertProp(art.firstSleigh, x, y); rect(x - 26, y - 14, x + 26, y);
+        z.spot = { x, y: y + 14 };
+        interact.push({ x, y: y + 16, r: 36, label: 'Look', secret: 'firstsleigh', text: ['A tiny sleigh, older than anything Santa has ever seen, frozen into a block of ice.', 'There is a star carved on its side: the very same star that hangs over the Workshop door.', 'Its runners have worked loose from the ice, as if waiting.'] });
+        for (let k = 0; k < 6; k++) { const a = R5() * Math.PI * 2, rr = z.r * (0.75 + R5() * 0.3), px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.8; insertProp(pick2(art.piles, R5), px, py); }
+      } else if (d.id === 'pond') {
+        const x = z.x, y = z.y, pr = 58;
+        const ICE = col('#cfe7f7'), ICE2 = col('#b4d6ee'), RIM = col('#e9f3fb'), STAR = col('#ffe9a0');
+        decal(x - pr - 4, y - pr - 4, x + pr + 4, y + pr + 4, (put) => {
+          for (let yy = -Math.round(pr * 0.62); yy <= Math.round(pr * 0.62); yy++) for (let xx = -pr; xx <= pr; xx++) {
+            const e = (xx / pr) ** 2 + (yy / (pr * 0.62)) ** 2;
+            if (e > 1) continue;
+            put(x + xx, y + yy, e > 0.82 ? RIM : hash2(x + xx, y + yy) < 0.08 ? ICE2 : ICE);
+          }
+          // a star asleep under the ice
+          for (let k = -4; k <= 4; k++) { put(x + k, y, STAR); put(x, y + k * 0.6, STAR); }
+          for (let k = -2; k <= 2; k++) { put(x + k, y + k * 0.6, STAR); put(x + k, y - k * 0.6, STAR); }
+        });
+        lights.push({ x, y, r: 60, cold: true });
+        const sx = x + pr + 14, sy = y + 6;
+        insertProp(art.wishStone, sx, sy); circ(sx, sy - 3, 8);
+        z.spot = { x: sx, y: sy };
+        interact.push({ x: sx, y: sy + 8, r: 30, label: 'Toss a cookie in', secret: 'pond' });
+        for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, px = x + Math.cos(a) * (pr + 40), py = y + Math.sin(a) * (pr + 40) * 0.7; if (Math.hypot(px - sx, py - sy) > 40) insertProp(pick2(art.bushes, R5), px, py); }
+      }
+      // boss clearings: a ring of coal like the guardians' arenas, but blue-black and old
+      if (z.boss) for (let k = 0; k < 64; k++) {
+        const a = (k / 64) * Math.PI * 2, x = z.x + Math.cos(a) * z.r * 0.7, y = z.y + Math.sin(a) * z.r * 0.6;
+        decal(x - 2, y - 2, x + 3, y + 3, (put) => { put(x, y, col('#3a4868')); put(x + 1, y, col('#3a4868')); put(x, y + 1, col('#5a6a8a')); });
+      }
+    }
+  }
+
   /* ---------- ground chunk renderer ---------- */
   const PAL = {
     snow: col('#edf2f8'), snowB: col('#f2f6fa'), snowS: col('#e6ecf4'), speck: col('#dae2ec'), spark: col('#ffffff'),
@@ -1159,8 +1347,10 @@ export function buildWorld() {
 
   const start = dests.find((d) => d.id === 'workshop').start;
   return {
-    W: WW, H: WH, props, fgTrees: [], maxPropH, zones, hub, lights, smokes, interact, dests, pois, caches, presents,
+    W: WW, H: WH, props, fgTrees: [], maxPropH, zones, hub, lights, smokes, interact, dests, pois, caches, presents, secrets,
     zone: (id) => zones.find((z) => z.id === id),
+    // a guardian's arena or a secret boss's clearing
+    bossZone: (id) => dests.find((d) => d.id === id && d.boss) || secrets.find((z) => z.id === id && z.boss),
     start,
     // cheap terrain lookup for the map: 0 forest, 1 snow, 2 trail, 3 river, 4 lake, 5 high ground
     terrainAt(x, y) {
@@ -1261,6 +1451,7 @@ function makeArt() {
     sign: P.makeSign(R),
     board: P.makeNoticeboard(), post: P.makeCarvedPost(), stall: P.makeStall(),
     keepsakes: Object.fromEntries(['mitten', 'reindeer', 'tin', 'runner', 'drawing', 'skate'].map((k) => [k, P.makeKeepsake(k)])),
+    mittenHeap: P.makeMittenHeap(), firstSleigh: P.makeFirstSleigh(), wishStone: P.makeWishStone(),
     campfire: P.makeCampfire(),
     workshop: P.makeWorkshop(R),
     cave: P.makeCave(rng(66)),

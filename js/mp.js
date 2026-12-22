@@ -252,7 +252,7 @@ export function createMultiplayer(H) {
       case 'key': { if (host) H.onKeyRemote(m.id); return; }
       case 'boss': {
         // someone stepped into a guardian's arena: everyone fights the same guardian
-        const z = H.world.dests.find((d) => d.id === m.id);
+        const z = H.world.bossZone(m.id);
         if (z && !G.bossFight && !G.inCave) H.startBoss(z, true);
         if (host) net.send({ t: 'boss', id: m.id, except: from });
         return;
@@ -271,7 +271,7 @@ export function createMultiplayer(H) {
         remoteFor('host', m.players[0][1]);
         for (const [id, name] of m.players.slice(1)) remoteFor(id, name);
         G.partySize = m.party; G.multiplayer = true;
-        if (m.boss) { const z = H.world.dests.find((d) => d.id === m.boss); if (z && !G.bossFight) H.startBoss(z, true); }
+        if (m.boss) { const z = H.world.bossZone(m.boss); if (z && !G.bossFight) H.startBoss(z, true); }
         H.ui.banner('Joined! Merry Christmas!');
         return;
       }

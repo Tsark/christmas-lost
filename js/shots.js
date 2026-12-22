@@ -17,4 +17,13 @@ export const LOOK = {
   fire: (ctx, x, y) => { ctx.fillStyle = '#d8432b'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = '#ff8a2a'; ctx.fillRect(x - 2, y - 3, 4, 5); ctx.fillStyle = '#ffd36b'; ctx.fillRect(x - 1, y - 1, 2, 2); },
   blob: (ctx, x, y) => { ctx.fillStyle = '#2e170a'; ctx.fillRect(x - 3, y - 3, 7, 7); ctx.fillStyle = '#6b3a1f'; ctx.fillRect(x - 2, y - 3, 5, 6); ctx.fillRect(x - 3, y - 2, 7, 4); ctx.fillStyle = '#c9a54a'; ctx.fillRect(x - 1, y - 2, 2, 1); },
   bill: (ctx, x, y) => { ctx.fillStyle = '#1f4a26'; ctx.fillRect(x - 5, y - 3, 10, 6); ctx.fillStyle = '#7fbf6a'; ctx.fillRect(x - 4, y - 2, 8, 4); ctx.fillStyle = '#1f4a26'; ctx.fillRect(x - 1, y - 1, 2, 2); },
+  snowball: (ctx, x, y) => { ctx.fillStyle = '#5b7aa8'; ctx.fillRect(x - 4, y - 3, 8, 7); ctx.fillRect(x - 3, y - 4, 6, 9); ctx.fillStyle = '#f5f8fc'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = '#c9d6e6'; ctx.fillRect(x, y, 2, 2); },
+  boulder: (ctx, x, y) => {
+    // a giant rolling snowball (its core still only hits within its hitbox)
+    for (let k = -12; k <= 12; k++) { const w = Math.round(Math.sqrt(144 - k * k)); ctx.fillStyle = '#5b7aa8'; ctx.fillRect(x - w - 1, y + k, w * 2 + 2, 1); ctx.fillStyle = k > 4 ? '#c9d6e6' : '#f5f8fc'; ctx.fillRect(x - w, y + k, w * 2, 1); }
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 6, y - 7, 4, 3);
+  },
+  icicle: (ctx, x, y) => { ctx.fillStyle = '#2a4a7a'; ctx.fillRect(x - 2, y - 4, 4, 8); ctx.fillStyle = '#bfe9ff'; ctx.fillRect(x - 1, y - 4, 2, 7); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y - 3, 1, 3); },
+  carrot: (ctx, x, y) => { ctx.fillStyle = '#7a3a10'; ctx.fillRect(x - 4, y - 2, 8, 4); ctx.fillStyle = '#e8862a'; ctx.fillRect(x - 3, y - 1, 7, 2); ctx.fillStyle = '#3f7a4a'; ctx.fillRect(x - 5, y - 2, 2, 1); ctx.fillRect(x - 5, y + 1, 2, 1); },
+  coal: (ctx, x, y) => { ctx.fillStyle = '#ff3a2a'; ctx.fillRect(x - 3, y - 3, 6, 6); ctx.fillStyle = '#2a2a30'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#ff8a2a'; ctx.fillRect(x - 1, y - 1, 1, 1); },
 };

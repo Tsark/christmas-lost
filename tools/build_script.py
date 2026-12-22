@@ -44,6 +44,7 @@ ORDER = [
     ('Noticeboards and carved posts', 'Noticeboards in Hollyberry Village, Pinecone Hollow, Lantern Row and Glimmer Mine; carved posts at Timberline Camp, Igloo Hamlet, Mirror Lake, the Fallen Giants and Bellhollow Chapel.'),
     ('Keepsakes along the roads', 'Small things dropped beside each road. Santa can look at them.'),
     ('Caches and presents', 'Breakable caches beside the guardian roads, and presents hidden in the woods.'),
+    ('Secret places', "Four hidden places with no road or sign: Yeti's Hollow, the Snowmen's Garden, the First Sleigh and the Wishing Pond. Includes the two secret bosses (the Yeti and the Evil Snowman), their clue trails, and what Santa finds."),
     ('Creatures on the roads (names)', 'Not shown as text yet, but these are their names.'),
     ('Items', None),
     ('Weapons and armor', 'Rarity names, slot names, special effects, legendary abilities, then every item name in order: swords, wands, hats, robes, boots.'),

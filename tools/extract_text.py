@@ -149,6 +149,8 @@ data += strings(J('main.js'), [
     (r'^function drawPresent', '-'),
     (r'^/\* -+ Bosses', '-'),
     (r'^function onBossDefeated', 'Guardian defeated / keys'),
+    (r'^// the secret bosses: no key', 'Secret places'),
+    (r'^// lasting rewards', '-'),
     (r'^function grantReward', '-'),
     (r'^function onKey', 'Guardian defeated / keys'),
     (r'^function regionSong', '-'),
@@ -157,7 +159,7 @@ data += strings(J('main.js'), [
     (r'^function drawScene', 'End screen'),
     (r'^function drawLighting', '-'),
 ])
-data += strings(J('bosses.js'), [(r'^export const BOSS_INFO', 'The six guardians'), (r'^const BASE', '-')])
+data += strings(J('bosses.js'), [(r'^export const BOSS_INFO', 'The six guardians'), (r'^  // the secret bosses \(no keys', 'Secret places'), (r'^const BASE', '-')])
 data += strings(J('finale.js'), [(r'^export const PETER_LETTER', "Peter's letter (exact text)"), (r'^/\* -+ pixel helpers', '-')])
 data += strings(J('world.js'), [
     (r'^const DESTS', 'Place names'), (r'^// Lore\. None of it', '-'), (r'^// what is carved into the waystones', 'Rune waystone verses (one per stone, in order)'),
@@ -170,6 +172,8 @@ data += strings(J('world.js'), [
     (r'^  // coal elf ambushes', '-'),
     (r'^  // rune waystones', 'Signs, campfires and other things to read in the world'),
     (r'^  // open-ground clutter', '-'),
+    (r'^  /\* -+ secret places', 'Secret places'),
+    (r'^  /\* -+ ground chunk renderer', '-'),
 ])
 data += strings(J('intro.js'), [(r'^export const INTRO_LINES', 'Opening cutscene: captions'), (r'^const END', '-')])
 data += strings(J('mobs.js'), [(r'^export const MOB_TYPES', 'Creatures on the roads (names)'), (r'^// which creature', '-')])
