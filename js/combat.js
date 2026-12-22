@@ -149,7 +149,7 @@ export class Combat {
     if (e.affix === 'split') {
       for (const s of [-1, 1]) {
         const m = new Enemy(e.type, e.x + s * 12, e.y, null, 0, { hp: (e.maxHp / 1.8 / e.T.hp) * 0.45, dmg: e.dmg / e.T.dmg / 0.85 * 0.7, xp: (e.xpMul || 1) * 0.2 });
-        m.state = 'chase'; m.hx = e.hx; m.hy = e.hy; m.minion = true; m.kx = s * 120;
+        m.state = 'chase'; m.hx = e.hx; m.hy = e.hy; m.minion = true; m.kx = s * 120; m.summoner = e.summoner; m.called = e.called;
         this.enemies.push(m);
       }
       this.burst(e.x, e.y - 10, ['#c98aff', '#ffffff'], 16, 90);
@@ -316,7 +316,7 @@ export class Combat {
       if (e.stunImm > 0) e.stunImm -= dt;
       // a foe that has just shaken off a stun is only briefly stunned again (no stun-locking whole groups)
       if (e.stunT > 0) { e.stunT -= dt; e.moving = false; if (e.stunT <= 0) { e.frost = false; e.stunImm = 2.5; } continue; }
-      if (e.custom) { e.update(dt, pl, this); continue; }
+      if (e.custom) { if (e.frame) e.frame(dt, pl, this); else e.update(dt, pl, this); continue; }
       const T = e.T, dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1;
       const spd = T.speed * (e.slowT > 0 ? 0.5 : 1) * (e.affix === 'swift' ? 1.45 : 1);
       let mvx = 0, mvy = 0;

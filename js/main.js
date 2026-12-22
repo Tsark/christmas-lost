@@ -8,7 +8,7 @@ import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
 import { settings, ACTIONS, keyName, shortKey } from './settings.js';
 import { MapView } from './mapview.js';
-import { partyScale, MODE, corruption, lootBand, TIER_LEVEL } from './difficulty.js';
+import { partyScale, MODE, corruption, lootBand, TIER_LEVEL, bossRage } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
@@ -1149,8 +1149,9 @@ function enterCave() {
 function spawnKrampus() {
   const { c: cor, party: p0 } = foeScale();
   const party = { ...p0, bossHp: p0.bossHp * cor.catchUp.hp, bossDmg: p0.bossDmg * cor.catchUp.dmg };
+  const rage = bossRage(6, true);
   const k = new Krampus({
-    id: 'krampus', x: cave.pile.x + 4, y: cave.pile.y + 30, hp: Math.round(17000 * party.bossHp), dmg: Math.round(66 * party.bossDmg), xp: 0,
+    id: 'krampus', x: cave.pile.x + 4, y: cave.pile.y + 30, hp: Math.round(17000 * rage.hp * party.bossHp), dmg: Math.round(66 * rage.dmg * party.bossDmg), xp: 0, rage, party,
     art: art.boss, world: cave, arena: { x: cave.CX, y: cave.CY, r: 330 }, color3: '210,40,60',
   });
   k.holdingLetter = true; k.dir = 'left';

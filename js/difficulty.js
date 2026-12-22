@@ -10,7 +10,7 @@ export function partyScale(partySize = 1) {
     enemyHp: (1 + 0.5 * extra) * (h ? 1.5 : 1),     // +50% elf health per extra player
     enemyDmg: (1 + 0.25 * extra) * (h ? 1.3 : 1),   // +25% elf damage per extra player
     bossHp: (1 + 0.75 * extra) * (h ? 1.5 : 1),     // +75% boss health per extra player
-    bossDmg: (1 + 0.3 * extra) * (h ? 1.3 : 1),     // +30% boss damage per extra player
+    bossDmg: (1 + 0.1 * extra) * (h ? 1.3 : 1),     // +10% boss damage per extra player (more would kill in one blow)
   };
 }
 
@@ -37,6 +37,24 @@ export function corruption(beaten, playerLevel) {
     // a boss tuned for this chapter grows with a Santa who has out-levelled it
     catchUp: level > base ? { hp: hpAt(level) / hpAt(base), dmg: dmgAt(level) / dmgAt(base) } : { hp: 1, dmg: 1 },
   };
+}
+/* How corruption drives a boss: harder blows, a quicker pace, and creatures called in from the roads.
+   tier = guardians already beaten (0-5; Krampus is always fought at 6).
+     hp, dmg    multiply the boss's own numbers (bosses.js, finale.js)
+     pace       how fast it moves, attacks and recovers; its warnings only ever quicken by TELL_PACE
+     shot       bullet speed
+     every      seconds between calls for help; count = creatures per call; cap = most alive at once
+     heavy      whether one of each call is the road's big brute; elite = chance each is corrupted
+     minHp/minDmg   the called creatures' strength (weaker than roadside foes: there are more of them) */
+export const TELL_PACE = 1.2;
+export function bossRage(tier, krampus = false) {
+  const t = Math.max(0, Math.min(6, tier)), L = TIER_LEVEL[t] + (t ? 1 : 0);
+  const r = {
+    tier: t, hp: 1 + 0.08 * t, dmg: 1.4 + 0.28 * t, pace: 1.1 + 0.07 * t, shot: 1.08 + 0.03 * t,
+    every: 14 - 0.8 * t, count: 2 + Math.floor(t / 2), cap: 3 + t, heavy: t >= 1, elite: t >= 2 ? 0.06 * t : 0,
+    minHp: 1.25 * hpAt(L), minDmg: (0.4 + 0.05 * t) * FOE.dmg * dmgAt(L),
+  };
+  return krampus ? { ...r, hp: 1.7, dmg: 3.4, pace: 1.45, shot: 1.25, every: 11, count: 4, cap: 8, elite: 0.3 } : r;
 }
 // gear found in a more corrupted world is finer
 export function lootBand(tier, kind = 'foe') {

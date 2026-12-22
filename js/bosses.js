@@ -6,6 +6,9 @@
 //  - hitboxes match the sprites; nothing covers the whole arena, so every hit is avoidable
 import { sfx } from './audio.js';
 import { LOOK } from './shots.js';
+import { familyType } from './mobs.js';
+import { makeElite, AFFIXES } from './combat.js';
+import { bossRage, TELL_PACE } from './difficulty.js';
 
 export const BOSS_INFO = {
   phone: {
@@ -102,6 +105,10 @@ const coinLook = (art) => (ctx, x, y) => ctx.drawImage(art.coin, x - 4, y - 4);
 const bubbleLook = (art) => (ctx, x, y) => ctx.drawImage(art.bubble, x - 7, y - 6);
 
 /* --------------------------------------------------------------------- base units */
+// the states in which a boss is warning of what comes next
+const TELLS = new Set(['windup', 'buzz', 'spiralTell', 'slamUp', 'tele', 'aim', 'flare', 'crouch', 'fountTell', 'inflate', 'jackTell', 'vacuum',
+  'poundUp', 'roarUp', 'coalAim', 'swipe1', 'swipe2', 'swipe3', 'tail', 'gather', 'howl']);
+
 class Unit {
   constructor(o) {
     Object.assign(this, {
@@ -146,6 +153,7 @@ class Unit {
 class Boss extends Unit {
   constructor(o) {
     super(o);
+    this.rage = o.rage || bossRage(0); this.party = o.party || {};
     this.boss = true; this.phase = 1; this.transT = 0; this.props = [];
     this.T = { name: o.name, r: o.r || 16, big: true, xp: o.xp };
     this.xpValue = o.xp;
@@ -161,6 +169,53 @@ class Boss extends Unit {
     return [this.arena.x, this.arena.y];
   }
   minions(c) { return c.enemies.filter((e) => e.summoner === this && !e.dead); }
+  /* Corruption drives every boss (bossRage in difficulty.js). It runs on a quicker clock, except that its
+     warnings only quicken a little, and while it is open to attack, or transforming, time runs as normal. */
+  pace() {
+    if (this.vulnerable > 0 || this.transT > 0) return 1;
+    return TELLS.has(this.state) || this.mode === 'charge' ? Math.min(TELL_PACE, this.rage.pace) : this.rage.pace;
+  }
+  frame(dt, p, c) {
+    this.rally(dt, p, c);
+    this.update(dt * this.pace(), p, c);
+  }
+  // It calls creatures from its own road: marks glow on the snow, and a moment later they climb out.
+  rally(dt, p, c) {
+    if (p.dead || this.transT > 0 || this.bound || this.downed || this.state === 'read') return;
+    const R = this.rage;
+    this.rallyT = (this.rallyT ?? 5) - dt;
+    if (this.rallyT > 0) return;
+    this.rallyT = R.every;
+    const here = this.minions(c).filter((e) => e.T.name !== 'Pop-up' && e.T.name !== 'Charger' && !e.untargetable).length;
+    const n = Math.min(this.callCount(), R.cap - here);
+    if (n <= 0) { this.rallyT = 4; return; }
+    const brute = R.heavy && !c.enemies.some((e) => e.summoner === this && !e.dead && e.called && e.T.big);
+    sfx('warn', 0.6);
+    for (let k = 0; k < n; k++) {
+      let pt = this.arenaPoint(34);
+      for (let q = 0; q < 24 && (Math.hypot(pt[0] - p.x, pt[1] - p.y) < 80 || Math.hypot(pt[0] - this.x, pt[1] - this.y) < 40 || c.world.hitBox(pt[0], pt[1], 9, 5)); q++) pt = this.arenaPoint(34);
+      if (c.world.hitBox(pt[0], pt[1], 9, 5)) continue;
+      const [x, y] = pt, role = k === 0 && brute ? 'brute' : k % 2 ? 'ember' : 'coal', fam = this.callFamily(k);
+      c.groundFx.push({ x, y, t: 0.95, max: 0.95, draw(ctx, cx, cy, t, g) {
+        const u = 1 - g.t / g.max;
+        ellipseFill(ctx, x - cx, y - cy, 4 + 9 * u, 2 + 4 * u, `rgba(20,8,14,${0.3 + 0.5 * u})`);
+        ringDots(ctx, x - cx, y - cy, 14, `rgba(255,122,42,${0.55 + 0.45 * u})`, 16, 2, 0.45);
+        for (let i = 0; i < 5; i++) { // embers drifting up out of it
+          const f = (u * 2 + i * 0.37) % 1;
+          ctx.fillStyle = `rgba(255,211,107,${1 - f})`; ctx.fillRect(Math.round(x - cx - 8 + i * 4), Math.round(y - cy - f * 16), 2, 2);
+        }
+      } });
+      c.later(0.9, () => { if (!this.dead && !this.bound && !this.downed) this.arrive(c, fam, role, x, y); });
+    }
+  }
+  callCount() { return this.rage.count; }
+  callFamily() { return this.family || 'coal'; }
+  arrive(c, fam, role, x, y) {
+    const R = this.rage, e = c.spawnMinion(familyType(fam, role), x, y, { hp: R.minHp * (this.party.enemyHp || 1), dmg: R.minDmg * (this.party.enemyDmg || 1), xp: 0.4 });
+    e.summoner = this; e.called = true;
+    if (Math.random() < R.elite) makeElite(e, AFFIXES[Math.floor(Math.random() * AFFIXES.length)]);
+    sfx('land', 0.5);
+  }
   // shared per-frame work: timers, and the roar into phase two at half health
   common(dt, c, p) {
     this.age += dt;
@@ -264,7 +319,7 @@ class Boss extends Unit {
      Every boss bullet goes through shot(). Bullets hit a small core (hr 7, smaller than they
      look), and o.delay makes them hang in the air flickering red before they fly. */
   shot(c, x, y, ang, speed, mul, look, o = {}) {
-    c.shoot({ x, y, ang, speed, dmg: this.dmg * mul, team: 'enemy', kind: 'boss', life: 3.4, hr: 7, cold: this.coldShots, draw: look, ...o });
+    c.shoot({ x, y, ang, speed: speed * this.rage.shot, dmg: this.dmg * mul, team: 'enemy', kind: 'boss', life: 3.4, hr: 7, cold: this.coldShots, draw: look, ...o });
   }
   // n bullets spread across `spread` radians, centred on `aim`
   fan(c, x, y, aim, n, spread, speed, mul, look, o = {}) {
@@ -1466,11 +1521,12 @@ class Money extends Boss {
   constructor(o) {
     super({ ...o, name: BOSS_INFO.money.name, r: 20 });
     this.hitRect = { w: 46, h: 54, lift: 8 };
-    this.rainT = 2; this.fanT = 3; this.hireT = 5; this.rushT = 4; this.light = { h: 30, r: 70 };
+    this.rainT = 2; this.fanT = 3; this.rushT = 4; this.light = { h: 30, r: 70 };
     this.billT = 2; this.jackT = 4; this.tint3 = '36,26,0'; this.blastCol = '240,201,78'; this.lift3Max = 26;
   }
-  // phase 3, Gold Fever: gold everywhere, a stronger pull, two coin rings, and a crowd of hired elves
-  onPhase3() { this.rushT = 2.5; this.hireT = 1.5; this.rainT = 1.5; this.jackT = 3; }
+  // phase 3, Gold Fever: gold everywhere, a stronger pull, two coin rings, and more hired help
+  callCount() { return this.rage.count + (this.phase === 3 ? 1 : 0); }
+  onPhase3() { this.rushT = 2.5; this.rallyT = 1.5; this.rainT = 1.5; this.jackT = 3; }
   // Jackpot: a slot machine spins above it, coins shower down the screen, gold rays turn behind it
   trans3Fx(c, dt, u) {
     this.tickS = (this.tickS || 0) - dt;
@@ -1621,15 +1677,6 @@ class Money extends Boss {
       // two quick fans, the second offset, so the gaps of the first are closed
       this.fan(c, this.x, this.originY(), this.angTo(p), nf, 0.22 * (nf - 1), 150, 0.5, coinLook(this.art), { kind: 'coin' });
       c.later(0.22, () => { if (!this.dead && this.state === 'move') this.fan(c, this.x, this.originY(), this.angTo(p), nf - 1, 0.22 * (nf - 2), 150, 0.5, coinLook(this.art), { kind: 'coin' }); });
-    }
-    this.hireT -= dt;
-    if (this.hireT <= 0) {
-      this.hireT = this.phase === 3 ? 12 : 14;
-      if (this.minions(c).length < (this.phase === 3 ? 6 : 4)) {
-        // its hired help: coin goblins and bill fliers
-        for (let k = 0; k < (this.phase === 3 ? 3 : 2); k++) { const pt = this.arenaPoint(30); const e = c.spawnMinion(k ? 'billfly' : 'goblin', pt[0], pt[1], this.minionScale); e.summoner = this; }
-        sfx('coin');
-      }
     }
   }
   draw(ctx, cx, cy, t) {
@@ -1840,13 +1887,20 @@ class EvilSnowman extends Boss {
   constructor(o) {
     super({ ...o, name: BOSS_INFO.snowman.name, r: 20 });
     this.hitRect = { w: 40, h: 74 };
-    this.cdn = { carrot: 2, coal: 4, mins: 5, spiral: 3 };
+    this.cdn = { carrot: 2, coal: 4, spiral: 3 };
     this.tint3 = '10,22,56'; this.blastCol = '220,235,255'; this.lift3Max = 10;
   }
   onPhase2(c) {
     this.split = true; this.hitRect = { w: 34, h: 52 };
     c.enemies.push(new RollingBase({ x: this.x + 20, y: this.y + 10, hp: 1, art: this.art, arena: this.arena, boss: this, summoner: this }));
     c.burst(this.x, this.y - 10, ['#ffffff', '#c9d6e6'], 30, 120); sfx('crash'); c.shake(5);
+  }
+  // it calls snowlings, with a coal elf or two among them
+  callCount() { return this.rage.count + (this.phase === 3 ? 2 : 1); }
+  arrive(c, fam, role, x, y) {
+    if (role !== 'coal') { super.arrive(c, fam, role, x, y); return; }
+    c.enemies.push(new Chaser({ x, y, hp: Math.round(40 * this.rage.minHp * (this.party.enemyHp || 1)), dmg: Math.round(this.dmg * 0.4), speed: 88, name: 'Snowling', xp: 4, look: this.art.snowling, summoner: this, called: true }));
+    c.burst(x, y - 10, ['#ffffff', '#c9d6e6'], 12, 60); sfx('freeze', 0.4);
   }
   onPhase3() { this.cdn.spiral = 2; this.scale3 = 1.3; this.hitRect = { w: 44, h: 68 }; }
   // Blizzard Crown: frost creeps in from the edges of the screen; a whirl of snow crowns the snowman
@@ -1911,17 +1965,6 @@ class EvilSnowman extends Boss {
           sfx('swing', 0.8);
         }, 'warn');
       }
-      if (this.cdn.mins <= 0) {
-        this.cdn.mins = this.phase === 3 ? 8 : 10;
-        if (this.minions(c).filter((e) => !(e instanceof RollingBase)).length < 6) {
-          for (let k = 0; k < (this.phase === 3 ? 4 : 2); k++) {
-            const [mx, my] = this.arenaPoint(30);
-            c.enemies.push(new Chaser({ x: mx, y: my, hp: Math.round(40 * this.minionScale), dmg: Math.round(this.dmg * 0.4), speed: 70, name: 'Snowling', xp: 4, look: this.art.snowling, summoner: this }));
-            c.burst(mx, my - 10, ['#ffffff', '#c9d6e6'], 12, 60);
-          }
-          sfx('freeze', 0.6);
-        }
-      }
     }
     if (this.melee(dt, p, c, 36, 0.6, 0.9, 1.2, 46)) return;
     // it keeps a little distance to throw, and hops along when split
@@ -1949,11 +1992,12 @@ const CLASSES = { phone: Phone, mirror: Mirror, laptop: Laptop, sportscar: Car, 
 export function createBoss(id, zone, art, world, keys, level, party) {
   const b = BASE[id];
   const kk = b.secret ? Math.max(keys, 3) : keys;
-  const hp = Math.round(b.hp * (1 + 0.33 * kk) * party.bossHp);
-  const dmg = Math.round(b.dmg * (1 + 0.15 * kk) * party.bossDmg);
+  const rage = bossRage(Math.min(5, kk));
+  const hp = Math.round(b.hp * (1 + 0.33 * kk) * rage.hp * party.bossHp);
+  const dmg = Math.round(b.dmg * (1 + 0.15 * kk) * rage.dmg * party.bossDmg);
   const arena = { x: zone.x, y: zone.y, r: zone.r * 0.9 };
   return new CLASSES[id]({
-    id, x: zone.x, y: zone.y - 30, hp, dmg, xp: (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color,
+    id, x: zone.x, y: zone.y - 30, hp, dmg, xp: (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color, rage, party, family: b.secret ? 'coal' : id,
     minionScale: party.minion ? party.minion.hp : 1 + 0.15 * (level - 1) + 0.3 * keys,
   });
 }

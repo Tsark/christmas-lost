@@ -31,6 +31,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - `tools/balance-sim.js`: a bot that plays Santa against roadside groups at every stage and reports time
   and health lost. Load it in the console with `import('/tools/balance-sim.js')`, then `setupSim()`.
   Long runs get cut off: run one stage per call.
+- `tools/boss-sim.js`: a bot that fights the real guardians, secret bosses and Krampus, and reports how long it took
+  and how many health bars it cost. In the console: `S = await (await import('/tools/boss-sim.js')).setupBossSim()`,
+  then `S.run('mirror', { tier: 1, path: 'crunch' })`. Reload between bosses, and always before `'krampus'`.
 - `tools/walk-roads.js`: a bot that walks every road (both ways, on and off the middle) with the real movement
   code and lists where it gets stuck. In the console: `(await import('/tools/walk-roads.js')).walkRoads()`.
 - The script PDF (every line of text in the game, numbered, for the owner to edit):
@@ -91,6 +94,11 @@ Christmas Eve 2026 is the deadline for the family to play it.
   transformations at 3 and 5).
 - Bosses: every attack is telegraphed, heavy attacks leave openings, hitboxes match the art, no hint text,
   no bullet sponges. Each guardian has three phases and its own phase-3 transformation.
+- Boss strength follows corruption (`bossRage` in difficulty.js; Krampus has his own numbers there): damage, health,
+  pace, bullet speed, and calls for help. `Boss.frame` runs a boss on a quicker clock; its warnings (`TELLS`) only
+  quicken by `TELL_PACE`, and openings last as long as before. `Boss.rally` calls creatures from the boss's own road
+  (marks glow on the ground first, capped); Krampus draws on all six roads, the secret bosses on coal elves and
+  snowlings. No single hit should kill a hero at full health, so boss damage only rises 10% per extra player.
 - Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
   chapter foes stay fixed so the player feels each level-up. Catch-up keeps foes two levels behind an
   out-levelled player. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
@@ -117,4 +125,4 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - The owner reviews the script PDF and sends edits by line number or by quoting the text.
 - Nothing has been play-tested by hand end to end; fights were tested by simulation. Multiplayer was tested with
   four browsers on one computer, not across real networks.
-- The balance bot only plays Santa; the other heroes and the guardian fights haven't been re-measured.
+- Both bots only play Santa; the other heroes haven't been measured, except for how much one boss hit takes off them.

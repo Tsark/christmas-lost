@@ -3,6 +3,7 @@
 import { Boss, ellipseFill, ringDots, shadow } from './bosses.js';
 import { hash2 } from './util.js';
 import { sfx } from './audio.js';
+import { TELL_PACE } from './difficulty.js';
 
 export const PETER_LETTER = 'Dear Santa, for Christmas, I would like new pedals for my bike, a new baseball glove, and three new arrows for my bow. - sincerely, Peter';
 
@@ -263,6 +264,7 @@ export function buildCave() {
    Phase 3, Despair: the cave goes dark. Pounces come three at a time and his howls send
    shockwaves you must roll through.
    He never dies: when his strength runs out, Santa binds him. */
+const ROADS = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'];
 export class Krampus extends Boss {
   constructor(o) {
     super({ ...o, name: 'Krampus', r: 24 });
@@ -272,6 +274,14 @@ export class Krampus extends Boss {
     this.chain = 3; this.lift = 0; this.waves = [];
     this.light = { h: 80, r: 50 };
   }
+  /* He runs faster with every phase, and calls creatures from all six roads: each call comes from the next
+     guardian's road, and in the last two phases from two roads at once. */
+  pace() {
+    const base = super.pace();
+    return base <= TELL_PACE ? base : base + 0.05 * (this.phase - 1);
+  }
+  callCount() { this.calls = (this.calls ?? -1) + 1; return this.rage.count - 1 + Math.ceil(this.phase / 2); }
+  callFamily(k) { return ROADS[(this.calls + (this.phase >= 4 && k % 2 ? 3 : 0)) % ROADS.length]; }
   /* Five phases (the guardians have three): 2 at 80% health, 3 at 60% (a transformation),
      4 at 40%, 5 at 20% (a second transformation). Each adds something, every attack is marked
      first, and each heavy attack leaves him open. */
@@ -447,7 +457,7 @@ export class Krampus extends Boss {
           const gap = this.gap;
           for (let i = 0; i < 18; i++) {
             if ((i - gap + 18) % 18 < 4) continue;
-            c.shoot({ x: this.x, y: this.y - 34, ang: (i / 18) * Math.PI * 2, speed: 105, dmg: this.dmg * 0.6, team: 'enemy', kind: 'paper', life: 3,
+            c.shoot({ x: this.x, y: this.y - 34, ang: (i / 18) * Math.PI * 2, speed: 105 * this.rage.shot, dmg: this.dmg * 0.6, team: 'enemy', kind: 'paper', life: 3,
               draw: (ctx, x, y) => { ctx.fillStyle = '#3a2a1a'; ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillStyle = '#efe6d2'; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillStyle = '#7a8aa8'; ctx.fillRect(x - 1, y, 3, 1); } });
           }
           sfx('swing', 0.6);
