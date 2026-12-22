@@ -1,6 +1,7 @@
 // Scenery sprites, generated in code: trees, rocks, huts, village props, ruins, runes, bridges...
 import { PixBuf, col, rng, hash2 } from './util.js';
 
+const clamp01 = (u) => (u < 0 ? 0 : u > 1 ? 1 : u);
 const done = (pb, ox, oy, kind, extra = {}) => ({ img: pb.toCanvas(), ox, oy, w: pb.w, h: pb.h, kind, ...extra });
 const K = (h, a) => col(h, a);
 const INK = K('#1f1a1c');
@@ -507,55 +508,61 @@ export function makeCampfire() {
   return { frames, ox: 17, oy: 32, w: 34, h: 34, kind: 'fire', fps: 8 };
 }
 
-/* --------------------------------------------------------------- Bridge */
-export function makeBridge(len, vertical) {
-  const W = vertical ? 48 : len, H = vertical ? len : 46;
-  const pb = new PixBuf(W, H);
-  const p1 = K('#8a5a3a'), p2 = K('#7a4c30'), gap = K('#3e2618'), post = K('#5c3a27');
-  if (vertical) {
-    for (let y = 0; y < H; y++) for (let x = 5; x < W - 5; x++) pb.set(x, y, y % 6 === 5 ? gap : Math.floor(y / 6) % 2 ? p1 : p2);
-    for (const x of [1, W - 5]) {
-      pb.rect(x, 0, 4, H, post);
-      for (let y = 4; y < H; y += 16) { pb.rect(x - 1, y, 6, 6, WOOD.d); pb.rect(x - 1, y, 6, 2, SN); }
+/* --------------------------------------------------------------- Bridge
+   A plank bridge at the angle of its road. hl, hw: half its length and width; dx, dy: the way it runs.
+   Returns the deck (lies flat) and its railings in short pieces, so each sorts in front of or behind
+   whoever is crossing. Positions are relative to the middle of the bridge. */
+export function makeBridge(hl, hw, dx, dy) {
+  const ex = Math.ceil(Math.abs(dx) * hl + Math.abs(dy) * hw) + 3, ey = Math.ceil(Math.abs(dy) * hl + Math.abs(dx) * hw) + 3, DROP = 15;
+  const W = ex * 2 + 1, H = ey * 2 + 1 + DROP, pb = new PixBuf(W, H);
+  const tones = [K('#8a5a3a'), K('#7e5135'), K('#93623f'), K('#74492f')], gap = K('#3e2618'), worn = K('#a5744d'), wornD = K('#966844');
+  const beam = K('#5c3a27'), beamD = K('#3a2418'), beamL = K('#6e4a32'), nail = K('#2e1c12'), shade = K('#0b1a30', 120), foam = K('#cfe5f4');
+  const uv = (x, y) => { const px = x - ex, py = y - ey; return [px * dx + py * dy, -px * dy + py * dx]; };
+  const deckAt = (x, y) => { const [u, v] = uv(x, y); return Math.abs(u) <= hl && Math.abs(v) <= hw; };
+  // underneath, along whichever edge faces us: a shadow on the water, piles, and the side beam
+  for (let x = 0; x < W; x++) {
+    let low = -1;
+    for (let y = H - 1 - DROP; y >= 0; y--) if (deckAt(x, y)) { low = y; break; }
+    if (low < 0) continue;
+    const [u, v] = uv(x, low);
+    if (Math.abs(v) < hw - 2.5 || Math.abs(u) > hl - 16) continue; // (the ends rest on the bank)
+    if (Math.abs(u) < hl - 24) for (let k = 7; k < 13; k++) pb.set(x, low + k, shade);
+    const along = ((Math.round(u) % 26) + 26) % 26;
+    if (along < 5 && Math.abs(u) < hl - 22) { for (let k = 6; k < 12; k++) pb.set(x, low + k, along === 0 || along === 4 ? beamD : beam); pb.set(x, low + 12, foam); }
+    for (let k = 1; k <= 6; k++) pb.set(x, low + k, k === 1 ? beamL : k > 5 ? beamD : beam);
+  }
+  // the deck: planks laid across, paler down the middle where everyone walks, snow caught at the edges
+  for (let y = 0; y < H - DROP; y++) for (let x = 0; x < W; x++) {
+    if (!deckAt(x, y)) continue;
+    const [u, v] = uv(x, y), pl = Math.floor((u + 400) / 7), at = u + 400 - pl * 7, av = Math.abs(v), h = hash2(x + 31, y + 17);
+    let c = tones[Math.floor(hash2(pl, 5) * 4)];
+    if (av < 13 + hash2(pl, 9) * 5) c = hash2(pl, 7) < 0.5 ? worn : wornD;
+    if (at < 1) c = gap;
+    else if (av > hw - 3) c = av > hw - 1.2 ? beamD : beam;
+    else if (Math.abs(av - (hw - 7)) < 0.6 && Math.abs(at - 3.5) < 0.6) c = nail;
+    else if (h < 0.03 + clamp01((av - 14) / 12) * 0.5 * (0.4 + hash2(pl, 3))) c = h < 0.02 ? SNL : SN;
+    if (Math.abs(u) > hl - 3) c = h < 0.55 ? SN : beam; // drifted snow where it meets the bank
+    pb.set(x, y, c);
+  }
+  // railings: posts with snowy caps and two rails between them
+  const rails = [], n = Math.max(2, Math.round((hl * 2 - 6) / 20)), step = (hl * 2 - 6) / n, RH = 13;
+  for (const side of [-1, 1]) {
+    const at = (k) => { const u = -hl + 3 + k * step, v = (hw - 1) * side; return [Math.round(u * dx - v * dy), Math.round(u * dy + v * dx)]; };
+    for (let k = 0; k <= n; k++) {
+      const [ax, ay] = at(k), [bx, by] = k < n ? at(k + 1) : [ax, ay];
+      const x0 = Math.min(ax, bx) - 3, y0 = Math.min(ay, by) - RH - 3, r = new PixBuf(Math.abs(bx - ax) + 7, Math.abs(by - ay) + RH + 6);
+      const line = (up, c, w) => { for (let q = 0; q < w; q++) r.line(ax - x0, ay - y0 - up + q, bx - x0, by - y0 - up + q, c); };
+      if (k < n) {
+        line(5, beamD, 2); line(10, beamD, 3); line(10, beamL, 2); line(11, SN, 1);
+        if (Math.abs(bx - ax) < 3) { const top = Math.min(ay, by) - y0 - 11, low = Math.max(ay, by) - y0 - 9; r.rect(ax - x0 - 2, top, 5, low - top, INK); r.rect(ax - x0 - 1, top, 3, low - top, beamL); r.rect(ax - x0 - 1, top, 1, low - top, SN); } // seen end-on
+      }
+      r.rect(ax - x0 - 2, ay - y0 - RH, 5, RH + 2, INK); r.rect(ax - x0 - 1, ay - y0 - RH + 1, 3, RH, beamL); r.rect(ax - x0 + 1, ay - y0 - RH + 1, 1, RH, beam);
+      r.rect(ax - x0 - 2, ay - y0 - RH - 1, 5, 2, SN); r.rect(ax - x0 - 1, ay - y0 - RH - 2, 3, 1, SNL);
+      const base = Math.max(ay, k < n ? by : ay);
+      rails.push({ img: r.toCanvas(), x: ax, y: base, ox: ax - x0, oy: base - y0 });
     }
-  } else {
-    for (let y = 6; y < H - 4; y++) for (let x = 0; x < W; x++) pb.set(x, y, x % 6 === 5 ? gap : Math.floor(x / 6) % 2 ? p1 : p2);
-    for (const y of [2, H - 5]) {
-      pb.rect(0, y, W, 3, post);
-      for (let x = 4; x < W; x += 16) { pb.rect(x, y - 3, 5, 7, WOOD.d); pb.rect(x, y - 3, 5, 2, SN); }
-    }
   }
-  for (let k = 0; k < (W * H) / 40; k++) { const x = Math.floor(hash2(k, 3) * W), y = Math.floor(hash2(k, 8) * H); if (pb.get(x, y) === p1 || pb.get(x, y) === p2) pb.set(x, y, SN); }
-  pb.outline(INK);
-  return pb.toCanvas();
-}
-
-// A broad wooden deck where several crossings meet: planks all over, posts around the edge.
-export function makeDeck(W, H, parts) {
-  // only where the crossings actually run: normal bridge-width arms, joined where they meet
-  const pb = new PixBuf(W, H);
-  const p1 = K('#8a5a3a'), p2 = K('#7a4c30'), gap = K('#3e2618'), post = K('#5c3a27');
-  const partAt = (x, y) => parts.find((q) => x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const q = partAt(x, y);
-    if (!q) continue;
-    pb.set(x, y, q.vertical ? (y % 6 === 5 ? gap : Math.floor(y / 6) % 2 ? p1 : p2) : (x % 6 === 5 ? gap : Math.floor(x / 6) % 2 ? p1 : p2));
-  }
-  // a rail along every open edge, with snow-capped posts
-  const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !!partAt(x, y);
-  const rail = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!inside(x, y)) continue;
-    const q = partAt(x, y);
-    // rails run along the long sides only, so both ends stay open to walk on
-    const edge = q.vertical ? (!inside(x - 3, y) || !inside(x + 3, y)) : (!inside(x, y - 3) || !inside(x, y + 3));
-    if (edge) rail.push([x, y]);
-  }
-  for (const [x, y] of rail) pb.set(x, y, post);
-  for (const [x, y] of rail) if ((x + y) % 16 === 0) { pb.rect(x - 2, y - 3, 5, 6, WOOD.d); pb.rect(x - 2, y - 3, 5, 2, SN); }
-  for (let k = 0; k < (W * H) / 40; k++) { const x = Math.floor(hash2(k, 5) * W), y = Math.floor(hash2(k, 9) * H); if (pb.get(x, y) === p1 || pb.get(x, y) === p2) pb.set(x, y, SN); }
-  pb.outline(INK);
-  return pb.toCanvas();
+  return { deck: pb.toCanvas(), ox: ex, oy: ey, rails };
 }
 
 /* ------------------------------------------------------- Santa's workshop */

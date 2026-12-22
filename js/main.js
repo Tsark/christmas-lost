@@ -13,9 +13,11 @@ import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
 import { ITEMS, buildItemArt, START_INVENTORY } from './items.js';
-import { buildCave, Krampus, drawKrampus, drawFlashback, PETER_LETTER } from './finale.js';
+import { buildCave, Krampus, PETER_LETTER } from './finale.js';
 import { Chat, drawBubble } from './chat.js';
 import { Intro } from './intro.js';
+import { setupFullscreen, goFullscreen, installed } from './fullscreen.js';
+import { VisionScene, LairScene, drawMemory } from './cine.js';
 import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
@@ -33,8 +35,11 @@ let ghostCv = null;
 let weather = null, lastLights = [], lastWeatherT = 0;
 const FG_PARALLAX = 1.3;
 const SAVE_KEY = 'christmas-lost-save-v2';
-const WORLD_VER = 2; // 2: the guardian roads were tripled in length (2026-12-21)
+const WORLD_VER = 3; // 2: the guardian roads were tripled in length (2026-12-21); 3: roads, rivers and bridges relaid (2026-12-22)
 
+const safe = { l: 0, r: 0 }, safeProbe = document.createElement('div');
+safeProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)';
+document.body.appendChild(safeProbe);
 // Each game pixel is a whole number of device pixels, with the view about 300 game pixels tall.
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -47,6 +52,9 @@ function resize() {
   light.width = VW; light.height = VH;
   ctx.imageSmoothingEnabled = false;
   document.documentElement.style.setProperty('--gp', css + 'px');
+  // keep the health bar and the keys clear of a phone's notch and rounded corners
+  const q = getComputedStyle(safeProbe);
+  safe.l = Math.ceil((parseFloat(q.paddingLeft) || 0) / css); safe.r = Math.ceil((parseFloat(q.paddingRight) || 0) / css);
 }
 addEventListener('resize', resize);
 resize();
@@ -98,11 +106,12 @@ function init() {
     enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
-  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), startGame: (c, h) => startGame(c, h) };
+  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h) };
   game.state = 'title';
   $('loading').remove();
   try { localStorage.removeItem('christmas-lost-save-v1'); } catch { /* ignore */ }
   setupTitle();
+  setupFullscreen(() => input.touchMode);
   requestAnimationFrame(frame);
 }
 setTimeout(init, 30);
@@ -123,8 +132,13 @@ function save() {
 function applySave(s) {
   game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start };
   // a save from the smaller, older world: everything carries over except where Santa stood and the map
-  const oldWorld = s.worldVer !== WORLD_VER;
+  const oldWorld = !(s.worldVer >= 2);
   if (oldWorld) { game.checkpoint = { ...world.start }; s.explored = null; }
+  // the roads were relaid since: every place is where it was, but a tree or a river may now stand on the spot
+  if (s.worldVer !== WORLD_VER) {
+    const c = game.checkpoint, blocked = (x, y) => world.hitBox(x, y, 6, 4) || world.isIce(x, y);
+    for (let k = 0; k < 400 && blocked(c.x, c.y); k++) { const a = k * 2.4, r = 6 + k * 2, x = Math.round(game.checkpoint.x + Math.cos(a) * r), y = Math.round(game.checkpoint.y + Math.sin(a) * r); if (!blocked(x, y)) { game.checkpoint = { x, y }; break; } }
+  }
   // own stats first (gear is put on afterwards, on top of them)
   player.gear = { weapon: null, hat: null, robe: null, boots: null };
   Object.assign(player, { ...(s.p || {}), gear: undefined });
@@ -353,8 +367,8 @@ function startGame(cont, hero = 'santa') {
   $('title').classList.add('off');
   document.body.classList.add('playing');
   if (input.touchMode) {
-    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
-    screen.orientation?.lock?.('landscape').catch(() => {});
+    if (!installed()) goFullscreen();
+    else screen.orientation?.lock?.('landscape')?.catch?.(() => {});
   }
   if (s) applySave(s);
   // Krampus is the harder replay: his world is a Hard Winter
@@ -395,10 +409,10 @@ function finishIntro() {
       : `Controls: ${shortKey('up')}${shortKey('left')}${shortKey('down')}${shortKey('right')} to move, click or ${shortKey('attack')} to attack, ${shortKey('roll')} to roll, ${shortKey('dash')} to dash, ${shortKey('act')} to interact, ${shortKey('map')} for the map, ${shortKey('menu')} for abilities, ${shortKey('chat')} to chat, Esc for the menu.`,
   ]), 700);
 }
-$('skipIntro').addEventListener('click', (e) => { e.stopPropagation(); if (intro) intro.skip(); });
-$('nextIntro').addEventListener('click', (e) => { e.stopPropagation(); if (intro) intro.next(); });
+$('skipIntro').addEventListener('click', (e) => { e.stopPropagation(); (cine || intro)?.skip(); });
+$('nextIntro').addEventListener('click', (e) => { e.stopPropagation(); (cine || intro)?.next(); });
 // a tap anywhere on the scene also continues (phones have no mouse click)
-$('c').addEventListener('pointerdown', (e) => { if (intro && e.pointerType !== 'mouse') input.anyTapIntro = true; });
+$('c').addEventListener('pointerdown', (e) => { if ((intro || cine) && e.pointerType !== 'mouse') input.anyTapIntro = true; });
 function setupTitle() {
   const has = !!loadSave();
   $('btnLoad').disabled = !has;
@@ -1060,54 +1074,43 @@ function onKill(e) {
     const how = input.touchMode ? 'Tap the glowing i button' : `Press ${shortKey('menu')}`;
     setTimeout(() => dialog.show([
       'The creature crumbles into a pile of smoking coal.',
-      { who: 'Santa', text: 'An elf... made of coal? Something out here is turning Christmas wishes rotten.' },
+      { who: 'Santa', text: 'An elf made of coal? That is no work of mine.' },
       `${HeroName()} feels a surge of Christmas spirit: level 2, and 2 ability points!`,
       player.char === 'santa' || !player.char ? `${how} to open the ability menu, choose Santa's path and spend his points. Then follow the claw tracks to the ice cave.` : `${how} to open the ability menu and spend the points. Then follow the claw tracks to the ice cave.`,
     ]), 600);
   }
 }
 
-// What Santa sees when he lays a hand on the door: the night in the cave, and the creature's memories.
-function visionLines() {
-  // Santa only sees and hears: the ice shows him the cave, and what the creature screams
-  const born = (i) => () => { const s = game.scene; if (s) s.born = [...(s.born || []), { i, t0: s.t }]; sfx('roar', 0.6 + i * 0.1); combat.shake(4); };
-  const C = 'The creature';
-  return [
-    { text: 'Santa presses a gloved hand to the frost... and the ice shows him the cave beyond.', scene: 'tear' },
-    'The creature crouches over a heap of letters, ripping them open one after another. It barely glances at each before flinging it away.',
-    { who: C, text: 'Not this one... not this one... NOT THIS ONE!', scene: 'shout' },
-    { who: C, text: 'A PHONE! That\'s what he wanted, isn\'t it? They all have one! He wanted a PHONE!', on: born(0) },
-    { who: C, text: 'Clothes! New clothes, and a MIRROR to stand in front of!', on: born(1) },
-    { who: C, text: 'A computer, like the other boys had! A LAPTOP!', on: born(2) },
-    { who: C, text: 'A car! A fast, shining car, the kind I could never afford!', on: born(3) },
-    { who: C, text: 'Sweets! Chocolate! MOUNTAINS of it!', on: born(4) },
-    { who: C, text: 'MONEY! He wanted money, and I never had enough of it! I never gave him ANYTHING!', on: born(5) },
-    'One by one, the things it screams climb up out of the torn paper and lumber out into the night. Behind the last of them, a wall of ice grinds shut.',
-    { text: 'Then the creature goes still, and the ice shows Santa something else... a boy on a bicycle, racing down a long hill, and a father running after him, laughing.', scene: 'bike' },
-    { text: 'A straw target in the back yard. A small bow, drawn back with both arms shaking, and a father\'s hand steadying the arrow.', scene: 'bow' },
-    { text: 'Long summer evenings. A ball arcing back and forth between them until it was too dark to see it.', scene: 'catch' },
-    { text: 'The creature throws back its head and howls with rage and sorrow, until the whole mountain trembles.', scene: 'howl', on: () => { sfx('roar', 1.4); combat.shake(10); } },
-    { text: 'The vision fades. Santa stands alone before the door.', scene: null },
-  ];
+// the scenes at the ice cave play like the opening (cine.js); `done` runs when one ends or is skipped
+let cine = null, cineDone = null;
+function playCine(scene, done) {
+  cine = scene; cineDone = done;
+  document.body.classList.add('cine', 'intro');
+  $('banner').classList.remove('on'); ui.bannerT = 0;
+}
+function endCine() {
+  const f = cineDone; cine = cineDone = null;
+  document.body.classList.remove('cine', 'intro');
+  $('nextIntro').classList.remove('on');
+  dialogTapped = false;
+  game.fadeA = 1;
+  if (f) f();
 }
 function onDoor(it) {
-  const vision = game.flags.sawVision ? [] : visionLines();
-  const seen = () => { game.flags.sawVision = true; save(); };
+  // the first time Santa touches the door, the ice shows him what happened inside
+  const vision = !game.flags.sawVision && !game.flags.won;
+  const withVision = (then) => (vision ? playCine(new VisionScene(art), () => { game.flags.sawVision = true; save(); then(); }) : then());
   if (game.flags.won) {
-    dialog.show(['The great door stands open. Inside, there is only torn paper and a quiet that feels almost like peace.']);
+    dialog.show(['The great door stands open. Inside there is only torn paper, and it is quiet.']);
   } else if (!game.flags.sawDoor) {
     dialog.show([
       'A colossal door of ice seals the cave. The claw tracks end here.',
-      ...vision,
-      'Six empty keyholes glitter in the frost.',
-      { who: 'Santa', text: "Horns, and claws, and a grief with nowhere left to go... I've heard this tale before. It comes back every few lifetimes, always on the longest nights." },
-      { who: 'Santa', text: 'The old folk of the North call it Krampus.' },
-      { who: 'Santa', text: "Six keys, then. Whatever that poor creature has lost... I don't think it was ever letters." },
-      'Six terrible things now roam the forest, and each one guards a key. Coal elves prowl the trails.',
+    ], () => withVision(() => dialog.show([
+      'Six terrible things roam the forest now, and each one carries a key. Coal elves prowl the trails.',
     ], () => {
       game.flags.sawDoor = true;
-      seen();
-    });
+      save();
+    })));
   } else if (game.keys >= 6 && mp && mp.isGuest()) {
     dialog.show(['Six keyholes blaze gold. The door waits for the host of this world to open it.']);
   } else if (game.keys >= 6) {
@@ -1118,15 +1121,14 @@ function onDoor(it) {
         'With a sound like a frozen lake cracking, the great door groans open...',
         'Warm air drifts out of the dark, and with it, the smell of old paper.',
       ];
-    dialog.show([...vision, ...open], () => {
-      seen();
+    withVision(() => dialog.show(open, () => {
       game.flags.doorOpen = true;
       save();
       if (mp) mp.caveOpened();
       enterCave();
-    });
+    }));
   } else {
-    dialog.show([...vision, `The door will not budge. ${game.keys} of 6 keyholes are filled. Each guardian in the forest holds a key.`], () => { if (vision.length) seen(); });
+    withVision(() => dialog.show([`The door will not budge. ${game.keys} of 6 keyholes are filled. Each guardian in the forest holds a key.`]));
   }
 }
 
@@ -1158,18 +1160,12 @@ function spawnKrampus() {
 function krampusIntro() {
   const again = game.finale.stage === 'approach2';
   game.finale.stage = 'intro';
-  const lines = again ? [
+  // the first meeting is a scene of its own; after a fall, the fight starts again quickly
+  if (!again) { playCine(new LairScene(art), startKrampusFight); return; }
+  dialog.show([
     'The creature is waiting, crouched in the paper, the letter clutched to its chest.',
-    { who: 'Krampus', text: 'YOU WILL NOT TAKE HIM FROM ME!', on: () => { sfx('roar', 1.4); combat.shake(10); } },
-  ] : [
-    'The cave floor is a sea of torn paper: hundreds of Christmas letters, ripped open and thrown aside.',
-    'In the middle of it all, the creature crouches over one last letter. Its claws are shaking.',
-    'Slowly, carefully, it begins to unfold it...',
-    { who: 'Santa', text: 'Put it down.' },
-    { text: 'The creature whips around, horns scraping the ice. Its eyes blaze red, and it shrieks so loudly that icicles rain from the ceiling.', on: () => { sfx('roar', 1.6); combat.shake(12); } },
-    { who: 'Krampus', text: 'MINE! THIS ONE IS MINE!' },
-  ];
-  dialog.show(lines, startKrampusFight);
+    { who: 'Krampus', text: 'YOU WILL NOT TAKE IT FROM ME!', on: () => { sfx('roar', 1.4); combat.shake(10); } },
+  ], startKrampusFight);
 }
 function startKrampusFight() {
   const k = game.krampus;
@@ -1213,26 +1209,29 @@ function endingLines() {
     { text: 'A single letter slips from its claws, the only one in the cave left whole. It spins up into the air...', on: letterFlight },
     '...and Santa catches it. He unfolds it, and reads it quietly to himself.',
     { who: 'Krampus', text: 'GIVE IT BACK! THAT ONE IS MINE!', on: () => { sfx('roar', 1.5); combat.shake(10); } },
-    { who: 'Santa', text: 'This letter was written to me, by a child. Why would you tear the whole of Christmas apart for it?' },
-    { who: 'Krampus', text: '...Because he was my son.' },
-    { who: 'Krampus', text: 'His name was Peter. A few days ago, he... he was taken from me. Just like that. The house is so quiet now.' },
-    { who: 'Krampus', text: 'That letter is the last thing he ever made. He never told me what he wanted for Christmas. He said it was a secret, between him and you.' },
-    { who: 'Krampus', text: 'So I came for it. I ripped open every letter on your desk looking for his. And every time, I pictured what a child must want... something shiny. Something expensive. Something I could never have given him.' },
-    { who: 'Santa', text: 'And those things walked out into the snow.' },
-    { who: 'Krampus', text: 'I thought... I thought I had never given him enough.' },
-    { who: 'Krampus', text: "And now I can't even read it. I've tried. My eyes won't hold still on the page. Please... read it to me. Let me hear what he wanted, one more time." },
+    { who: 'Santa', text: 'This was written to me, by a child. What could you want with it?' },
+    { who: 'Krampus', text: '...It is my son\'s.' },
+    'The ribbons go slack. The creature does not try to stand.',
+    { who: 'Krampus', text: 'Peter. He walked it to the post himself. He would not let me look. He said it was a secret, between him and you.' },
+    { who: 'Krampus', text: 'That was last week. It is the last thing he wrote. The house is... it is very quiet now.' },
+    { who: 'Krampus', text: 'I only wanted to know what it was. I went through every letter on your desk, and all I could think of was everything the other children have.' },
+    { who: 'Krampus', text: 'There was always something I was going to get him.' },
+    'Santa looks back at the door of ice, and the six keys standing in it.',
+    { who: 'Krampus', text: 'I found it, and I cannot read it. The words will not hold still. Please. You read it.' },
     { text: 'Santa unfolds the letter, and reads it aloud.', on: () => { f.peter = true; } },
     { who: "Peter's letter", text: `"${PETER_LETTER}"`, scene: 'letter' },
     { text: 'For a long moment, the cave is silent.', scene: null },
     { text: 'Then the creature falls to its knees. The black fur crumbles away like ash, the claws soften into hands...', on: () => { f.man = true; sfx('magic', 1.4); sfx('freeze', 1.2); } },
-    'Kneeling on the ice is only a man. A father.',
-    { who: "Peter's father", text: 'Pedals. A glove. Arrows... That\'s all he wanted? Those are the things we already did. Every weekend. Together.' },
-    { who: "Peter's father", text: "He didn't want anything new. He just wanted... more of what we had." },
-    { who: 'Santa', text: 'Children rarely ask for the moon, my friend. Only for one more evening beneath it.' },
-    { who: 'Santa', text: 'He did not write to me because something was missing. He wrote because he was happy, and he wanted it to go on.' },
+    'Kneeling on the ice is only a man.',
+    { who: "Peter's father", text: 'Pedals... He wore the last ones out on the hill. I could never keep up with him.' },
+    { who: "Peter's father", text: 'And three arrows. We lost three in the hedge.' },
+    { who: "Peter's father", text: "But that's not... That's only what we did on Saturdays." },
+    'Santa reads the letter again, all the way to the end.',
+    { who: 'Santa', text: 'I have read these all my life. I thought they were lists.' },
     { text: 'Santa reaches into his sack, and draws out a set of bicycle pedals, a brand-new baseball glove, and three arrows fletched in red and green.', on: () => { k.giftsGiven = true; sfx('key'); combat.burst(k.x, k.y - 10, ['#f0c94e', '#ffffff', '#d8433b'], 40, 90, 40, 1.2); } },
-    { who: 'Santa', text: 'These were always meant for your house. Ride his hill. Throw a ball into the long summer evening. Loose an arrow at the sky. You will find him in every one.' },
-    { who: "Peter's father", text: '...Thank you, Santa.' },
+    { who: 'Santa', text: 'These were always going to your house. Don\'t put them on a shelf.' },
+    'The man picks up the glove. It is much too small for him. He puts his hand in it anyway.',
+    { who: "Peter's father", text: '...Thank you.' },
     'Outside, the snow keeps falling.',
     { text: 'Back at the workshop, the fire has been built up again. The clock above the desk reads a quarter to four.', scene: 'study' },
     'The letters the creature left behind are stacked on the desk, a little crumpled. Santa picks up the first one.',
@@ -1504,7 +1503,7 @@ function onKey(id) {
   const info = BOSS_INFO[id];
   const lines = [
     `${HeroName()} picks up a key of carved ice. (${game.keys} of 6)`,
-    'A torn scrap of paper flutters out of the wreckage: part of a letter that Krampus tore apart without ever reading it.',
+    'A torn scrap of a letter flutters out of the wreckage.',
     { who: info.scrap[1], text: `"${info.scrap[0]}"` },
     { who: 'Santa', text: info.reply },
     heroText(info.reward),
@@ -1541,6 +1540,7 @@ function onKeyRemote(id) {
 // the host opened the great door: the whole party goes in
 function enterCaveRemote() {
   if (game.inCave) return;
+  if (cine) { cineDone = null; endCine(); }
   dialog.open = false; $('dialog').classList.remove('on');
   ui.banner('The great door is open! Into the cave...');
   enterCave();
@@ -1604,6 +1604,7 @@ function update(dt) {
   input.aimAt = m ? { x: game.view.x + (m.x / innerWidth) * VW, y: game.view.y + (m.y / innerHeight) * VH } : null;
 
   const busy = dialog.open || game.finale?.stage === 'credits';
+  const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
   player.update(dt, input, world, busy, combat);
   if (player.itemMsg) { ui.banner(player.itemMsg); player.itemMsg = null; }
@@ -1679,7 +1680,7 @@ function update(dt) {
   // music follows the action
   game.victoryT = Math.max(0, (game.victoryT || 0) - dt);
   const sk = game.scene?.kind;
-  if (sk) music(['bike', 'bow', 'catch', 'letter', 'end'].includes(sk) ? 'peter' : 'lair', 1);
+  if (sk) music(['letter', 'end'].includes(sk) ? 'peter' : 'lair', 1);
   else if (bf && bf.krampus) music(bf.phase >= 4 && !(bf.phase === 5 && bf.pending3) ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
   else if (game.inCave) music(game.finale?.peter ? 'peter' : 'lair', 1.5);
   else if (bf && !bf.dead) music(bf.phase === 3 && !bf.pending3 ? 'boss3' : bf.phase >= 2 ? 'boss2' : 'boss');
@@ -1695,7 +1696,7 @@ function update(dt) {
   if (!dialog.open && !player.dead) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present])) { near = it; break; }
   const fighting = combat.enemies.some((e) => e.state !== 'idle' && e.state !== 'return');
   ui.prompt(near ? (fighting && near.rest ? "Can't rest with enemies nearby" : input.touchMode ? `Tap \u270B to ${near.label}` : `[${shortKey('act')}] ${near.label}`) : '');
-  if (near && !dialog.open && input.pressed('act')) {
+  if (near && !dialog.open && !talking && !cine && input.pressed('act')) {
     if (near.rest) { if (!fighting) rest(near); }
     else if (near.door) onDoor(near);
     else if (near.present) openPresent(near.present);
@@ -1815,11 +1816,10 @@ let epilogue = null;
 function drawScene() {
   const s = game.scene, t = s.t, a = Math.min(1, t * 2);
   if (s.kind === 'study') { if (!epilogue) epilogue = Intro.epilogue(art); epilogue.at = t; epilogue.draw(ctx, VW, VH); return; }
-  if (['bike', 'bow', 'catch'].includes(s.kind)) { drawFlashback(ctx, VW, VH, s.kind, t, a); return; }
   if (s.kind === 'letter') {
     // the three memories drift past while the letter is read
     const kinds = ['bike', 'catch', 'bow'], P = 3.6, i = Math.floor(t / P) % 3, f = t % P;
-    drawFlashback(ctx, VW, VH, kinds[i], t, a);
+    drawMemory(ctx, VW, VH, kinds[i], f, t, a);
     const dark = f < 0.5 && t > P ? 1 - f / 0.5 : f > P - 0.5 ? (f - (P - 0.5)) / 0.5 : 0;
     if (dark > 0) { ctx.fillStyle = `rgba(30,18,8,${dark})`; ctx.fillRect(0, 0, VW, VH); }
     return;
@@ -1833,64 +1833,6 @@ function drawScene() {
     sceneText(input.touchMode ? 'Tap to return to the title' : 'Press Enter to return to the title', VH * 0.82, 8, '#7f8fa8', t > 9 ? 0.5 + 0.5 * Math.sin(t * 3) : 0);
     return;
   }
-  // visions seen through the ice: cold, blurred at the edges, as if through frosted glass
-  ctx.globalAlpha = a;
-  ctx.fillStyle = '#0a1224'; ctx.fillRect(0, 0, VW, VH);
-  const gy = VH * 0.62;
-  ctx.fillStyle = '#16233c'; ctx.fillRect(0, Math.round(gy), VW, VH - gy);
-  for (let k = 0; k < 120; k++) {
-    const h1 = (Math.sin(k * 12.9898) * 43758.5453) % 1, h2 = (Math.sin(k * 78.233) * 12345.678) % 1;
-    ctx.fillStyle = k % 2 ? '#d8cdb4' : '#efe6d2';
-    ctx.fillRect(Math.round(Math.abs(h1) * VW), Math.round(gy + Math.abs(h2) * (VH - gy)), 4, 2);
-  }
-  const cxp = VW / 2, cyp = VH * 0.8, shake = s.kind === 'howl' ? Math.sin(t * 60) * 2 : 0;
-  if (s.kind === 'born') {
-    const set = [art.boss.phone, art.boss.mirror, art.boss.laptop, art.boss.car, art.boss.choco, art.boss.money];
-    const cols = ['127,233,255', '255,255,255', '255,90,90', '255,138,42', '201,122,58', '240,201,78'];
-    set.forEach((b, i) => {
-      const img = b.right[0], u = Math.min(1, Math.max(0, t * 0.6 - i * 0.15));
-      const x = VW * (0.14 + i * 0.144), y = gy + 34 - u * 22;
-      const g = ctx.createRadialGradient(x, y - img.height / 2, 0, x, y - img.height / 2, 50);
-      g.addColorStop(0, `rgba(${cols[i]},${0.35 * u})`); g.addColorStop(1, `rgba(${cols[i]},0)`);
-      ctx.fillStyle = g; ctx.fillRect(x - 50, y - img.height / 2 - 50, 100, 100);
-      const sc = Math.min(1, 70 / img.height);
-      ctx.globalAlpha = a * u;
-      ctx.drawImage(img, Math.round(x - (img.width * sc) / 2), Math.round(y - img.height * sc), Math.round(img.width * sc), Math.round(img.height * sc));
-      ctx.globalAlpha = a;
-    });
-  } else if (s.kind === 'shout') {
-    // the creature screams what it thinks he wanted, and each thing climbs out of the paper and walks away into the dark
-    const kx = VW * 0.28, ky = gy + 30, rage = (s.born || []).some((b) => t - b.t0 < 0.8);
-    drawKrampus(ctx, kx + (rage ? Math.sin(t * 50) * 2 : 0), ky, { dir: 1, t, pose: rage ? 'howl' : Math.floor(t * 1.5) % 2 ? 'raise' : 'read', anim: 0, letter: !rage, eyes: true, scale: 1.25 });
-    const set = [art.boss.phone, art.boss.mirror, art.boss.laptop, art.boss.car, art.boss.choco, art.boss.money];
-    const cols = ['127,233,255', '255,255,255', '255,90,90', '255,138,42', '201,122,58', '240,201,78'];
-    for (const b of s.born || []) {
-      const img = (set[b.i].right || set[b.i].left)[Math.floor(t * 3) % 2] || set[b.i].right[0], dt = t - b.t0;
-      const rise = Math.min(1, dt / 1.1), walk = Math.max(0, dt - 1.1);
-      const x = kx + 70 + walk * 55, y = ky + 6; // climbs up out of the paper, then walks off
-      if (x > VW + 80) continue;
-      const sc = Math.min(1, 66 / img.height), w = Math.round(img.width * sc), h = Math.round(img.height * sc * rise);
-      const g = ctx.createRadialGradient(x, y - h / 2, 0, x, y - h / 2, 46);
-      g.addColorStop(0, `rgba(${cols[b.i]},${0.32 * rise})`); g.addColorStop(1, `rgba(${cols[b.i]},0)`);
-      ctx.fillStyle = g; ctx.fillRect(x - 46, y - h / 2 - 46, 92, 92);
-      if (h > 0) ctx.drawImage(img, 0, 0, img.width, Math.max(1, Math.round(img.height * rise)), Math.round(x - w / 2), Math.round(y - h), w, h);
-    }
-  } else {
-    drawKrampus(ctx, cxp + shake, cyp, { dir: 1, t, pose: s.kind === 'howl' ? 'howl' : 'read', anim: 0, letter: s.kind === 'tear', eyes: true });
-  }
-  // torn paper flying
-  for (let k = 0; k < 26; k++) {
-    const ph = (t * 0.7 + k / 26) % 1, ang = -0.6 - (k % 7) * 0.35;
-    const x = cxp + 20 + Math.cos(ang) * ph * 190 * (k % 2 ? 1 : -1), y = cyp - 50 - Math.sin(-ang) * ph * 60 + ph * ph * 90;
-    ctx.fillStyle = k % 3 ? '#efe6d2' : '#cfc3a8';
-    ctx.fillRect(Math.round(x), Math.round(y), 3 + (k % 3), 2);
-  }
-  if (s.kind === 'howl') { ctx.fillStyle = `rgba(200,30,40,${0.15 + 0.1 * Math.sin(t * 8)})`; ctx.fillRect(0, 0, VW, VH); }
-  // the frosted edge of the ice
-  const vg = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.62);
-  vg.addColorStop(0, 'rgba(180,220,255,0)'); vg.addColorStop(1, 'rgba(180,220,255,0.75)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
-  ctx.globalAlpha = 1;
 }
 
 function drawLighting(cx, cy) {
@@ -1971,14 +1913,15 @@ function drawSnow() {
 }
 
 function drawHud() {
-  ctx.fillStyle = '#1a1220'; ctx.fillRect(6, 6, 84, 13);
-  ctx.fillStyle = '#5a1e22'; ctx.fillRect(7, 7, 82, 7);
+  const X = safe.l;
+  ctx.fillStyle = '#1a1220'; ctx.fillRect(6 + X, 6, 84, 13);
+  ctx.fillStyle = '#5a1e22'; ctx.fillRect(7 + X, 7, 82, 7);
   const w = Math.round((82 * player.hp) / player.maxHp);
-  ctx.fillStyle = '#d8433b'; ctx.fillRect(7, 7, w, 7);
-  ctx.fillStyle = '#ff8a7a'; ctx.fillRect(7, 7, w, 1);
-  ctx.fillStyle = '#3a3018'; ctx.fillRect(7, 15, 82, 3);
-  ctx.fillStyle = '#f0c94e'; ctx.fillRect(7, 15, Math.round((82 * player.xp) / player.xpNeeded()), 3);
-  for (let i = 0; i < 6; i++) ctx.drawImage(i < game.keys ? art.key : art.keyEmpty, VW - 10 - (6 - i) * 10, 5);
+  ctx.fillStyle = '#d8433b'; ctx.fillRect(7 + X, 7, w, 7);
+  ctx.fillStyle = '#ff8a7a'; ctx.fillRect(7 + X, 7, w, 1);
+  ctx.fillStyle = '#3a3018'; ctx.fillRect(7 + X, 15, 82, 3);
+  ctx.fillStyle = '#f0c94e'; ctx.fillRect(7 + X, 15, Math.round((82 * player.xp) / player.xpNeeded()), 3);
+  for (let i = 0; i < 6; i++) ctx.drawImage(i < game.keys ? art.key : art.keyEmpty, VW - safe.r - 10 - (6 - i) * 10, 5);
 }
 
 let hudCache = '';
@@ -2006,6 +1949,16 @@ function updateHudDom() {
 
 /* ---------------------------------------------------------------- Loop */
 let last = performance.now();
+function stepCine(dt) {
+  if (input.pressed('back')) cine.skip();
+  else if (input.pressed('start') || input.pressed('act') || input.pressed('attack') || input.anyTapIntro) cine.next();
+  input.anyTapIntro = false;
+  if (mp && mp.net.active) mp.update(dt); // friends carry on in the meantime
+  cine.update(dt);
+  $('nextIntro').classList.toggle('on', !!cine.waiting);
+  cine.draw(ctx, VW, VH);
+  if (cine.done) endCine();
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -2019,6 +1972,12 @@ function frame(now) {
     $('nextIntro').classList.toggle('on', !!intro.waiting);
     intro.draw(ctx, VW, VH);
     if (intro.done) finishIntro();
+    input.endFrame();
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (cine) {
+    stepCine(dt);
     input.endFrame();
     requestAnimationFrame(frame);
     return;

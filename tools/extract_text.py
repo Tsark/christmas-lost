@@ -134,7 +134,7 @@ data += strings(J('main.js'), [
     (r'^/\* -+ Chat and admin commands', '-'),
     (r'^// Esc / M / I', '-'),
     (r'^function onKill', 'The first coal elf'),
-    (r'^function visionLines', 'The vision in the ice (first visit to the cave door)'),
+    (r'^// the scenes at the ice cave play like', '-'),
     (r'^function onDoor', 'The cave door'),
     (r'^function enterCave', '-'),
     (r'^function krampusIntro', 'The finale: meeting Krampus'),
@@ -176,6 +176,7 @@ data += strings(J('world.js'), [
     (r"^  /\* -+ Peter's house", "Peter's house"),
     (r'^  /\* -+ ground chunk renderer', '-'),
 ])
+data += strings(J('cine.js'), [(r'^export const VISION_LINES', 'The vision in the ice (first visit to the cave door)'), (r'^export const LAIR_LINES', 'The finale: meeting Krampus'), (r'^// -+ shared drawing', '-')])
 data += strings(J('intro.js'), [(r'^export const INTRO_LINES', 'Opening cutscene: captions'), (r'^const END', '-')])
 data += strings(J('mobs.js'), [(r'^export const MOB_TYPES', 'Creatures on the roads (names)'), (r'^// which creature', '-')])
 data += strings(J('caches.js'), [(r'^export const CACHE_KINDS', 'Caches and presents'), (r'^// three looks', '-')])

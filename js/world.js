@@ -52,25 +52,10 @@ function smooth(pts, step) {
   return out;
 }
 
-function wiggle(pts, R, depth, amt) {
-  let out = pts;
-  for (let d = 0; d < depth; d++) {
-    const next = [];
-    for (let i = 0; i < out.length - 1; i++) {
-      const a = out[i], b = out[i + 1];
-      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-      const off = (R() - 0.5) * L * amt;
-      next.push(a, [(a[0] + b[0]) / 2 - (dy / L) * off, (a[1] + b[1]) / 2 + (dx / L) * off]);
-    }
-    next.push(out[out.length - 1]);
-    out = next;
-  }
-  return out;
-}
-
+const clamp01 = (u) => (u < 0 ? 0 : u > 1 ? 1 : u);
 const DESTS = [
   { id: 'laptop', name: 'The Laptop', ang: -90, dist: 5250, r: 230, boss: true, pois: [['tower', "Watchman's Tower"], ['ruins', 'Frostfall Ruins'], ['runes', 'The Whispering Stones']] },
-  { id: 'cave', name: "Krampus' Ice Cave", ang: -42, dist: 2050, r: 250, pois: [['runes', 'The Old Stones']] },
+  { id: 'cave', name: 'The Ice Cave', ang: -42, dist: 2050, r: 250, pois: [['runes', 'The Old Stones']] },
   { id: 'mirror', name: 'The Mirror', ang: -130, dist: 5400, r: 230, boss: true, pois: [['igloos', 'Igloo Hamlet'], ['lake', 'Mirror Lake'], ['cavern', 'The Glittering Cavern']] },
   { id: 'phone', name: 'The Smart Phone', ang: -172, dist: 5850, r: 230, boss: true, pois: [['fallen', 'The Fallen Giants'], ['village', 'Pinecone Hollow'], ['shrine', 'Shrine of the North Wind']] },
   { id: 'workshop', name: "Santa's Workshop", ang: 142, dist: 1900, r: 230, pois: [['village', 'Hollyberry Village']] },
@@ -99,7 +84,7 @@ const VERSES = [
   ['A lantern-keeper\'s mark: three lines and a little flame.', 'Beneath it, in fresh charcoal: "Lit. - M."'],
   ['Runes glow on a weathered waystone:', '"Walk the last mile together, or wait for the one behind you."'],
   ['Runes glow on a weathered waystone:', '"Turn your mittens inside out on this road." Nobody remembers why. Everybody does it.'],
-  ['An old warning, carved deep and worn almost smooth:', '"When grief has nowhere left to go, it grows horns. Leave a lamp in the window. It is only looking for the way home."'],
+  ['An old warning, carved deep and worn almost smooth:', '"If you hear it at the gate, do not shout, and do not bar the door. Leave a lamp in the window."'],
 ];
 
 const IGLOO_KNOCKS = [
@@ -114,17 +99,17 @@ const PLACE_TEXT = {
   'The Glittering Cavern': ['The Glittering Cavern. The ice inside is so clear that a hundred Santas stare back from the walls.', 'Something tall and silver passed through here, admiring every one of them.'],
   'The Howling Cavern': ['The Howling Cavern. The wind roars through it like an engine revving.', 'Deep scratches in the ice... and the smell of burnt rubber.'],
   'The Fallen Giants': ['Giant pines, torn up by the roots. Something tore through here without slowing down.', 'Somewhere far ahead, a sound echoes through the trees: ding. Ding. Ding.'],
-  'Shrine of the North Wind': ['The Shrine of the North Wind. Ribbons are tied to every rune, each with a name written on it, very small.', 'Runes spiral around the altar stone: "Ask the wind what it carries. It will say: voices, and nothing you can hold."'],
+  'Shrine of the North Wind': ['The Shrine of the North Wind. Ribbons are tied to every rune, each with a name written on it, very small.', 'Runes spiral around the altar stone: "Ask the wind what it carries. Then hush, and let it answer."'],
   'The Aurora Altar': ['The Aurora Altar. Mittens and scarves are folded neatly on the stone. A card is tucked beneath them:', '"For the Grandmothers. It is a long walk home."'],
   'The Frozen Falls': ['The Frozen Falls. The water stopped mid-tumble, every drop locked in place.', 'Gold coins are frozen inside the ice, glittering. Not one of them is going anywhere.', 'Lower down, names are scratched into the ice wall, each as high as a child could reach. Some of them climb, winter after winter.'],
   'Bellhollow Chapel': ['Bellhollow Chapel. The door is unlocked and a fire burns low in the hearth.', 'A note on the pew: "Took the children sledding. Soup is on the stove. Help yourself, traveler."', 'Chairs of every kind crowd the long table, carried here from every house in the valley. One has a ribbon tied to it. Nobody sits in that one.', 'Carved over the hearth, very old: a tall horned shape kneeling in the snow, and a man kneeling beside it. They are the same height.'],
-  'The Old Stones': ['Ancient runes glow faintly on the stones. Most are worn away, but one line remains:', '"What the heart has lost, the hands try to buy."'],
-  'The Whispering Stones': ['The stones whisper when the wind blows through them. Runes ring the circle:', '"A light that is always on is never looked at."'],
-  'The Ember Ring': ['A ring of warm stones. The snow melts wherever it touches them. The runes read:', '"Sweetness shared is a feast. Sweetness hoarded is only sugar."'],
+  'The Old Stones': ['Ancient runes glow faintly on the stones. Most are worn away, but a few lines remain:', '"...and it knocked at every door in the valley, and at every door they gave it something, and it was never the thing."'],
+  'The Whispering Stones': ['The stones whisper when the wind blows through them. Runes ring the circle:', '"Put out the lamp. There. Now see who is sitting beside you."'],
+  'The Ember Ring': ['A ring of warm stones. The snow melts wherever it touches them. The runes read:', '"Bring what you have. Somebody will bring a spoon."'],
 };
 const KNOCKS = [
   ['A voice behind the door: "Santa?! Thank goodness. Monsters came out of the woods tonight... a giant glowing thing buzzing like a hornet\'s nest."'],
-  ['"We heard something huge tear past on all fours just after midnight. Whatever it was, it was crying." The door stays shut.'],
+  ['"Something huge went by on all fours, just after midnight. It stopped at our gate. It looked at the little sled for the longest time." The door stays shut.'],
   ['"Keep your coal elves away from my woodpile!" ...Oh. Sorry, Santa. Merry Christmas.'],
   ['The smell of cinnamon and woodsmoke drifts under the door. Someone inside is humming a carol, very quietly.'],
   ['"Mama says don\'t open the door for anyone tonight. Not even you, Santa. Sorry!"'],
@@ -132,14 +117,14 @@ const KNOCKS = [
   ['"Shh. We\'re keeping the Quiet Hour, Santa. Grandma\'s halfway through the one about the bear who learned to whistle. Come back after the bells?"'],
   ['"Is it time for the Long Table already? Oh! It\'s you. Tell Mrs. Claus we\'re bringing the good chairs this year."'],
   ['A sleepy voice: "If it\'s about the lantern, Marit already lit it. Twice."'],
-  ['An old woman\'s voice, through the door: "My grandmother saw one, the winter her brother was lost. Tall as a tree, with horns like a stag. She said it wasn\'t angry. She said it was looking for someone."'],
+  ['An old woman\'s voice, through the door: "My grandmother saw one, the winter her brother was lost. Tall as a tree, with horns like a stag." A pause. "She used to leave soup out for it."'],
 ];
 
 // noticeboards in the villages and the mine, carved posts at camps and landmarks
 const BOARDS = {
   'Hollyberry Village': ['Notices, pinned under a little roof of bark:', '"LOST: one sled dog\'s patience. Last seen during the snowball war. - Gus"', '"The Long Table is at Bellhollow this year. Bring a chair. Bring two if you can carry them."', '"Will trade a tin of gingersnaps for an afternoon re-tarring sled runners."'],
   'Pinecone Hollow': ['Notices, pinned under a little roof of bark:', '"The Quiet Hour is kept from the first star until the bells. No hammering. No sawing. The grandmothers are talking."', '"Choir practice for the Long Night: everyone who can carry a tune, and everyone who can\'t."', '"FOUND: a mitten. Small, red, a P stitched on the cuff. Ask at the third house."'],
-  'Lantern Row': ['The keepers\' board, in tidy handwriting:', '"Rota. Odile: the north posts. Fen: the bridge. Little Marit: the first lantern only (she insists)."', '"Light one, leave one. A lantern you find out is a lantern you light."', '"At the Row: lamp oil, 2 cookies. Wicks, 1 cookie. Directions, free. Company, also free."', '"On the longest nights, if you hear weeping in the woods: leave a lantern lit. It is only somebody\'s father, lost."'],
+  'Lantern Row': ['The keepers\' board, in tidy handwriting:', '"Rota. Odile: the north posts. Fen: the bridge. Little Marit: the first lantern only (she insists)."', '"Light one, leave one. A lantern you find out is a lantern you light."', '"At the Row: lamp oil, 2 cookies. Wicks, 1 cookie. Directions, free. Company, also free."', '"On the longest nights, if you hear something in the woods: leave a lantern lit, and let it pass."'],
   'Glimmer Mine': ['A board nailed beside the mine mouth:', '"GLIMMERSTONE ONLY. Lanterns run on light, not gold." Someone has underlined it twice, recently.', '"Shift ends when the song ends. Nobody leaves a song half-sung."'],
 };
 const POSTS = {
@@ -164,7 +149,7 @@ const KEEPSAKES = [
 export function buildWorld() {
   const R = rng(20261225);
   const hub = { id: 'hub', name: 'The Clearing', x: WW / 2, y: WH / 2, r: 330 };
-  const F = { trail: new Field(), river: new Field(), lake: new Field(), open: new Field(), high: new Field() };
+  const F = { trail: new Field(), river: new Field(), lake: new Field(), open: new Field(), high: new Field(), road: new Field() };
   const nz = (x, y) => fbm(x * 0.012, y * 0.012, 5) - 0.5;
   const nz2 = (x, y) => vnoise(x * 0.06, y * 0.06, 9) - 0.5;
   const trailV = (x, y) => F.trail.sample(x, y) + nz2(x, y) * 0.5;
@@ -203,13 +188,51 @@ export function buildWorld() {
     });
   }
 
-  /* ---------- trails ---------- */
+  /* ---------- roads ----------
+     Each road runs straight from the clearing through its three places to its guardian, with only a
+     slow, gentle sway. (Own random streams for the roads and rivers.) */
   const trails = [];
-  for (const d of dests) {
-    const raw = wiggle([[hub.x, hub.y], ...d.poiRefs.map((p) => [p.x, p.y]), [d.x, d.y]], R, 3, 0.32);
-    const pts = smooth(raw, 6);
-    trails.push({ dest: d, pts });
-    F.trail.path(pts, 21, 10);
+  {
+    const Rr = rng(909);
+    for (const d of dests) {
+      const via = [[hub.x, hub.y], ...d.poiRefs.map((p) => [p.x, p.y]), [d.x, d.y]], ctrl = [];
+      for (let i = 0; i < via.length - 1; i++) {
+        const a = via[i], b = via[i + 1], sway = (Rr() - 0.5) * 0.07;
+        ctrl.push(a, [(a[0] + b[0]) / 2 - (b[1] - a[1]) * sway, (a[1] + b[1]) / 2 + (b[0] - a[0]) * sway]);
+      }
+      ctrl.push(via[via.length - 1]);
+      trails.push({ dest: d, pts: smooth(ctrl, 6) });
+    }
+  }
+
+  /* ---------- where the roads cross the rivers ----------
+     Every road meets each river once, squarely. A crossing is chosen first; the river and the road are
+     then both laid through it, and the bridge follows the line of the road. */
+  const crossings = [];
+  {
+    // bridges only use angles that draw cleanly in pixels: level, 1 in 2, diagonal, 2 in 1, upright
+    const CLEAN = [0, 0.5, 1, 2].flatMap((m) => [Math.atan(m), -Math.atan(m)]).concat(Math.PI / 2);
+    const cross = (t, dist, ring) => {
+      const i = t.pts.findIndex((q) => Math.hypot(q[0] - hub.x, (q[1] - hub.y) / 0.92) >= dist);
+      const a = t.pts[i - 10], b = t.pts[i + 10], [x, y] = t.pts[i], real = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      let ang = 0, off = 9;
+      for (const c of CLEAN) { const o = Math.abs(Math.atan2(Math.sin(2 * (real - c)), Math.cos(2 * (real - c)))) / 2; if (o < off) { off = o; ang = c; } }
+      // point it outward, away from the clearing
+      if (Math.cos(ang) * Math.cos(real) + Math.sin(ang) * Math.sin(real) < 0) ang += Math.PI;
+      const c = { t, ring, x, y, dx: Math.cos(ang), dy: Math.sin(ang), dist, ang: (Math.atan2((y - hub.y) / 0.92, x - hub.x) * 180) / Math.PI };
+      crossings.push(c);
+      // ease the road onto the line of the bridge
+      for (const q of t.pts) {
+        const u = (q[0] - x) * c.dx + (q[1] - y) * c.dy, v = -(q[0] - x) * c.dy + (q[1] - y) * c.dx;
+        if (Math.abs(u) > 330 || Math.abs(v) > 200) continue;
+        const e = clamp01((Math.abs(u) - 80) / 250), k = 1 - e * e * (3 - 2 * e);
+        q[0] += c.dy * v * k; q[1] -= c.dx * v * k;
+      }
+      return c;
+    };
+    const INNER = { laptop: 720, cave: 740, sportscar: 1330, money: 1290, chocolate: 1250, workshop: 1440, phone: 1400, mirror: 800 };
+    for (const t of trails) cross(t, INNER[t.dest.id], 'inner');
+    for (const t of trails) if (t.dest.boss) cross(t, t.dest.dist * 0.715, 'outer');
   }
 
   /* ---------- clearings ---------- */
@@ -225,35 +248,72 @@ export function buildWorld() {
   for (const p of pois) blob(F.open, p.x, p.y, p.r, 40);
   for (const t of trails) F.open.path(t.pts.filter((_, i) => i % 3 === 0), 64, 40);
 
-  /* ---------- rivers (a ring of rivers around the hub) ---------- */
-  const arc = (a0, a1, r, extra = []) => {
-    const pts = [];
-    const n = Math.ceil(Math.abs(a1 - a0) / 7);
-    for (let i = 0; i <= n; i++) pts.push(polar(a0 + ((a1 - a0) * i) / n, r + (R() - 0.5) * 80));
-    return pts;
-  };
-  const rivers = [
-    [polar(209, 1450), polar(209, 1100), ...arc(209, 341, 640), polar(341, 1100), polar(341, 1550), polar(341, 2400), polar(341, 3900)],
-    [polar(165, 3900), polar(165, 2400), polar(165, 1450), ...arc(165, 25, 1300), polar(25, 1550)],
-    arc(341, 385, 1560),
-    arc(165, 209, 1450),
-  ];
-  for (const rv of rivers) for (const p of rv) { const dx = p[0] - hub.x, dy = p[1] - hub.y, L = Math.hypot(dx, dy); if (L > 3800) { p[0] = hub.x + (dx / L) * 9000; p[1] = hub.y + (dy / L) * 9000; } }
-  for (const d of dests) if (d.boss) rivers.push(arc(d.ang - 28, d.ang + 28, d.dist * 0.715));
-  for (const rv of rivers) {
-    const pts = smooth(wiggle(rv, R, 2, 0.15), 8);
-    F.river.path(pts, (i) => 30 + 6 * Math.sin(i * 0.05), 14);
-    F.open.path(pts.filter((_, i) => i % 2 === 0), 52, 30);
+  /* ---------- rivers ----------
+     One river comes in from the west, parts around the clearing and leaves in the east. Two long arms
+     branch from it, one through the north-western woods and one through the south-east, and each ends
+     in a frozen tarn. They run square to every road they meet. */
+  const tarns = [];
+  {
+    const Rv = rng(777);
+    const turn = (a, from) => { while (a < from) a += 360; while (a >= from + 360) a -= 360; return a; };
+    // a river through a list of crossings, given as angles and distances; `ends` are plain [angle, distance]
+    const course = (marks, ring) => {
+      const pts = [];
+      marks.forEach((m, i) => {
+        if (m.c) { const n = [-m.c.dy, m.c.dx]; for (const k of [-70, 0, 70]) pts.push([m.c.x + n[0] * k, m.c.y + n[1] * k]); }
+        else pts.push(polar(m.a, m.r));
+        const nx = marks[i + 1];
+        if (!nx) return;
+        const steps = Math.max(1, Math.round((nx.a - m.a) / 13));
+        for (let k = 1; k < steps; k++) {
+          const u = k / steps, e = u * u * (3 - 2 * u), far = Math.min(1, Math.min(k, steps - k) * 0.7);
+          const q = polar(m.a + (nx.a - m.a) * u, m.r + (nx.r - m.r) * e + (Rv() - 0.5) * m.r * 0.075 * far);
+          // (leave room to swing round gently before each bridge)
+          if (!crossings.some((c) => c.ring === ring && Math.hypot(c.x - q[0], c.y - q[1]) < 250)) pts.push(q);
+        }
+      });
+      return smooth(pts, 8);
+    };
+    const marks = (ring, from, list) => crossings.filter((c) => c.ring === ring && (!list || list.includes(c.t.dest.id))).map((c) => ({ c, a: turn(c.ang, from), r: c.dist })).sort((a, b) => a.a - b.a);
+    const lay = (pts, taper = 0) => {
+      const n = pts.length;
+      F.river.path(pts, (i) => {
+        // narrow where a road crosses, broader in between
+        let near = 1e9;
+        for (const c of crossings) near = Math.min(near, Math.hypot(pts[i][0] - c.x, pts[i][1] - c.y));
+        const w = 27 + clamp01((near - 60) / 240) * (10 + 6 * Math.sin(i * 0.05));
+        return taper ? Math.max(9, w * clamp01((n - i) / taper + 0.25)) : w;
+      }, 14);
+      F.open.path(pts.filter((_, i) => i % 2 === 0), 54, 30);
+    };
+    // around the clearing
+    const inner = marks('inner', -100);
+    const loop = course([...inner, { ...inner[0], a: inner[0].a + 360 }], 'inner');
+    lay(loop);
+    const nearest = (pts, a) => { let b = pts[0], bd = 1e9; for (const p of pts) { const d = Math.abs(Math.atan2(Math.sin(Math.atan2((p[1] - hub.y) / 0.92, p[0] - hub.x) - (a * Math.PI) / 180), Math.cos(Math.atan2((p[1] - hub.y) / 0.92, p[0] - hub.x) - (a * Math.PI) / 180))); if (d < bd) { bd = d; b = p; } } return b; };
+    lay(smooth([polar(166, 9500), polar(166, 6200), polar(163, 4150), polar(166, 2800), polar(163, 2000), nearest(loop, 165)], 8));
+    lay(smooth([nearest(loop, -17), polar(-20, 2200), polar(-17, 3100), polar(-19.5, 4450), polar(-18, 6200), polar(-19, 9500)], 8));
+    // the two long arms, from the river to their tarns
+    const west = course([{ a: 163, r: 4150 }, ...marks('outer', 150, ['phone', 'mirror', 'laptop']), { a: 285, r: 3760 }], 'outer');
+    const east = course([{ a: -19.5, r: 4450 }, ...marks('outer', -30, ['sportscar', 'money', 'chocolate']), { a: 109, r: 3780 }], 'outer');
+    for (const arm of [west, east]) { lay(arm, 70); const [x, y] = arm[arm.length - 1]; tarns.push({ x, y, r: 95 }); }
   }
 
   /* ---------- lakes ---------- */
   const lakes = [];
-  const mirrorPoi = pois.find((p) => p.type === 'lake');
-  lakes.push({ x: mirrorPoi.x + 20, y: mirrorPoi.y + 30, r: 165 });
-  const sleighPoi = pois.find((p) => p.type === 'sleigh');
-  lakes.push({ x: sleighPoi.x + 150, y: sleighPoi.y + 120, r: 120 });
+  // beside the road, never across it: walking on ice is slippery, and that should be a choice
+  const beside = (type, off) => {
+    const p = pois.find((q) => q.type === type), t = trails.find((q) => q.dest.poiRefs.includes(p)).pts;
+    let i = 0, bd = 1e9;
+    t.forEach((q, k) => { const d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; i = k; } });
+    const a = t[Math.max(0, i - 12)], b = t[Math.min(t.length - 1, i + 12)], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [t[i][0] - ((b[1] - a[1]) / L) * off, t[i][1] + ((b[0] - a[0]) / L) * off];
+  };
+  { const [x, y] = beside('lake', 275); lakes.push({ x, y, r: 165 }); }
+  { const [x, y] = beside('sleigh', 240); lakes.push({ x, y, r: 120 }); }
   { const [x, y] = polar(118, 880); lakes.push({ x, y, r: 140 }); }
   { const [x, y] = polar(300, 1500); lakes.push({ x, y, r: 130 }); }
+  lakes.push(...tarns);
   for (const l of lakes) { blob(F.lake, l.x, l.y, l.r, 20, 4); blob(F.open, l.x, l.y, l.r + 50, 40, 4); }
 
   /* ---------- raised ground (cliffs) ---------- */
@@ -272,7 +332,7 @@ export function buildWorld() {
   // hills that the trails climb over (stone stairs appear where a trail meets a cliff)
   for (const t of trails) {
     let made = 0;
-    for (let i = Math.floor(t.pts.length * 0.12); i < t.pts.length * 0.92 && made < (t.dest.boss ? 5 : 2); i += 9) {
+    for (let i = Math.floor(t.pts.length * 0.12); i < t.pts.length * 0.92 && made < (t.dest.boss ? 3 : 1); i += 9) {
       const q = t.pts[i];
       const r = 140 + R() * 60, x = q[0] + (R() - 0.5) * 80, y = q[1] + (R() - 0.5) * 80;
       if (keepFlat.some((k) => Math.hypot(k.x - x, k.y - y) < k.r * 0.55 + r * 0.8)) continue;
@@ -292,8 +352,18 @@ export function buildWorld() {
 
   /* ---------- point queries ---------- */
   const bridges = [];
+  // (u runs along a bridge, v across it)
+  const onBridge = (b, x, y, m = 0) => {
+    const px = x - b.x, py = y - b.y;
+    return Math.abs(px * b.dx + py * b.dy) <= b.hl + m && Math.abs(-px * b.dy + py * b.dx) <= b.hw + m;
+  };
+  // the trodden bank just off each end, a little wider than the deck, so nobody snags on the corner posts
+  const atMouth = (b, x, y) => {
+    const px = x - b.x, py = y - b.y, u = Math.abs(px * b.dx + py * b.dy), v = Math.abs(-px * b.dy + py * b.dx);
+    return u > b.hl - 16 && u < b.hl + 34 && v < b.hw + 6 + Math.min(12, (u - b.hl + 16) * 0.7);
+  };
   const bridgeAt = (x, y) => {
-    for (const b of bridges) if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return b;
+    for (const b of bridges) if (onBridge(b, x, y)) return b;
     return null;
   };
   const isHigh = (x, y) => highV(x, y) > 0;
@@ -304,89 +374,29 @@ export function buildWorld() {
   };
   const isOpen = (x, y) => openV(x, y) > 0 || trailV(x, y) > 0 || lakeV(x, y) > 0;
 
-  // 1) push every trail point out of the rivers, onto the nearest bank
-  const pushOut = (p) => {
-    for (let k = 0; k < 60 && riverV(p[0], p[1]) > -0.45; k++) {
-      const gx = F.river.sample(p[0] + 6, p[1]) - F.river.sample(p[0] - 6, p[1]);
-      const gy = F.river.sample(p[0], p[1] + 6) - F.river.sample(p[0], p[1] - 6);
-      const L = Math.hypot(gx, gy) || 1;
-      p[0] -= (gx / L) * 3; p[1] -= (gy / L) * 3;
-    }
-  };
-  for (const t of trails) for (const p of t.pts) pushOut(p);
-  // 2) wherever a trail still has to jump across water, lay a bridge along that jump
+  // one bridge at each crossing, long enough for both ends to rest on dry snow
+  for (const c of crossings) {
+    const HW = 30, wet = (u) => [-28, -14, 0, 14, 28].some((v) => riverV(c.x + c.dx * u - c.dy * v, c.y + c.dy * u + c.dx * v) > -0.4);
+    let u0 = 0, u1 = 0;
+    while (wet(u0) && u0 > -140) u0 -= 2;
+    while (wet(u1) && u1 < 140) u1 += 2;
+    u0 -= 14; u1 += 14;
+    const mid = (u0 + u1) / 2;
+    bridges.push({ x: Math.round(c.x + c.dx * mid), y: Math.round(c.y + c.dy * mid), dx: c.dx, dy: c.dy, hl: Math.round((u1 - u0) / 2), hw: HW, trail: c.t });
+  }
+  // the roads themselves: broad stairs wherever one climbs a cliff, a little wider at each bridge
   for (const t of trails) {
-    const out = [];
-    for (let i = 0; i < t.pts.length; i++) {
-      const a = t.pts[i], b = t.pts[i + 1];
-      out.push(a);
-      if (!b) break;
-      let wet = false;
-      for (let s = 1; s < 10 && !wet; s++) wet = riverV(a[0] + ((b[0] - a[0]) * s) / 10, a[1] + ((b[1] - a[1]) * s) / 10) > -0.2;
-      if (!wet) continue;
-      const dx = b[0] - a[0], dy = b[1] - a[1], vertical = Math.abs(dy) >= Math.abs(dx);
-      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      const br = vertical
-        ? { x0: Math.round(mx - 24), x1: Math.round(mx + 24), y0: Math.round(my - 20), y1: Math.round(my + 20), vertical }
-        : { x0: Math.round(mx - 20), x1: Math.round(mx + 20), y0: Math.round(my - 23), y1: Math.round(my + 23), vertical };
-      br.trail = t;
-      if (!bridges.some((o) => Math.hypot((o.x0 + o.x1) / 2 - mx, (o.y0 + o.y1) / 2 - my) < 60)) bridges.push(br);
-      const n = Math.ceil(Math.hypot(dx, dy) / 6);
-      for (let k = 1; k < n; k++) out.push([a[0] + (dx * k) / n, a[1] + (dy * k) / n]);
-    }
-    t.pts = out;
-  }
-  // stretch every bridge until both ends rest on dry ground
-  for (const b of bridges) {
-    const lat = [-16, 0, 16];
-    if (b.vertical) {
-      const cx = (b.x0 + b.x1) / 2;
-      const wet = (y) => lat.some((o) => riverV(cx + o, y) > -0.45);
-      let yt = (b.y0 + b.y1) / 2, yb = yt;
-      while (wet(yt) && yt > b.y0 - 200) yt -= 2;
-      while (wet(yb) && yb < b.y1 + 200) yb += 2;
-      b.y0 = Math.round(Math.min(b.y0, yt - 14)); b.y1 = Math.round(Math.max(b.y1, yb + 14));
-    } else {
-      const cy = (b.y0 + b.y1) / 2;
-      const wet = (x) => lat.some((o) => riverV(x, cy + o) > -0.45);
-      let xl = (b.x0 + b.x1) / 2, xr = xl;
-      while (wet(xl) && xl > b.x0 - 200) xl -= 2;
-      while (wet(xr) && xr < b.x1 + 200) xr += 2;
-      b.x0 = Math.round(Math.min(b.x0, xl - 14)); b.x1 = Math.round(Math.max(b.x1, xr + 14));
-    }
-  }
-  // straighten each trail so it runs squarely across its bridge instead of clipping a rail
-  for (const b of bridges) {
-    const pts = b.trail.pts, ax = (b.x0 + b.x1) / 2, ay = (b.y0 + b.y1) / 2;
-    for (const p of pts) {
-      if (b.vertical) {
-        if (Math.abs(p[0] - ax) > 70 || p[1] < b.y0 - 45 || p[1] > b.y1 + 45) continue;
-        const out = p[1] < b.y0 ? b.y0 - p[1] : p[1] > b.y1 ? p[1] - b.y1 : 0;
-        p[0] += (ax - p[0]) * (1 - out / 45);
-      } else {
-        if (Math.abs(p[1] - ay) > 70 || p[0] < b.x0 - 45 || p[0] > b.x1 + 45) continue;
-        const out = p[0] < b.x0 ? b.x0 - p[0] : p[0] > b.x1 ? p[0] - b.x1 : 0;
-        p[1] += (ay - p[1]) * (1 - out / 45);
-      }
-    }
-    F.trail.path(pts.filter((p) => b.vertical ? Math.abs(p[0] - ax) < 70 && p[1] > b.y0 - 50 && p[1] < b.y1 + 50 : Math.abs(p[1] - ay) < 70 && p[0] > b.x0 - 50 && p[0] < b.x1 + 50), 21, 10);
-  }
-  for (const t of trails) { F.trail.path(t.pts, 21, 10); F.open.path(t.pts.filter((_, i) => i % 3 === 0), 64, 40); }
-  // where several crossings pile up (a trail weaving along a river, two roads meeting at the water),
-  // build one broad wooden deck instead of a stack of bridges
-  const spans = bridges.slice();
-  {
-    const touch = (a, b) => a.x0 < b.x1 + 10 && b.x0 < a.x1 + 10 && a.y0 < b.y1 + 10 && b.y0 < a.y1 + 10;
-    let merged = true;
-    while (merged) {
-      merged = false;
-      for (let i = 0; i < bridges.length && !merged; i++) for (let j = i + 1; j < bridges.length && !merged; j++) {
-        const a = bridges[i], b = bridges[j];
-        if (!touch(a, b)) continue;
-        bridges[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), deck: true, trail: a.trail, vertical: false, parts: [...(a.parts || [a]), ...(b.parts || [b])] };
-        bridges.splice(j, 1); merged = true;
-      }
-    }
+    const n = t.pts.length, rad = new Float32Array(n).fill(23);
+    t.pts.forEach((q, i) => {
+      let want = 0;
+      for (let a = 0; a < 8 && !want; a++) if (faceDepth(q[0] + Math.cos(a * 0.785) * 46, q[1] + Math.sin(a * 0.785) * 46)) want = 54;
+      if (bridges.some((b) => Math.hypot(b.x - q[0], b.y - q[1]) < b.hl + 34)) want = Math.max(want, 30);
+      for (let k = -9; want && k <= 9; k++) if (rad[i + k] !== undefined) rad[i + k] = Math.max(rad[i + k], want - Math.abs(k) * 1.5);
+    });
+    F.trail.path(t.pts, (i) => rad[i], 10);
+    // the shoulder: nothing that blocks the way may stand on it
+    F.road.path(t.pts.map((q, i) => (Math.hypot(q[0] - hub.x, q[1] - hub.y) < 130 ? [q[0], q[1], 0] : [q[0], q[1], rad[i]])).filter((q) => q[2]), 44, 14);
+    F.open.path(t.pts.filter((_, i) => i % 3 === 0), 72, 40);
   }
 
   /* ---------- explorable forest: deer paths that wander off the trails into hidden glades ---------- */
@@ -422,11 +432,7 @@ export function buildWorld() {
       }
     }
   }
-  for (const b of spans) {
-    // open both banks so the bridge always lands on snow
-    if (b.vertical) { F.open.stamp((b.x0 + b.x1) / 2, b.y0 - 10, 30, 20); F.open.stamp((b.x0 + b.x1) / 2, b.y1 + 10, 30, 20); }
-    else { F.open.stamp(b.x0 - 10, (b.y0 + b.y1) / 2, 30, 20); F.open.stamp(b.x1 + 10, (b.y0 + b.y1) / 2, 30, 20); }
-  }
+  for (const b of bridges) for (const e of [-1, 1]) F.open.stamp(b.x + b.dx * (b.hl + 10) * e, b.y + b.dy * (b.hl + 10) * e, 46, 24); // open snow at both ends
 
   /* ---------- props ---------- */
   const art = makeArt();
@@ -443,7 +449,7 @@ export function buildWorld() {
   const circ = (x, y, r) => circles.push({ x, y, r });
   const reserve = (x, y, r) => reserved.push({ x, y, r });
   const isReserved = (x, y, m = 0) => reserved.some((q) => Math.hypot(q.x - x, q.y - y) < q.r + m);
-  const clearOfTrail = (x, y, m = 0.5) => trailV(x, y) < -m;
+  const clearOfTrail = (x, y, m = 0.5) => trailV(x, y) < -m && F.road.sample(x, y) <= 0;
   const spot = (x, y, rClear = 20) => isOpen(x, y) && isOpen(x, y - rClear * 0.5) && clearOfTrail(x, y) && clearOfTrail(x - rClear * 0.9, y, 0.3) && clearOfTrail(x + rClear * 0.9, y, 0.3) && clearOfTrail(x, y - rClear * 0.5, 0.3) && riverV(x, y) < -0.3 && lakeV(x, y) < -0.2 && !faceDepth(x, y) && !isReserved(x, y, rClear) && !bridgeAt(x, y);
   const findSpot = (cx, cy, r0, r1, rClear, tries = 40) => {
     for (let k = 0; k < tries; k++) {
@@ -458,7 +464,7 @@ export function buildWorld() {
   const clearFootprint = (x, y, hw, hh) => {
     for (let yy = y - hh - 14; yy <= y + 16; yy += 10)
       for (let xx = x - hw - 18; xx <= x + hw + 18; xx += 10)
-        if (trailV(xx, yy) > -0.25 || riverV(xx, yy) > -0.3 || bridgeAt(xx, yy)) return false;
+        if (F.road.sample(xx, yy) > 0 || riverV(xx, yy) > -0.3 || bridgeAt(xx, yy)) return false;
     return true;
   };
   const findBig = (cx, cy, r0, r1, hw, hh, tries = 160) => {
@@ -467,17 +473,18 @@ export function buildWorld() {
       const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.85;
       if (spot(x, y, Math.min(40, hw)) && clearFootprint(x, y, hw, hh) && !isReserved(x, y, hw)) return [x, y];
     }
-    return null;
+    return tries === 160 ? findBig(cx, cy, r0, r1 * 1.45, hw, hh, 600) : null; // crowded? look further out
   };
 
   for (const b of bridges) {
-    const img = b.deck ? P.makeDeck(b.x1 - b.x0, b.y1 - b.y0, b.parts.map((q) => ({ x0: q.x0 - b.x0, y0: q.y0 - b.y0, x1: q.x1 - b.x0, y1: q.y1 - b.y0, vertical: q.vertical }))) : P.makeBridge(b.vertical ? b.y1 - b.y0 : b.x1 - b.x0, b.vertical);
-    props.push({ img, x: b.x0, y: b.y0, ox: 0, oy: 0, w: img.width, h: img.height, kind: 'bridge', flat: true });
-  }
-  for (const b of spans) {
+    const art1 = P.makeBridge(b.hl, b.hw, b.dx, b.dy);
+    props.push({ img: art1.deck, x: b.x - art1.ox, y: b.y - art1.oy, ox: 0, oy: 0, w: art1.deck.width, h: art1.deck.height, kind: 'bridge', flat: true });
+    // the railings stand up from the deck, so whoever crosses walks between them
+    for (const r of art1.rails) props.push({ img: r.img, x: b.x + r.x, y: b.y + r.y, ox: r.ox, oy: r.oy, w: r.img.width, h: r.img.height, kind: 'rail' });
+    // a lantern at opposite corners, so a bridge can be found in the dark
+    for (const e of [-1, 1]) add(art.lantern, b.x + (b.dx * (b.hl - 1) - b.dy * (b.hw + 7)) * e, b.y + (b.dy * (b.hl - 1) + b.dx * (b.hw + 7)) * e + 2);
     // keep both landings clear of rocks and trees
-    if (b.vertical) { reserve((b.x0 + b.x1) / 2, b.y0 - 16, 44); reserve((b.x0 + b.x1) / 2, b.y1 + 16, 44); }
-    else { reserve(b.x0 - 16, (b.y0 + b.y1) / 2, 44); reserve(b.x1 + 16, (b.y0 + b.y1) / 2, 44); }
+    for (const e of [-1, 1]) reserve(b.x + b.dx * (b.hl + 22) * e, b.y + b.dy * (b.hl + 22) * e, 58);
   }
 
   // hub: the neutral clearing
@@ -523,10 +530,10 @@ export function buildWorld() {
       const t = trails.find((tr) => tr.dest === z);
       let ep = t.pts[0];
       for (const p of t.pts) if (Math.hypot(p[0] - z.x, p[1] - z.y) < z.r * 0.9) { ep = p; break; }
-      const s = findSpot(ep[0], ep[1], 34, 70, 16, 60);
+      const s = findSpot(ep[0], ep[1], 56, 96, 16, 90);
       if (s) {
         add(art.sign, ...s); circ(s[0], s[1] - 2, 6); reserve(...s, 20);
-        interact.push({ x: s[0], y: s[1] + 6, r: 24, label: 'Read', text: [`${z.name}.`, 'Something terrible waits here. Something that guards a key.'] });
+        interact.push({ x: s[0], y: s[1] + 6, r: 24, label: 'Read', text: [`${z.name}.`, 'The snow is trampled flat in a wide ring. No other tracks go in.'] });
       }
       reserve(z.x, z.y, z.r * 0.7);
     }
@@ -547,7 +554,7 @@ export function buildWorld() {
       }
     }
     if (p.type === 'village') {
-      const c = findSpot(p.x, p.y, 0, 90, 46, 80);
+      const c = findSpot(p.x, p.y, 0, 90, 46, 80) || findSpot(p.x, p.y, 60, 130, 40, 200);
       if (c) {
         const xt = add(art.xmas, ...c); circ(c[0], c[1] - 3, 8); reserve(...c, 46);
         lights.push({ x: c[0], y: c[1] - 60, r: 70, warm: true });
@@ -555,8 +562,8 @@ export function buildWorld() {
         void xt;
       }
       let huts = 0;
-      for (let k = 0; k < 90 && huts < 6; k++) {
-        const s = findSpot(p.x, p.y, 110, p.r * 0.85, 62);
+      for (let k = 0; k < 260 && huts < 6; k++) {
+        const s = findSpot(p.x, p.y, 110, p.r * (k < 90 ? 0.85 : 1.05), k < 160 ? 62 : 54);
         if (!s) continue;
         const [x, y] = s;
         if (!isOpen(x - 48, y) || !isOpen(x + 48, y) || !isOpen(x, y - 60) || !clearOfTrail(x - 48, y) || !clearOfTrail(x + 48, y)) continue;
@@ -596,7 +603,7 @@ export function buildWorld() {
       for (let k = 0; k < 6; k++) { const s = findSpot(p.x, p.y, 30, p.r * 0.8, 40); if (s) { const w = pick(art.walls); add(w, ...s); rect(s[0] - w.w / 2 + 2, s[1] - 10, s[0] + w.w / 2 - 2, s[1]); reserve(...s, 40); } }
       for (let k = 0; k < 6; k++) { const s = findSpot(p.x, p.y, 30, p.r * 0.85, 18); if (s) { add(pick(art.pillars), ...s); circ(s[0], s[1] - 3, 9); reserve(...s, 18); } }
     } else if (p.type === 'camp') {
-      const f = findSpot(p.x, p.y, 0, 80, 50);
+      const f = findSpot(p.x, p.y, 0, 80, 50) || findSpot(p.x, p.y, 70, p.r * 0.8, 40, 200) || findSpot(p.x, p.y, 60, p.r, 28, 200);
       if (f) {
         add(art.campfire, ...f); circ(f[0], f[1] - 6, 14); reserve(...f, 50);
         lights.push({ x: f[0], y: f[1] - 14, r: 110, flicker: true });
@@ -619,8 +626,8 @@ export function buildWorld() {
       }
     } else if (p.type === 'igloos') {
       let n = 0;
-      for (let k = 0; k < 90 && n < 6; k++) {
-        const s = findBig(p.x, p.y, 70, p.r * 0.9, 34, 30, 12);
+      for (let k = 0; k < 240 && n < 6; k++) {
+        const s = findBig(p.x, p.y, 70, p.r * (k < 90 ? 0.9 : 1.1), 34, 30, 12);
         if (!s) continue;
         add(art.igloo, ...s); rect(s[0] - 28, s[1] - 26, s[0] + 28, s[1]); reserve(...s, 48);
         interact.push({ x: s[0] - 19, y: s[1] + 6, r: 18, label: 'Knock', text: IGLOO_KNOCKS[n % IGLOO_KNOCKS.length] });
@@ -636,8 +643,8 @@ export function buildWorld() {
       for (let k = 0; k < 7; k++) { const q = findSpot(p.x, p.y, 40, p.r * 0.9, 18); if (q) { add(pick(art.crystals), ...q); circ(q[0], q[1] - 4, 9); reserve(...q, 18); } }
     } else if (p.type === 'fallen') {
       let n = 0;
-      for (let k = 0; k < 60 && n < 4; k++) {
-        const s = findBig(p.x, p.y, 40, p.r * 0.95, 86, 28, 20);
+      for (let k = 0; k < 160 && n < 4; k++) {
+        const s = findBig(p.x, p.y, 40, p.r * 1.05, 86, 28, 20);
         if (!s || !spot(s[0] - 80, s[1], 6) || !spot(s[0] + 80, s[1], 6)) continue;
         add(art.fallen, ...s); rect(s[0] - 70, s[1] - 22, s[0] + 80, s[1]); reserve(...s, 95);
         if (n === 0) interact.push({ x: s[0], y: s[1] + 8, r: 30, label: 'Inspect', text: PLACE_TEXT[p.name] });
@@ -688,7 +695,7 @@ export function buildWorld() {
     for (let i = 0; i < inside.length; i += 14) {
       const q = inside[i], n = inside[Math.min(inside.length - 1, i + 1)];
       const dx = n[0] - q[0], dy = n[1] - q[1], L = Math.hypot(dx, dy) || 1, side = (i / 14) % 2 ? 1 : -1;
-      const x = q[0] - (dy / L) * 34 * side, y = q[1] + (dx / L) * 34 * side;
+      const x = q[0] - (dy / L) * 56 * side, y = q[1] + (dx / L) * 56 * side;
       if (spot(x, y, 10)) { add(art.lantern, x, y); circ(x, y - 2, 4); reserve(x, y, 16); }
     }
   }
@@ -736,9 +743,9 @@ export function buildWorld() {
       for (let i = 60; i < t.pts.length - 60; i += 10) {
         if (i - last < 105) continue;
         const q = t.pts[i], n = t.pts[i + 1];
-        if (pois.some((p) => Math.hypot(p.x - q[0], p.y - q[1]) < p.r + 60) || Math.hypot(t.dest.x - q[0], t.dest.y - q[1]) < t.dest.r + 120) continue;
+        if (pois.some((p) => Math.hypot(p.x - q[0], p.y - q[1]) < p.r + 60) || Math.hypot(t.dest.x - q[0], t.dest.y - q[1]) < t.dest.r + 120 || Math.hypot(hub.x - q[0], hub.y - q[1]) < hub.r + 90) continue;
         const dx = n[0] - q[0], dy = n[1] - q[1], L = Math.hypot(dx, dy) || 1, side = v % 2 ? 1 : -1;
-        const x = q[0] - (dy / L) * 40 * side, y = q[1] + (dx / L) * 40 * side;
+        const x = q[0] - (dy / L) * 57 * side, y = q[1] + (dx / L) * 57 * side;
         if (!spot(x, y, 12)) continue;
         add(art.runes[v % 2], x, y); circ(x, y - 3, 8); reserve(x, y, 24);
         interact.push({ x, y: y + 8, r: 22, label: 'Read', text: VERSES[v % VERSES.length].filter(Boolean) });
@@ -790,7 +797,7 @@ export function buildWorld() {
     let kk = 0;
     for (const t of trails) {
       const q = t.pts[Math.floor(t.pts.length * (0.25 + R4() * 0.5))];
-      const s = spotR(q[0], q[1], 34, 80, 10);
+      const s = spotR(q[0], q[1], 50, 90, 10);
       if (!s) continue;
       const ks = KEEPSAKES[kk++ % KEEPSAKES.length];
       add(art.keepsakes[ks.kind], ...s); reserve(...s, 14);
@@ -866,7 +873,7 @@ export function buildWorld() {
         const q = t.pts[Math.floor(t.pts.length * f)];
         let at = null;
         for (let k = 0; k < 60 && !at; k++) {
-          const a = R3() * Math.PI * 2, d = 50 + R3() * 70, x = q[0] + Math.cos(a) * d, y = q[1] + Math.sin(a) * d * 0.8;
+          const a = R3() * Math.PI * 2, d = 66 + R3() * 60, x = q[0] + Math.cos(a) * d, y = q[1] + Math.sin(a) * d * 0.8;
           if (spot(x, y, 22) && clearHere(x, y, 22) && !inPlace(x, y, 30)) at = [x, y];
         }
         if (!at) continue;
@@ -1028,6 +1035,13 @@ export function buildWorld() {
       for (let i = props.length - 1; i >= 0; i--) { const p = props[i]; if (!p.present && Math.hypot(p.x - x, (p.y - y) * 1.15) < r) props.splice(i, 1); }
       for (let i = circles.length - 1; i >= 0; i--) { const q = circles[i]; if (Math.hypot(q.x - x, (q.y - y) * 1.15) < r) circles.splice(i, 1); }
     };
+    // the same along a whole path, in one pass
+    const clearAlong = (pts, r) => {
+      const x0 = Math.min(...pts.map((q) => q[0])) - r, x1 = Math.max(...pts.map((q) => q[0])) + r, y0 = Math.min(...pts.map((q) => q[1])) - r, y1 = Math.max(...pts.map((q) => q[1])) + r;
+      const on = (x, y) => x > x0 && x < x1 && y > y0 && y < y1 && pts.some((q) => Math.hypot(x - q[0], (y - q[1]) * 1.15) < r);
+      const keep = (list, f) => { let n = 0; for (const v of list) if (f(v)) list[n++] = v; list.length = n; };
+      keep(props, (p) => p.present || !on(p.x, p.y)); keep(circles, (q) => !on(q.x, q.y));
+    };
     // trees just south of a clearing would stand in front of it: take out any whose crown reaches in
     const clearView = (x, y, r) => {
       const gone = [];
@@ -1059,9 +1073,10 @@ export function buildWorld() {
 
       // the clue: from the nearest road, a winding way in
       let best = null, bd = 1e9;
+      const dryWay = (q) => { const L = Math.hypot(q[0] - z.x, q[1] - z.y); for (let k = 0; k < L; k += 14) if (riverV(q[0] + ((z.x - q[0]) * k) / L, q[1] + ((z.y - q[1]) * k) / L) > -0.6) return false; return true; };
       for (const t of trails) for (let i = 0; i < t.pts.length; i += 4) {
         const q = t.pts[i], dd = Math.hypot(q[0] - z.x, q[1] - z.y);
-        if (dd < bd && !inPlace(q[0], q[1], 60) && !bridgeAt(q[0], q[1])) { bd = dd; best = { q, t }; }
+        if (dd < bd && !inPlace(q[0], q[1], 60) && !bridgeAt(q[0], q[1]) && dryWay(q)) { bd = dd; best = { q, t }; }
       }
       z.road = best ? best.t.dest.id : null;
       const way = [];
@@ -1077,6 +1092,8 @@ export function buildWorld() {
         }
       }
       z.way = way;
+      // no road leads here, but whoever follows the clue should be able to walk it
+      if (d.boss || d.clue === 'runners') clearAlong(way.filter(([x, y]) => Math.hypot(x - best.q[0], y - best.q[1]) > 90), 26);
       if (d.clue === 'prints') {
         // huge three-toed footprints, a long stride apart
         const BIG = col('#b3c0d4'), BIGD = col('#9aaac2');
@@ -1119,7 +1136,7 @@ export function buildWorld() {
           const t = best.t, i0 = t.pts.indexOf(best.q), n = t.pts[Math.min(t.pts.length - 1, i0 + 1)];
           const dx = n[0] - best.q[0], dy = n[1] - best.q[1], L = Math.hypot(dx, dy) || 1;
           for (const side of [1, -1]) {
-            const x = best.q[0] - (dy / L) * 40 * side, y = best.q[1] + (dx / L) * 40 * side;
+            const x = best.q[0] - (dy / L) * 57 * side, y = best.q[1] + (dx / L) * 57 * side;
             if (!spot(x, y, 12)) continue;
             insertProp(art.runes[1], x, y); circ(x, y - 3, 8);
             interact.push({ x, y: y + 8, r: 22, label: 'Read', text: ['This stone is older than the others. Its verse is nearly worn away:', '"Where the giants fell and the mirror shines, between them, a star sleeps under the ice. Go quietly. Bring something sweet."'] });
@@ -1136,7 +1153,7 @@ export function buildWorld() {
         }
         const hx = z.x, hy = z.y - z.r * 0.85;
         insertProp(art.mittenHeap, hx, hy); circ(hx, hy - 6, 26);
-        interact.push({ x: hx, y: hy + 10, r: 34, label: 'Look', text: ['A great heap of mittens: red, blue, striped, some tiny, some with names stitched inside.', 'Every one of them lost, somewhere in the snow, over a great many winters.', 'Someone has gathered them all up and kept them safe.'] });
+        interact.push({ x: hx, y: hy + 10, r: 34, label: 'Look', text: ['A great heap of mittens: red, blue, striped, some tiny, some with names stitched inside.', 'Every one of them lost, somewhere in the snow, over a great many winters.', 'Someone has sorted them by size.'] });
         for (let k = 0; k < 3; k++) { const x = z.x + (R5() - 0.5) * z.r, y = z.y + (R5() - 0.5) * z.r * 0.7; insertProp(art.keepsakes.mitten, x, y); }
       } else if (d.id === 'snowman') {
         for (let k = 0; k < 22; k++) {
@@ -1194,9 +1211,9 @@ export function buildWorld() {
       }
       return !inPlace(x, y, r + 40) && secrets.every((z) => Math.hypot(z.x - x, z.y - y) > z.r + r + 60);
     };
-    for (let k = 0; k < 300 && !peterHouse; k++) {
-      const i = Math.floor(t.pts.length * (0.35 + R7() * 0.4)), q = t.pts[i], n = t.pts[Math.min(t.pts.length - 1, i + 1)];
-      const dx = n[0] - q[0], dy = n[1] - q[1], L = Math.hypot(dx, dy) || 1, side = R7() < 0.5 ? 1 : -1, off = 150 + R7() * 60;
+    for (let k = 0; k < 3000 && !peterHouse; k++) {
+      const i = Math.floor(t.pts.length * ((k < 1000 ? 0.35 : 0.24) + R7() * (k < 1000 ? 0.4 : 0.62))), q = t.pts[i], n = t.pts[Math.min(t.pts.length - 1, i + 1)];
+      const dx = n[0] - q[0], dy = n[1] - q[1], L = Math.hypot(dx, dy) || 1, side = R7() < 0.5 ? 1 : -1, off = 165 + R7() * (k < 1000 ? 60 : 160);
       const x = q[0] - (dy / L) * off * side, y = q[1] + (dx / L) * off * side;
       if (fits(x, y, 120)) peterHouse = { x: Math.round(x), y: Math.round(y) };
     }
@@ -1216,7 +1233,7 @@ export function buildWorld() {
       ins(art.gloves, x + 22, y - 12);
       interact.push({ x: x + 22, y: y - 6, r: 16, label: 'Look', text: ['Two baseball gloves on the porch step, stiff with frost: a big one, and a small one tucked inside it.', 'The small one is worn almost through. Its stitching is coming loose.'] });
       ins(art.oldBike, x - 70, y + 14); circ(x - 70, y + 12, 8);
-      interact.push({ x: x - 70, y: y + 20, r: 22, label: 'Look', text: ["A boy's bicycle leans against the fence, a crooked gold P painted on the frame.", 'The pedals are gone. They must have worn right through.'] });
+      interact.push({ x: x - 70, y: y + 20, r: 22, label: 'Look', text: ["A boy's bicycle leans against the fence, a crooked gold P painted on the frame.", 'There are no pedals on it, only two bare pins, worn bright.'] });
       ins(art.strawTarget, x + 74, y + 26); circ(x + 74, y + 24, 7);
       interact.push({ x: x + 74, y: y + 32, r: 22, label: 'Look', text: ['A straw target, stuck all over with arrows.', 'One of them is right in the middle. Most of them are not.'] });
       for (let k = 0; k < 7; k++) { const fx = x - 100 + k * 16; ins(art.fence, fx, y + 40); }
@@ -1353,20 +1370,8 @@ export function buildWorld() {
     // the edge of the world is a wall of old, close-grown forest
     if (x < EDGE || y < EDGE || x > WW - EDGE || y > WH - EDGE) return true;
     for (const r of dyn) if (x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) return true;
-    for (const b0 of bridges) for (const b of b0.deck ? b0.parts : [b0]) {
-      // (where crossings meet, the deck is just the crossings joined up: each one walks like its own bridge)
-      // on the deck only the rails block; around both ends a generous landing is always walkable
-      // the whole deck is walkable (rails are just for looks; the water beside it still blocks)
-      if (b.vertical) {
-        if (x < b.x0 - 14 || x > b.x1 + 14 || y < b.y0 - 44 || y > b.y1 + 44) continue;
-        if (y >= b.y0 + 6 && y <= b.y1 - 6) { if (x >= b.x0 && x <= b.x1) return false; continue; }
-        return false;
-      } else {
-        if (y < b.y0 - 14 || y > b.y1 + 14 || x < b.x0 - 44 || x > b.x1 + 44) continue;
-        if (x >= b.x0 + 6 && x <= b.x1 - 6) { if (y >= b.y0 && y <= b.y1) return false; continue; }
-        return false;
-      }
-    }
+    // the whole deck is walkable, right up to the rails, and so is the snow at each end
+    for (const b of bridges) if (onBridge(b, x, y) || atMouth(b, x, y)) return false;
     // the icy shelf along the banks is walkable (and slippery); only open water blocks
     if (riverV(x, y) > 0.2) return true;
     if (trailV(x, y) <= 0 && faceDepth(x, y)) return true;
@@ -1390,7 +1395,7 @@ export function buildWorld() {
         }
     return false;
   }
-  const level = (x, y) => (isHigh(x, y) ? 1 : 0);
+  // (hills can be walked up from behind and from the sides; only the rock face you can see blocks the way)
 
   const start = dests.find((d) => d.id === 'workshop').start;
   return {
@@ -1408,12 +1413,22 @@ export function buildWorld() {
       if (F.open.sample(x, y) <= 0) return 0;
       return F.high.sample(x, y) > 0 ? 5 : 1;
     },
-    debug: { trails, bridges, spans, isHigh, faceDepth, trailV, riverV, isOpen, blockedPoint: (x, y) => blockedPoint(x, y), hitCircle: (x, y, p) => hitCircle(x, y, p) },
+    debug: { trails, bridges, crossings, lakeV, isHigh, faceDepth, trailV, riverV, isOpen, blockedPoint: (x, y) => blockedPoint(x, y), hitCircle: (x, y, p) => hitCircle(x, y, p) },
     encounters,
     trails,
     isIce: (x, y) => (lakeV(x, y) > 0 || riverV(x, y) > 0) && !bridgeAt(x, y),
     blocked: (x, y) => blockedPoint(x, y),
     isOpen,
+    // from a spot on or beside a road, the way back to the middle of it (null out in the woods)
+    toRoad(x, y) {
+      if (F.open.sample(x, y) <= -1) return null;
+      let bd = 95 * 95, to = null;
+      for (const t of trails) for (let i = 0; i < t.pts.length; i += 2) {
+        const ax = t.pts[i][0] - x, ay = t.pts[i][1] - y, d = ax * ax + ay * ay;
+        if (d < bd) { bd = d; to = [ax, ay]; }
+      }
+      return to;
+    },
     dyn,
     setArena(a) { arena = a; },
     getArena() { return arena; },
@@ -1424,7 +1439,6 @@ export function buildWorld() {
         // allow moves that get further from whatever we're touching (never stuck)
         if (ox === undefined || !hitCircle(ox, oy - hh / 2, hw)) return true;
       }
-      if (ox !== undefined && level(nx, ny) !== level(ox, oy) && trailV(nx, ny) <= 0 && trailV(ox, oy) <= 0) return true;
       return false;
     },
     zoneAt(x, y) {

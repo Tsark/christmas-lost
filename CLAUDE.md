@@ -20,8 +20,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
   owner's saves (localStorage) around any test that starts a game.
 
 ## Testing hooks
-- `window.__game` exposes `{ mp, game, player, world, intro, weather, step(dt, n), art, combat, dialog,
-  refreshSkillUi, onDoor, enterCave, startGame(cont, hero) }`. `step` runs `n` updates and one render, which
+- `window.__game` exposes `{ mp, game, player, world, intro, cine, weather, step(dt, n), stepCine(dt, n), art,
+  combat, dialog, refreshSkillUi, onDoor, enterCave, startGame(cont, hero) }`. `step` runs `n` updates and one render, which
   is the reliable way to test when the preview pane is hidden (it gets throttled).
 - localStorage keys: `christmas-lost-save-v2` (the save), `christmas-lost-settings-v1` (keys, volume,
   name), `christmas-lost-profile-v1` (unlocked heroes).
@@ -31,6 +31,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - `tools/balance-sim.js`: a bot that plays Santa against roadside groups at every stage and reports time
   and health lost. Load it in the console with `import('/tools/balance-sim.js')`, then `setupSim()`.
   Long runs get cut off: run one stage per call.
+- `tools/walk-roads.js`: a bot that walks every road (both ways, on and off the middle) with the real movement
+  code and lists where it gets stuck. In the console: `(await import('/tools/walk-roads.js')).walkRoads()`.
 - The script PDF (every line of text in the game, numbered, for the owner to edit):
   `python tools/extract_text.py . text.json`, then `python tools/build_script.py text.json script.html`,
   then print `script.html` to PDF (headless Edge: `msedge --headless=new --print-to-pdf=...`). PDFs are
@@ -41,11 +43,16 @@ Christmas Eve 2026 is the deadline for the family to play it.
   encounters, saves, shop, inventory, chat commands, lighting.
 - `world.js`: the world (procedural from fixed seeds). Places, roads, rivers, bridges, forest, lore
   tables, caches/presents, secret places, Peter's house. Anything new must use its own random stream
-  (`rng(seed)`) and be placed late, so the rest of the world doesn't move (saves depend on it).
+  (`rng(seed)`) and be placed late, so the rest of the world doesn't move (saves depend on it). If the layout
+  does change, raise `WORLD_VER` in main.js: older saves are then moved to the nearest free spot. Order of
+  building: roads, crossings, rivers through the crossings, bridges, wider stairs. `F.road` marks each road's
+  shoulder: nothing that blocks the way may stand on it.
 - `player.js` (heroes' moves and abilities), `skills.js` (skill trees, one per path), `heroes.js`
   (hero stats and sprites), `combat.js` (foes, elites, projectiles, damage), `bosses.js` + `bossart.js`
   (six guardians and two secret bosses), `finale.js` (Krampus, his drawing, Peter's father, flashbacks),
-  `intro.js` (opening cutscene and the epilogue), `difficulty.js` (corruption and party scaling),
+  `intro.js` (opening cutscene and the epilogue), `cine.js` (the animated scenes at the cave: the vision in the
+  ice, meeting Krampus, and the three summer memories), `fullscreen.js` (full screen; iPhones need the Home
+  Screen icon, see `manifest.webmanifest` and `icons/`), `difficulty.js` (corruption and party scaling),
   `gear.js` (60 items + 5 unique ones), `mobs.js` (road creatures), `caches.js`, `weather.js`,
   `mp.js` + `net.js` (multiplayer over PeerJS; the host's world is authoritative), `props.js` (scenery
   sprites), `audio.js` (all music and sound, synthesised).
@@ -57,7 +64,12 @@ Christmas Eve 2026 is the deadline for the family to play it.
   for Peter's, without reading the others. Each thing he screamed his son must have wanted (a phone, a
   mirror, a laptop, a sportscar, chocolate, money: what adults think children want) became one of the six
   guardians, and a wall of ice sealed the cave. Each guardian holds a key; six keys open the cave.
-- Santa binds Krampus, reads Peter's letter aloud, the creature becomes a man again, and Santa gives him
+- The first half misleads on purpose. In the vision, the creature seems to be sneering at what children ask
+  for; the ice also shows a boy on a bike, with a bow and playing catch, but of his father only a shadow. Santa
+  misreads it all: "The legend of old... that pernicious Krampus, sent to disrupt the joy of Christmas gifts."
+  He thinks of letters as lists of presents, and his replies to the torn scraps miss the point. No sign,
+  noticeboard or door may give away the father, the son or the grief before the ending.
+- Santa binds Krampus, reads Peter's letter aloud (the same three summers, now with the father in them), the creature becomes a man again, and Santa gives him
   the pedals, glove and arrows. Epilogue: Santa back at his desk, reading every letter: "Not tomorrow.
   Tonight."
 - Peter's letter is the owner's exact wording and must never change:
@@ -66,8 +78,10 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Theme: children don't ask for more things, they ask for more of us; adults mistake love for gifts, and
   the father learns that what he already gave his son was enough.
 - Point of view is restricted to Santa. No narration of Krampus's thoughts: show them through what he
-  says and does. The narration calls him "the creature" until Santa names him "Krampus" from the old tales
-  after the vision. The legend (a grieving father who grows horns, every few lifetimes) recurs in the lore.
+  says and does. The narration calls him "the creature" until Santa names him "Krampus" after the vision
+  (the map says "The Ice Cave"). The older legend only shows in glimpses in the lore: a horned shape kneeling
+  beside a man, soup left out, a lamp in the window.
+- Nobody states the theme, Santa and the father included; objects and small actions carry it.
 - Tone: subtle and mystical, never preachy. Lore hints at a living culture; it never explains history.
 - Cutscenes are Santa's story whoever you play; gameplay text uses the hero's name (`heroName()`).
 
@@ -87,6 +101,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   Evil Snowman (unlocked by beating them in their secret lairs).
 - Multiplayer: join codes from the Esc menu. A guest keeps their own character, XP and items; the world
   (keys, bosses, enemies) is the host's. Joiners arrive at the central clearing, at level 2 at least.
+- Roads run smooth and direct; bridges cross rivers squarely, at the angle of the road. Hills can be walked up
+  from behind and the sides; only the rock face you can see blocks. Beside a road, a blocked hero is eased back
+  toward it (`tryMove` in player.js).
 - Movement must stay fluid (quick turns, buffered inputs, roll and dash chaining). The big "floating"
   foreground trees were removed on purpose; don't bring them back.
 

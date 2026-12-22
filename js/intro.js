@@ -19,20 +19,21 @@ export const INTRO_LINES = [
   { t0: 51, t1: 55.5, text: 'That thought is colder than any winter wind. He tightens his fists... and jumps.' },
 ];
 const END = 57.5, HOLD = 0.34; // HOLD: pause just before a caption starts to fade
-const RW = 400, RH = 225, FLOOR = 150;
+export const RW = 400, RH = 225;
+const FLOOR = 150;
 
 // ---------------------------------------------------------------- tiny pixel helpers
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
-const lerp = (a, b, u) => a + (b - a) * u;
-const clamp01 = (u) => (u < 0 ? 0 : u > 1 ? 1 : u);
-const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
-const seg = (u, a, b) => clamp01((u - a) / (b - a));
-function line(g, x0, y0, x1, y1, w, c) {
+export const lerp = (a, b, u) => a + (b - a) * u;
+export const clamp01 = (u) => (u < 0 ? 0 : u > 1 ? 1 : u);
+export const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
+export const seg = (u, a, b) => clamp01((u - a) / (b - a));
+export function line(g, x0, y0, x1, y1, w, c) {
   g.fillStyle = c;
   const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
   for (let i = 0; i <= n; i++) { const u = i / n; g.fillRect(Math.round(x0 + (x1 - x0) * u - w / 2), Math.round(y0 + (y1 - y0) * u - w / 2), w, w); }
 }
-function disc(g, x, y, r, c) { g.fillStyle = c; for (let k = -r; k <= r; k++) { const w = Math.round(Math.sqrt(r * r - k * k)); g.fillRect(Math.round(x - w), Math.round(y + k), w * 2 + 1, 1); } }
+export function disc(g, x, y, r, c) { g.fillStyle = c; for (let k = -r; k <= r; k++) { const w = Math.round(Math.sqrt(r * r - k * k)); g.fillRect(Math.round(x - w), Math.round(y + k), w * 2 + 1, 1); } }
 
 // ---------------------------------------------------------------- the room (drawn once)
 function buildRoom() {
@@ -95,12 +96,13 @@ function buildRoom() {
 }
 
 // ---------------------------------------------------------------- the shadow creature
-// x,y = between its feet on the floor. o: { ph walk phase, stride, stoop 0..1, look -1 back/1 forward, reach 0..1, run, alpha, eyes }
-function drawShadow(g, x, y, o) {
+// (also used by the scenes at the ice cave) x,y = between its feet on the floor. o: { arms: [[near upper, near lower], [far...]] angles
+// to use instead of swinging or reaching, tilt 0..1 head thrown back, back 0..1 spine arched, ph walk phase, stride, stoop 0..1, look -1 back/1 forward, reach 0..1, run, alpha, eyes }
+export function drawShadow(g, x, y, o) {
   const C = '#06050b', RIM = '#2a2040', s = o.stride ?? 1;
   g.globalAlpha = o.alpha ?? 1;
   const hipX = x - 4 + (o.lunge || 0), hipY = y - 40 + (o.run ? 4 : 0) + Math.abs(Math.sin(o.ph)) * -2;
-  const lean = lerp(-1.25, -0.25, o.stoop || 0) + (o.run ? 0.45 : 0);
+  const lean = lerp(-1.25, -0.25, o.stoop || 0) + (o.run ? 0.45 : 0) - (o.back || 0) * 0.45;
   const shX = hipX + Math.cos(lean) * 30, shY = hipY + Math.sin(lean) * 30;
   const limb = (ax, ay, a1, l1, a2, l2, w1, w2, claws) => {
     const kx = ax + Math.cos(a1) * l1, ky = ay + Math.sin(a1) * l1, fx = kx + Math.cos(a2) * l2, fy = ky + Math.sin(a2) * l2;
@@ -120,17 +122,17 @@ function drawShadow(g, x, y, o) {
   // jagged spines down the back
   for (let k = 0; k < 6; k++) { const u = 0.1 + k * 0.16, bx = lerp(hipX, shX, u) - 4, by = lerp(hipY, shY, u) - 5; line(g, bx, by, bx - 4 - (k % 2) * 3, by - 6 - (k % 2) * 3, 2, C); }
   // head (turns to look back) with curling horns
-  const look = o.look ?? 1, hx = shX + look * 9, hy = shY - 5 + (o.stoop || 0) * 6;
-  disc(g, hx, hy, 6, C); line(g, hx, hy + 2, hx + look * 9, hy + 5, 6, C);
+  const look = o.look ?? 1, hx = shX + look * 9, hy = shY - 5 + (o.stoop || 0) * 6, tilt = o.tilt || 0;
+  disc(g, hx, hy, 6, C); line(g, hx, hy + 2, hx + look * (9 - tilt * 2), hy + 5 - tilt * 14, 6, C);
   line(g, hx - look * 2, hy - 4, hx - look * 7, hy - 13, 3, C); line(g, hx - look * 7, hy - 13, hx - look * 3, hy - 19, 2, C);
   line(g, hx + look * 2, hy - 5, hx + look * 1, hy - 15, 2, C); line(g, hx + look * 1, hy - 15, hx + look * 5, hy - 20, 1, C);
-  if (o.eyes) { g.fillStyle = `rgba(255,${o.eyes > 0.5 ? 60 : 120},40,${Math.min(1, o.eyes)})`; g.fillRect(Math.round(hx + look * 4), Math.round(hy - 1), 2, 1); g.fillRect(Math.round(hx + look * 7), Math.round(hy), 1, 1); }
+  if (o.eyes) { g.fillStyle = `rgba(255,${o.eyes > 0.5 ? 60 : 120},40,${Math.min(1, o.eyes)})`; g.fillRect(Math.round(hx + look * 4), Math.round(hy - 1 - tilt * 3), 2, 1); g.fillRect(Math.round(hx + look * 7), Math.round(hy - tilt * 6), 1, 1); }
   // arms: long, two-jointed, reaching
   const reach = o.reach || 0, hold = [];
   for (const side of [1, -1]) {
     const p = o.ph + (side > 0 ? Math.PI : 0), sw = Math.sin(p) * 0.6 * s;
-    const a1 = lerp(Math.PI / 2 + 0.3 + sw, 0.15, reach), a2 = lerp(Math.PI / 2 - 0.2 + sw * 0.5, 0.75, reach);
-    hold.push(limb(shX, shY + 2, a1, 22, a2, 24, 3, 2, true));
+    const a1 = lerp(Math.PI / 2 + 0.3 + sw, 0.15, reach), a2 = lerp(Math.PI / 2 - 0.2 + sw * 0.5, 0.75, reach), set = o.arms && o.arms[side > 0 ? 0 : 1];
+    hold.push(limb(shX, shY + 2, set ? set[0] : a1, 22, set ? set[1] : a2, 24, 3, 2, true));
   }
   // near leg last
   { const p = o.ph, sw = Math.sin(p) * 0.55 * s; limb(hipX, hipY, Math.PI / 2 - 0.25 + sw, 22, Math.PI / 2 + 0.55 + sw * 0.6, 24, 5, 3, false); }
@@ -140,7 +142,7 @@ function drawShadow(g, x, y, o) {
 
 // ---------------------------------------------------------------- letters
 const PILE = 9, SIFT = [29.2, 30.2, 31.2, 32.2, 33.2], LAND = [[276, 176], [314, 182], [290, 192], [332, 188], [262, 186]];
-function letter(g, x, y, k) {
+export function letter(g, x, y, k) {
   g.fillStyle = '#3a2a1a'; g.fillRect(Math.round(x) - 6, Math.round(y) - 4, 12, 8);
   g.fillStyle = '#efe6d2'; g.fillRect(Math.round(x) - 5, Math.round(y) - 3, 10, 6);
   g.fillStyle = '#c9b89a'; g.fillRect(Math.round(x) - 4, Math.round(y) - 2, 4, 1); g.fillRect(Math.round(x) - 4, Math.round(y), 6, 1);
@@ -343,7 +345,7 @@ function bubble(g, x, y, text) {
   g.fillStyle = '#f5f1ea'; g.fillRect(Math.round(x - w / 2), Math.round(y) - 12, w, 12);
   g.fillStyle = '#c4524a'; g.fillText(text, Math.round(x), Math.round(y) - 10);
 }
-function caption(ctx, VW, y, cap, alpha) {
+export function caption(ctx, VW, y, cap, alpha) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, alpha);
   ctx.font = '8px "Press Start 2P", monospace'; ctx.textBaseline = 'top'; ctx.textAlign = 'center';

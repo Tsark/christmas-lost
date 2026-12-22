@@ -172,8 +172,7 @@ export class Player {
       const sp = 170 + 300 * Math.max(0, this.rollT / this.rollMax) + this.rollBoost;
       this.rollBoost = Math.max(0, this.rollBoost - 900 * dt);
       this.vx = Math.cos(this.rollAng) * sp; this.vy = Math.sin(this.rollAng) * sp;
-      this.tryMove(this.vx * dt, 0, world, false);
-      this.tryMove(0, this.vy * dt, world, false);
+      this.tryMove(this.vx * dt, this.vy * dt, world, false);
       // chain: dash out of the back half of a roll, keeping the speed
       if (elapsed > this.rollMax * 0.5 && want0('dash') && this.cd.dash <= 0) { this.land(combat, true); this.buf.dash = 0; return this.dash(); }
       if (this.rollT <= 0) { this.land(combat); this.exitMove(input, frozen, 190); }
@@ -221,8 +220,7 @@ export class Player {
     if (dl <= stepV) { this.vx = tx; this.vy = ty; } else { this.vx += (dvx / dl) * stepV; this.vy += (dvy / dl) * stepV; }
     // a hard turn at speed kicks up a spray of snow
     if (turning && sp0 > maxSp * 0.7 && !onIce) { this.skid(combat); }
-    this.tryMove(this.vx * dt, 0, world, onIce);
-    this.tryMove(0, this.vy * dt, world, onIce);
+    this.tryMove(this.vx * dt, this.vy * dt, world, onIce);
     const busy = this.attackT > 0 || this.castT > 0 || this.beamT > 0;
     if (Math.hypot(m.x, m.y) > 0.1 && !busy) this.dir = dirOf(Math.atan2(m.y, m.x));
     const sp = Math.hypot(this.vx, this.vy);
@@ -764,24 +762,46 @@ export class Player {
     combat.addSentry(this.x + Math.cos(a) * 18, this.y + Math.sin(a) * 10 + 4, Math.round(v.hp + this.maxHp * 0.25), this.power * v.dmg, this.stunBonus(), this.vt('sentry'));
   }
 
-  // Forgiving movement: when blocked, slide sideways up to 6px to slip past corners and rails.
+  // Forgiving movement. A step that would hit something turns to run along it instead. If that is no
+  // use but there is a gap close by, the hero sidles over to it. Beside a road that reaches further and
+  // leads back to the road, so whoever drifts wide of a bridge or a stairway is eased onto it.
   tryMove(dx, dy, world, onIce) {
     if (!dx && !dy) return;
     if (this.noclip) { this.x = Math.max(30, Math.min((world.W || 1e6) - 30, this.x + dx)); this.y = Math.max(30, Math.min((world.H || 1e6) - 30, this.y + dy)); return; } // /noclip
-    const nx = this.x + dx, ny = this.y + dy;
-    if (!world.hitBox(nx, ny, 5, 3, this.x, this.y)) { this.x = nx; this.y = ny; return; }
-    const step = Math.hypot(dx, dy);
-    for (let off = 1; off <= 10; off++)
-      for (const s of [1, -1]) {
-        const px = dx ? 0 : off * s, py = dy ? off * s : 0;
-        if (!world.hitBox(this.x + px, this.y + py, 5, 3, this.x, this.y) && !world.hitBox(nx + px, ny + py, 5, 3, this.x, this.y)) {
-          const k = Math.min(1, step / off);
-          this.x += dx + px * k; this.y += dy + py * k;
-          return;
-        }
-      }
-    if (dx) this.vx = onIce ? -this.vx * 0.3 : 0;
-    if (dy) this.vy = onIce ? -this.vy * 0.3 : 0;
+    const n = Math.ceil(Math.hypot(dx, dy) / 4);
+    for (let i = 0; i < n; i++) if (!this.stepBy(dx / n, dy / n, world)) {
+      this.vx = onIce ? -this.vx * 0.3 : 0; this.vy = onIce ? -this.vy * 0.3 : 0;
+      return;
+    }
+  }
+  stepBy(dx, dy, world) {
+    const x = this.x, y = this.y, free = (ax, ay) => !world.hitBox(ax, ay, 5, 3, x, y);
+    if (free(x + dx, y + dy)) { this.x = x + dx; this.y = y + dy; return true; }
+    // turn by a (positive: to the hero's right), slowing down the sharper the turn
+    const turn = (a) => {
+      const c = Math.cos(a), s = Math.sin(a), k = Math.max(0.6, c), ax = x + (dx * c - dy * s) * k, ay = y + (dx * s + dy * c) * k;
+      if (!free(ax, ay)) return false;
+      this.x = ax; this.y = ay; return true;
+    };
+    const L = Math.hypot(dx, dy), px = -dy / L, py = dx / L;
+    const road = world.toRoad ? world.toRoad(x, y) : null, pull = road ? road[0] * px + road[1] * py : 0, home = pull < 0 ? -1 : 1;
+    const GLANCE = [0.26, 0.52, 0.79, 1.05], far = road ? Math.min(64, Math.abs(pull) + 6) : 12;
+    const gap = (s, reach) => {
+      for (let off = 2; off <= reach; off += 2) if (free(x + dx + px * off * s, y + dy + py * off * s)) return turn(1.57 * s) || turn(1.95 * s) || turn(2.4 * s); // (the last two back out of a notch)
+      return false;
+    };
+    // well to one side of a road: always lead back to it, never waver
+    if (road && Math.abs(pull) > 8) {
+      for (const a of GLANCE) if (turn(a * home)) return true;
+      if (gap(home, far)) return true;
+      // last resort: straight toward the road
+      const R = Math.hypot(road[0], road[1]) || 1, bx = x + (road[0] / R) * L, by = y + (road[1] / R) * L;
+      if (free(bx, by)) { this.x = bx; this.y = by; return true; }
+      for (const a of GLANCE) if (turn(-a * home)) return true;
+      return false;
+    }
+    for (const a of GLANCE) if (turn(a * home) || turn(-a * home)) return true;
+    return gap(home, far) || gap(-home, 12);
   }
 
   decayTrail(dt) {

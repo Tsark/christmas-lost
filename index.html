@@ -7,7 +7,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0b0f1e">
+  <meta name="apple-mobile-web-app-title" content="Christmas Lost">
   <title>Christmas Lost</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -24,6 +28,7 @@
           <button id="btnStart" class="pbtn">Start Game</button>
           <button id="btnLoad" class="pbtn">Load Saved Game</button>
           <button id="btnOptions" class="pbtn ghost">Options</button>
+          <button id="btnFs" class="pbtn ghost" data-fs="toggle" hidden>Full Screen</button>
         </div>
       </div>
     </div>
@@ -51,6 +56,7 @@
     <button id="mapBtn" class="topbtn" data-act="map" aria-label="Map">&#9638;</button>
     <button id="pauseBtn" class="topbtn" data-act="pause" aria-label="Pause menu">&#9776;</button>
     <button id="chatBtn" class="topbtn" data-act="chat" aria-label="Chat">&#128172;</button>
+    <button id="fsBtn" class="topbtn" data-fs="go" aria-label="Full screen" hidden>&#x26F6;</button>
     <button id="skipIntro" aria-label="Skip the opening">Skip &gt;&gt;</button>
     <button id="nextIntro" aria-label="Next">Next &gt;</button>
     <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Say something, or /help for commands"></div>
@@ -122,6 +128,7 @@
           <button class="pbtn ghost" data-pause="map">Map</button>
           <button class="pbtn ghost" data-pause="abilities">Abilities</button>
           <button class="pbtn ghost" data-pause="options">Options / Keybinds</button>
+          <button class="pbtn ghost" data-fs="toggle" hidden>Full Screen</button>
           <div class="mp-row">
             <div id="mpStatus" class="mp-status"></div>
             <button class="pbtn ghost mp-off" data-pause="mphost">Generate Multiplayer Code</button>
@@ -218,7 +225,20 @@
     </div>
 
     <div id="death"><div><p class="big">Santa falls in the snow...</p><p>The spirit of Christmas lifts him back to his feet.</p></div></div>
-    <div id="rotate"><div>Turn your phone sideways<br>to play</div></div>
+    <div id="rotate"><div>Turn your phone sideways<br>to play<br><button class="pbtn" data-fs="go" hidden>Full Screen</button></div></div>
+    <div id="fshelp" class="overlay">
+      <div class="panel">
+        <h2>Full screen on this phone</h2>
+        <p class="sub2">iPhones can only show a web game full screen from the Home Screen:</p>
+        <ol>
+          <li>In Safari, tap the <b>Share</b> button (the square with an arrow pointing up).</li>
+          <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+          <li>Open <b>Christmas Lost</b> from its new icon.</li>
+        </ol>
+        <p class="sub2">Do this before you start: a game saved in the browser stays in the browser.</p>
+        <div class="col-btns"><button id="fsClose" class="pbtn">Got it</button></div>
+      </div>
+    </div>
     <div id="loading">Building the winter forest...</div>
   </div>
   <script type="module" src="js/main.js"></script>

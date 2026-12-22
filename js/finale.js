@@ -1,5 +1,5 @@
 // The finale: the ice cave, Krampus (drawn live so his many limbs can move),
-// Peter's father, Peter's gifts, and the flashback scenes.
+// Peter's father and Peter's gifts. (The scenes at the cave are in cine.js.)
 import { Boss, ellipseFill, ringDots, shadow } from './bosses.js';
 import { hash2 } from './util.js';
 import { sfx } from './audio.js';
@@ -154,52 +154,6 @@ export function drawGifts(ctx, x, y, t, n = 3) {
       ctx.fillStyle = k % 2 ? '#2f8f5f' : '#d8433b'; ctx.fillRect(ax - 1, ay + 10, 3, 3);
     }
   }
-}
-
-/* ------------------------------------------- flashbacks: warm, faded memories */
-function person(ctx, x, y, h, color) {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.round(x - h * 0.09), Math.round(y - h), Math.round(h * 0.18), Math.round(h * 0.18));
-  ctx.fillRect(Math.round(x - h * 0.12), Math.round(y - h * 0.8), Math.round(h * 0.24), Math.round(h * 0.42));
-  line(ctx, x - h * 0.06, y - h * 0.4, x - h * 0.12, y, Math.max(1, h * 0.07), color);
-  line(ctx, x + h * 0.06, y - h * 0.4, x + h * 0.12, y, Math.max(1, h * 0.07), color);
-}
-export function drawFlashback(ctx, W, H, kind, t, a) {
-  ctx.globalAlpha = a;
-  ctx.fillStyle = '#d9b98a'; ctx.fillRect(0, 0, W, H);
-  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.max(W, H) * 0.7);
-  g.addColorStop(0, 'rgba(255,240,210,0)'); g.addColorStop(1, 'rgba(90,60,30,0.75)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const ink = '#5a3e26', cx = W / 2, gy = H * 0.66;
-  ctx.fillStyle = '#c9a676'; ctx.fillRect(0, Math.round(gy), W, H - gy);
-  if (kind === 'bike') {
-    // a long hill; the boy on his bike racing ahead, his father running behind
-    for (let x = 0; x < W; x += 2) { const yy = gy - (x / W) * H * 0.18; ctx.fillStyle = '#b8935f'; ctx.fillRect(x, Math.round(yy), 2, Math.round(gy - yy) + 2); }
-    const bx = cx + 30 + Math.sin(t * 1.5) * 6, byy = gy - ((cx + 30) / W) * H * 0.18;
-    ellipseFill(ctx, bx - 9, byy - 5, 5, 5, ink); ellipseFill(ctx, bx - 9, byy - 5, 3, 3, '#c9a676');
-    ellipseFill(ctx, bx + 9, byy - 5, 5, 5, ink); ellipseFill(ctx, bx + 9, byy - 5, 3, 3, '#c9a676');
-    line(ctx, bx - 9, byy - 5, bx, byy - 11, 1.5, ink); line(ctx, bx, byy - 11, bx + 9, byy - 5, 1.5, ink); line(ctx, bx, byy - 11, bx + 6, byy - 13, 1.5, ink);
-    person(ctx, bx - 1, byy - 9, 16, ink);
-    person(ctx, cx - 40, gy - ((cx - 40) / W) * H * 0.18, 34, ink);
-  } else if (kind === 'bow') {
-    // a straw target, and a boy drawing back a bow while his father watches
-    for (const [r, c] of [[16, '#7a2a20'], [12, '#e8d8b0'], [8, '#7a2a20'], [4, '#e8d8b0']]) ellipseFill(ctx, cx + 70, gy - 22, r, r, c);
-    line(ctx, cx + 70, gy - 6, cx + 64, gy, 2, ink); line(ctx, cx + 70, gy - 6, cx + 76, gy, 2, ink);
-    person(ctx, cx - 30, gy, 20, ink);
-    for (let k = -8; k <= 8; k++) ctx.fillRect(Math.round(cx - 22 + Math.cos(k / 6) * 3), Math.round(gy - 13 + k), 2, 1);
-    line(ctx, cx - 22, gy - 13, cx + 2 + (Math.sin(t * 3) > 0.8 ? 30 : 0), gy - 13, 1, ink);
-    person(ctx, cx - 70, gy, 38, ink);
-  } else {
-    // summer evening catch: a ball arcing back and forth
-    person(ctx, cx - 60, gy, 38, ink);
-    person(ctx, cx + 60, gy, 20, ink);
-    const u = (Math.sin(t * 1.6) + 1) / 2, ballX = cx - 52 + u * 104, ballY = gy - 30 - Math.sin(u * Math.PI) * 30;
-    ellipseFill(ctx, ballX, ballY, 3, 3, '#f5f1ea'); ctx.fillStyle = '#b8433b'; ctx.fillRect(Math.round(ballX) - 1, Math.round(ballY), 2, 1);
-    ellipseFill(ctx, cx + 150, gy - 60, 18, 18, 'rgba(255,200,120,0.6)');
-  }
-  // drifting dust in the light
-  for (let k = 0; k < 30; k++) { ctx.fillStyle = 'rgba(255,240,210,0.6)'; ctx.fillRect(Math.round((hash2(k, 1) * W + t * 8 * (k % 3 + 1)) % W), Math.round((hash2(k, 2) * H + Math.sin(t + k) * 6) % H), 1, 1); }
-  ctx.globalAlpha = 1;
 }
 
 /* ------------------------------------------------------------------ the cave */
