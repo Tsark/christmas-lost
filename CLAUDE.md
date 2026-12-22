@@ -104,10 +104,17 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Roads run smooth and direct; bridges cross rivers squarely, at the angle of the road. Hills can be walked up
   from behind and the sides; only the rock face you can see blocks. Beside a road, a blocked hero is eased back
   toward it (`tryMove` in player.js).
+- Multiplayer connections (`net.js`): both ends ping and listen; five seconds of silence means trouble. The guest
+  reconnects by itself and keeps its place; the host shows it greyed out and holds the place for 90 seconds. A
+  guest sends nothing until the host's welcome arrives (`M.ready`), or its own story flags would leak into the
+  host's world. If a change makes old and new versions unable to play together (a new world layout, new
+  messages), raise the number in `PREFIX`. The game loop never stops on an error (it is logged), and runs on in
+  a hidden tab while friends are connected.
 - Movement must stay fluid (quick turns, buffered inputs, roll and dash chaining). The big "floating"
   foreground trees were removed on purpose; don't bring them back.
 
 ## Not done yet / known gaps
 - The owner reviews the script PDF and sends edits by line number or by quoting the text.
-- Nothing has been play-tested by hand end to end; fights were tested by simulation.
+- Nothing has been play-tested by hand end to end; fights were tested by simulation. Multiplayer was tested with
+  four browsers on one computer, not across real networks.
 - The balance bot only plays Santa; the other heroes and the guardian fights haven't been re-measured.

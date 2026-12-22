@@ -5,7 +5,10 @@
 //  - the host owns the world: enemy and boss health, deaths, keys, caches, presents, story flags;
 //  - a guest's hits are sent to the host; the host sends back everyone's health ten times a second;
 //  - a guest keeps their own character: XP, level, skills, items and rewards save to their own game,
-//    while the world they visited (keys, beaten guardians, opened presents) stays the host's.
+//    while the world they visited (keys, beaten guardians, opened presents) stays the host's;
+//  - a guest sends nothing about the world until the host's welcome has arrived (M.ready). Before that,
+//    the story flags in memory are still the guest's own and must never reach the host's world;
+//  - a dropped connection is not a goodbye: the guest reconnects by itself and carries on where it was.
 import { Net, prettyCode } from './net.js';
 import { drawBubble } from './chat.js';
 
@@ -43,7 +46,9 @@ export function createMultiplayer(H) {
   // H: { game, get player, get world, combat, art, chat, ui, Player, save, loadSave, startBoss(z, remote), onKeyRemote(id), enterCaveRemote(), keysFromFlags(), weather }
   const net = new Net();
   const remotes = new Map(); // id -> { pl, name, tx, ty, bubble, seen }
-  const M = { net, remotes, name: 'Santa', hostFlags: null, ownSave: null };
+  const M = { net, remotes, name: 'Santa', hostFlags: null, ownSave: null, ready: false, joined: false, trouble: false };
+  const pid = Math.random().toString(36).slice(2, 12); // this player, whichever connection they come in on
+  let tHello = 0;
   let tState = 0, tWorld = 0, tFlags = 0, tEncs = 0, lastFlagsJson = '', lastEncsJson = '', applying = false;
 
   const P = () => H.player, G = H.game, C = H.combat;
@@ -52,15 +57,14 @@ export function createMultiplayer(H) {
   const setParty = () => { G.partySize = 1 + remotes.size; G.multiplayer = net.active; };
 
   /* ------------------------------------------------ remote Santas */
-  function remoteFor(id, name) {
+  function remoteFor(id, name, silent) {
     let r = remotes.get(id);
     if (!r) {
       const pl = new H.Player(P().x, P().y, H.art);
       pl.remote = true; pl.hurt = () => false; // their own game decides when they're hurt
       r = { pl, name: name || 'Santa', tx: pl.x, ty: pl.y, bubble: null };
       remotes.set(id, r); setParty();
-      H.ui.banner(`${r.name} joined the game!`);
-      H.chat.add(`${r.name} joined.`, 'sys');
+      if (!silent) { H.ui.banner(`${r.name} joined the game!`); H.chat.add(`${r.name} joined.`, 'sys'); }
     }
     if (name) r.name = name;
     return r;
@@ -72,6 +76,7 @@ export function createMultiplayer(H) {
     H.ui.banner(`${r.name} left the game.`); H.chat.add(`${r.name} left.`, 'sys');
   }
   function applyState(r, s) {
+    if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return;
     for (const k of STATE_KEYS) if (k in s && k !== 'x' && k !== 'y') r.pl[k] = s[k];
     r.tx = s.x; r.ty = s.y; r.cave = !!s.cave;
     if (Math.hypot(r.pl.x - s.x, r.pl.y - s.y) > 300) { r.pl.x = s.x; r.pl.y = s.y; }
@@ -102,10 +107,11 @@ export function createMultiplayer(H) {
   }
   // wrap the combat calls so local actions are shared
   const origDamage = C.damage.bind(C), origKill = C.kill.bind(C), origShoot = C.shoot.bind(C);
+  const talking = () => net.active && (net.role === 'host' || M.ready);
   C.damage = (e, dmg, ang, kb, opts = {}) => {
     const hp0 = e.hp;
     origDamage(e, dmg, ang, kb, opts);
-    if (!net.active || applying) return;
+    if (!talking() || applying) return;
     const id = netId(e), dealt = hp0 - Math.max(0, e.hp);
     if (!id || !(dealt > 0)) return;
     e.netHitT = performance.now();
@@ -114,7 +120,7 @@ export function createMultiplayer(H) {
   C.kill = (e) => {
     const wasDead = e.dead;
     origKill(e);
-    if (!net.active || wasDead) return;
+    if (!talking() || wasDead) return;
     const id = netId(e);
     if (!id) return;
     if (net.role === 'host') net.send({ t: 'kill', id });
@@ -122,13 +128,13 @@ export function createMultiplayer(H) {
   };
   C.shoot = (q) => {
     origShoot(q);
-    if (net.active && q.team === 'player' && !applying) net.send({ t: 'fx', x: round(q.x), y: round(q.y), ang: round(q.ang), speed: q.speed, kind: q.kind, size: q.size, life: q.life });
+    if (talking() && q.team === 'player' && !applying) net.send({ t: 'fx', x: round(q.x), y: round(q.y), ang: round(q.ang), speed: q.speed, kind: q.kind, size: q.size, life: q.life });
   };
   // the nearest living Santa is every foe's target
   C.pickTarget = (e, me) => {
     if (!remotes.size) return me;
     let best = me.dead ? null : me, bd = best ? Math.hypot(me.x - e.x, me.y - e.y) : 1e9;
-    for (const r of remotes.values()) { if (r.pl.dead || !!r.cave !== !!G.inCave) continue; const d = Math.hypot(r.pl.x - e.x, r.pl.y - e.y); if (d < bd) { bd = d; best = r.pl; } }
+    for (const r of remotes.values()) { if (r.pl.dead || r.away || !!r.cave !== !!G.inCave) continue; const d = Math.hypot(r.pl.x - e.x, r.pl.y - e.y); if (d < bd) { bd = d; best = r.pl; } }
     return best || me;
   };
 
@@ -164,7 +170,7 @@ export function createMultiplayer(H) {
       }
     }
   }
-  M.nearestPlayer = (x, y) => { let d = Math.hypot(P().x - x, P().y - y); for (const r of remotes.values()) if (!r.cave) d = Math.min(d, Math.hypot(r.pl.x - x, r.pl.y - y)); return d; };
+  M.nearestPlayer = (x, y) => { let d = Math.hypot(P().x - x, P().y - y); for (const r of remotes.values()) if (!r.cave && !r.away) d = Math.min(d, Math.hypot(r.pl.x - x, r.pl.y - y)); return d; };
 
   function worldSnapshot() {
     const list = [];
@@ -187,30 +193,47 @@ export function createMultiplayer(H) {
   }
 
   /* ------------------------------------------------ messages */
-  net.on('join', (id) => { /* waits for its hello */ });
-  net.on('leave', (id) => { dropRemote(id); if (net.role === 'host') net.send({ t: 'bye', id }); net.send({ t: 'party', n: G.partySize }); });
-  net.on('lost', () => {
-    H.ui.banner('The host has left. Returning to your own world...');
+  net.on('join', () => { /* waits for its hello */ });
+  net.on('leave', (id) => { dropRemote(id); if (net.role === 'host') { net.send({ t: 'bye', id }); net.send({ t: 'party', n: G.partySize }); } });
+  // a friend's connection dropped or came back: keep their place, but leave them out of the fight meanwhile
+  const setAway = (id, away) => {
+    const r = remotes.get(id);
+    if (!r || !!r.away === away) return;
+    r.away = away; r.pl.moving = false;
+    H.chat.add(away ? `${r.name}'s connection dropped. Waiting for them to come back...` : `${r.name} is back.`, 'sys');
+    if (net.role === 'host') net.send({ t: 'away', id, away, except: id });
+  };
+  net.on('quiet', (id) => setAway(id, true));
+  net.on('back', (id) => setAway(id, false));
+  net.on('trouble', () => { M.trouble = true; M.ready = false; H.ui.banner('Connection lost. Reconnecting...'); H.chat.add('Connection to the host lost. Reconnecting...', 'sys'); });
+  net.on('rejoined', () => { M.trouble = false; M.ready = false; tHello = 0; });
+  net.on('lost', (why) => {
+    M.trouble = false;
+    H.ui.banner(why === 'left' ? 'The host has left. Returning to your own world...' : 'Could not reach the host. Returning to your own world...');
     H.chat.add('Disconnected from the host.', 'sys');
-    leave(true);
+    leave(true, true);
   });
   net.on('msg', (m, from) => {
     if (!m || !m.t) return;
     const host = net.role === 'host';
+    if (host && m.t !== 'hello' && !remotes.has(from)) return; // not introduced yet
+    if (!host && !M.ready && m.t !== 'welcome') return;        // not let in yet
     switch (m.t) {
       // guest -> host
       case 'hello': {
         if (!host) return;
-        remoteFor(from, m.name);
-        net.send({ t: 'welcome', you: from, dead: encDead(), flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
-        net.send({ t: 'hi', id: from, name: m.name, except: from });
+        // the same player on a new connection (they reloaded their line, not their game): the old place is theirs
+        for (const [id, r] of [...remotes]) if (id !== from && m.pid && r.pid === m.pid) { remotes.delete(id); net.forget(id); net.send({ t: 'bye', id, quietly: true }); }
+        const back = remotes.has(from) || m.again; remoteFor(from, m.name, m.again).pid = m.pid; setAway(from, false); setParty();
+        net.send({ t: 'welcome', again: !!m.again, cave: !!G.inCave, you: from, dead: encDead(), flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
+        net.send({ t: 'hi', id: from, name: m.name, again: !!back, except: from });
         net.send({ t: 'party', n: G.partySize });
         return;
       }
       case 'st': {
         const id = host ? from : (m.id || 'host');
         if (id === net.myId) return;
-        applyState(remoteFor(id, m.name), m);
+        { const r = remoteFor(id, m.name); if (r.away) setAway(id, false); applyState(r, m); }
         if (host) net.send({ ...m, id: from, except: from });
         return;
       }
@@ -260,8 +283,26 @@ export function createMultiplayer(H) {
       case 'cave': { if (!host) H.enterCaveRemote(); return; }
       // host -> guests
       case 'welcome': {
+        // anything found while the line was down (or just as it died) still counts
+        const found = m.again && M.joined ? additions(G.flags, m.flags) : null;
         M.hostFlags = JSON.parse(JSON.stringify(m.flags));
         G.flags = m.flags; G.keys = m.keys; lastFlagsJson = JSON.stringify(G.flags);
+        M.ready = true; M.trouble = false;
+        if (m.again && M.joined) {
+          // back after a dropped connection: carry on from here, just catch up with the host
+          applyEncDead(m.dead || {}); H.weather.sync(m.w[0], m.w[1]);
+          const here = new Set(m.players.map(([id]) => id));
+          for (const id of [...remotes.keys()]) if (!here.has(id)) remotes.delete(id);
+          for (const [id, name] of m.players) { remoteFor(id, name, true).away = false; }
+          G.partySize = m.party; G.multiplayer = true;
+          if (found) { net.send({ t: 'flags', add: found }); union(G.flags, found); union(M.hostFlags, found); lastFlagsJson = JSON.stringify(G.flags); }
+          // whatever began in the meantime
+          if (m.cave && !G.inCave) H.enterCaveRemote();
+          else if (m.boss) { const z = H.world.bossZone(m.boss); if (z && !G.bossFight) H.startBoss(z, true); }
+          H.ui.banner('Reconnected!'); H.chat.add('Reconnected.', 'sys');
+          return;
+        }
+        M.joined = true;
         // the roadside foes are the host's: drop whatever this game had spawned, then follow the host
         C.enemies = C.enemies.filter((e) => { if (e.enc) { if (e.onRemove) e.onRemove(C); e.enc.spawned = false; return false; } return true; });
         for (const enc of H.world.encounters) { enc.dead = []; enc.deadAt = []; enc.spawned = false; }
@@ -275,8 +316,9 @@ export function createMultiplayer(H) {
         H.ui.banner('Joined! Merry Christmas!');
         return;
       }
-      case 'hi': { remoteFor(m.id, m.name); return; }
-      case 'bye': { dropRemote(m.id); return; }
+      case 'hi': { remoteFor(m.id, m.name, m.again); return; }
+      case 'bye': { if (m.quietly) { remotes.delete(m.id); setParty(); } else dropRemote(m.id); return; }
+      case 'away': { setAway(m.id, m.away); return; }
       case 'party': { G.partySize = m.n; return; }
       case 'en': { if (!host) applySnapshot(m); return; }
       case 'encs': { if (!host) applyEncDead(m.d); return; }
@@ -293,6 +335,11 @@ export function createMultiplayer(H) {
       if (r.bubble && (r.bubble.t -= dt) <= 0) r.bubble = null;
     }
     if (!net.active) return;
+    if (net.role === 'guest' && !M.ready) {
+      // say hello until the host answers; nothing else goes out before that
+      if ((tHello -= dt) <= 0 && !M.trouble) { tHello = 2; net.send({ t: 'hello', name: M.name, pid, again: M.joined }); }
+      return;
+    }
     tState -= dt; tWorld -= dt; tFlags -= dt;
     if (tState <= 0) { tState = 1 / STATE_HZ; net.send(myState()); }
     if (net.role === 'host' && tWorld <= 0 && remotes.size) { tWorld = 1 / WORLD_HZ; net.send(worldSnapshot()); }
@@ -308,12 +355,12 @@ export function createMultiplayer(H) {
       const j = JSON.stringify(G.flags);
       if (j !== lastFlagsJson) {
         if (net.role === 'host') { lastFlagsJson = j; net.send({ t: 'flags', flags: G.flags, keys: G.keys }); }
-        else { const add = additions(G.flags, M.hostFlags); lastFlagsJson = j; if (add) { net.send({ t: 'flags', add }); union(M.hostFlags, add); } }
+        else { const add = additions(G.flags, M.hostFlags); lastFlagsJson = j; if (add) { net.send({ t: 'flags', add }); M.hostFlags = M.hostFlags || {}; union(M.hostFlags, add); } }
       }
     }
   };
   // y-sorted drawables for the other Santas
-  M.drawables = () => others().map((r) => ({ y: r.pl.y, draw: (ctx, cx, cy, t) => r.pl.draw(ctx, cx, cy, t) }));
+  M.drawables = () => others().map((r) => ({ y: r.pl.y, draw: (ctx, cx, cy, t) => { ctx.save(); if (r.away) ctx.filter = 'grayscale(1) opacity(0.5)'; r.pl.draw(ctx, cx, cy, t); ctx.restore(); } }));
   // names and speech bubbles over the other Santas (after the night lighting, so they're readable)
   M.drawOver = (ctx, cx, cy) => {
     ctx.save();
@@ -321,7 +368,8 @@ export function createMultiplayer(H) {
     for (const r of others()) {
       const x = Math.round(r.pl.x - cx), y = Math.round(r.pl.y - cy - 40);
       ctx.fillStyle = '#000000'; ctx.fillText(r.name, x + 1, y + 1);
-      ctx.fillStyle = r.pl.dead ? '#8a8a96' : '#ffd36b'; ctx.fillText(r.name, x, y);
+      ctx.fillStyle = r.pl.dead || r.away ? '#8a8a96' : '#ffd36b'; ctx.fillText(r.name, x, y);
+      if (r.away) { ctx.fillStyle = '#ff8a7a'; ctx.fillText('connection lost', x, y - 10); }
       const w = 22, f = Math.max(0, r.pl.hp / (r.pl.maxHp || 1));
       ctx.fillStyle = '#120c14'; ctx.fillRect(x - w / 2 - 1, y + 1, w + 2, 4);
       ctx.fillStyle = '#7dff9a'; ctx.fillRect(x - w / 2, y + 2, Math.max(1, Math.round(w * f)), 2);
@@ -332,15 +380,15 @@ export function createMultiplayer(H) {
   M.lightSpots = (cx, cy) => others().map((r) => ({ x: r.pl.x - cx, y: r.pl.y - 18 - cy }));
 
   /* ------------------------------------------------ actions from the game */
-  M.say = (text) => { if (net.active) net.send({ t: 'say', text }); };
-  M.bossStarted = (id) => { if (net.active) net.send({ t: 'boss', id }); };
+  M.say = (text) => { if (talking()) net.send({ t: 'say', text }); };
+  M.bossStarted = (id) => { if (talking()) net.send({ t: 'boss', id }); };
   M.keyTaken = (id) => { if (net.role === 'guest') net.send({ t: 'key', id }); };
   M.caveOpened = () => { if (net.role === 'host') net.send({ t: 'cave' }); };
   M.isGuest = () => net.role === 'guest';
   M.isHost = () => net.role === 'host';
   // a guest saves only their own character into their own game
   M.saveFor = (s) => {
-    if (net.role !== 'guest') return s;
+    if (net.role !== 'guest' && !M.visiting) return s;
     const own = M.ownSave || {};
     return { ...own, p: s.p, worldVer: own.worldVer ?? s.worldVer };
   };
@@ -357,20 +405,21 @@ export function createMultiplayer(H) {
     M.ownSave = H.loadSave();
     // the guest's own save is put away before entering someone else's world
     if (!M.ownSave) { H.save(); M.ownSave = H.loadSave(); }
-    await net.join(code);
-    net.send({ t: 'hello', name: M.name });
+    M.ready = M.joined = M.trouble = false; tHello = 0; lastFlagsJson = ''; M.hostFlags = null; M.hostEncs = null;
+    await net.join(code); // (M.update says hello as soon as the line is open)
     G.multiplayer = true;
+    M.visiting = true; // until the page reloads into their own world, only the character may be saved
     return prettyCode(net.code);
   };
-  function leave(reload) {
-    const wasGuest = net.role === 'guest';
-    if (wasGuest) H.save(); // character only (saveFor)
-    net.close();
+  function leave(reload, guest) {
+    const wasGuest = guest || net.role === 'guest';
+    if (wasGuest && net.role === 'guest') H.save(); // character only (saveFor)
+    if (net.active) net.leave();
     for (const id of [...remotes.keys()]) remotes.delete(id);
     setParty();
     if (wasGuest || reload) setTimeout(() => location.reload(), reload ? 2500 : 200); // back to your own world
   }
   M.leave = () => leave(false);
-  M.status = () => (!net.active ? '' : net.role === 'host' ? `Hosting: ${prettyCode(net.code)}  ·  ${1 + remotes.size} player${remotes.size ? 's' : ''}` : `In ${remotes.get('host')?.name || 'the host'}'s world  ·  ${1 + remotes.size} players`);
+  M.status = () => (!net.active ? '' : M.trouble ? 'Connection lost. Reconnecting...' : net.role === 'host' ? `Hosting: ${prettyCode(net.code)}  ·  ${1 + remotes.size} player${remotes.size ? 's' : ''}` : `In ${remotes.get('host')?.name || 'the host'}'s world  ·  ${1 + remotes.size} players`);
   return M;
 }

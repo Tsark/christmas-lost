@@ -1962,6 +1962,14 @@ function stepCine(dt) {
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  // whatever goes wrong in one frame, there is always a next one
+  try { runFrame(dt); } catch (e) { reportOnce(e); }
+  input.endFrame();
+  requestAnimationFrame(frame);
+}
+const reported = new Set();
+function reportOnce(e) { const k = String(e && e.stack || e).slice(0, 200); if (!reported.has(k) && reported.size < 20) { reported.add(k); console.error('game:', e); } }
+function runFrame(dt) {
   if (player && player.bubble) { player.bubble.t -= dt; if (player.bubble.t <= 0) player.bubble = null; }
   chat.tick();
   if (game.state === 'intro' && intro) {
@@ -1972,18 +1980,35 @@ function frame(now) {
     $('nextIntro').classList.toggle('on', !!intro.waiting);
     intro.draw(ctx, VW, VH);
     if (intro.done) finishIntro();
-    input.endFrame();
-    requestAnimationFrame(frame);
     return;
   }
-  if (cine) {
-    stepCine(dt);
-    input.endFrame();
-    requestAnimationFrame(frame);
-    return;
-  }
+  if (cine) { stepCine(dt); return; }
   update(dt);
   render();
-  input.endFrame();
-  requestAnimationFrame(frame);
 }
+
+/* ---------------------------------------------------------------- Multiplayer in a hidden tab */
+// Browsers stop drawing a tab nobody is looking at. When friends are connected the game has to go on, or
+// their world freezes with it: a small worker keeps time, and the game runs on without being drawn.
+let lastHidden = 0;
+function hiddenTick() {
+  const now = performance.now(), dt = Math.min(0.1, (now - lastHidden) / 1000);
+  lastHidden = now;
+  if (!document.hidden || !mp || !mp.net.active || game.state === 'title' || game.state === 'intro') return;
+  try {
+    player.invuln = Math.max(player.invuln, 0.5); // nobody is at the controls
+    if (cine) mp.update(dt); else update(dt);
+  } catch (e) { reportOnce(e); }
+  input.endFrame();
+}
+try {
+  const src = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }));
+  new Worker(src).onmessage = hiddenTick;
+} catch { setInterval(hiddenTick, 250); }
+// a phone that dims and sleeps drops out of the game: ask it to stay awake while friends are connected
+let awake = null;
+setInterval(async () => {
+  const want = !!(mp && mp.net.active) && !document.hidden;
+  if (want && !awake && navigator.wakeLock) { try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { /* not allowed: fine */ } }
+  else if (!want && awake) { awake.release().catch(() => {}); awake = null; }
+}, 4000);
