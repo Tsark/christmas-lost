@@ -3,6 +3,7 @@
 // replay), the other two after beating them in their secret lairs.
 import { PixBuf, col } from './util.js';
 import { mirror, whiteOf } from './chars.js';
+import { drawKrampus } from './finale.js';
 
 export const HEROES = {
   santa: { name: 'Santa', blurb: 'Two paths to choose from at level 2: Christmas Crunch (swords, up close) or Arctic Magic (wands, from afar).', stats: { maxHp: 100, power: 10, armor: 0, speed: 104 } },
@@ -190,6 +191,13 @@ function krSide(phase) {
   pb.outline(O);
   return pb.toCanvas();
 }
+// the playable Krampus is the same shadow as the one in the study and the cave, only smaller
+function krShadow(phase, dir) {
+  const c = document.createElement('canvas'); c.width = 40; c.height = 44;
+  const g = c.getContext('2d');
+  drawKrampus(g, 20, 43, { dir, scale: 0.42, pose: 'walk', anim: phase * 1.43, moving: true, eyes: true, t: 0 });
+  return c;
+}
 /* ------------------------------------------------------------------ the Yeti (30x38) */
 const YT = { f: K('#eef3f8'), fd: K('#c9d6e6'), fs: K('#a9b8cc'), s: K('#5a6a8a'), sd: K('#3a4868'), e: K('#1a1a2a') };
 function ytFront(phase, back) {
@@ -242,7 +250,7 @@ export function buildHeroArt() {
   return {
     elf: pack(P.map((p) => elfFront(p, false)), P.map((p) => elfFront(p, true)), P.map(elfSide)),
     reindeer: pack(P.map((p) => deerFront(p, false)), P.map((p) => deerFront(p, true)), P.map(deerSide)),
-    krampus: pack(P.map((p) => krFront(p, false)), P.map((p) => krFront(p, true)), P.map(krSide)),
+    krampus: pack(P.map((p) => krShadow(p, 1)), P.map((p) => krShadow(p, -1)), P.map((p) => krShadow(p, 1))),
     yeti: pack(P.map((p) => ytFront(p, false)), P.map((p) => ytFront(p, true)), P.map(ytSide)),
     snowman: pack(P.map((p) => smFront(p, false)), P.map((p) => smFront(p, true)), P.map(smSide)),
   };

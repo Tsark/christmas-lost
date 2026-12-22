@@ -887,6 +887,12 @@ function runCommand(line) {
     case 'phase': {
       const b = game.bossFight?.boss;
       if (!b) return 'Not in a boss fight.';
+      if (b.krampus) {
+        // Krampus has five phases: jump straight there (the in-between transformations are skipped)
+        if (!(num >= 2 && num <= 5)) return 'Usage: /phase <2-5> (Krampus)';
+        b.phase = num - 1; b.trans3 = 0; b.pending3 = false; b.transT = 0; b.hp = Math.min(b.hp, b.maxHp * [0, 0, 0.79, 0.59, 0.39, 0.19][num]);
+        return `Skipping to phase ${num}.`;
+      }
       if (![2, 3].includes(num)) return 'Usage: /phase <2|3>';
       if (num === 3 && b.phase === 1) { b.hp = b.maxHp * 0.6; b.phase = 2; b.transT = 0; if (b.onPhase2) b.onPhase2(combat); }
       b.hp = Math.min(b.hp, b.maxHp * (num === 2 ? 0.65 : 0.32));
@@ -1119,7 +1125,7 @@ function spawnKrampus() {
   const { c: cor, party: p0 } = foeScale();
   const party = { ...p0, bossHp: p0.bossHp * cor.catchUp.hp, bossDmg: p0.bossDmg * cor.catchUp.dmg };
   const k = new Krampus({
-    id: 'krampus', x: cave.pile.x + 4, y: cave.pile.y + 30, hp: Math.round(13000 * party.bossHp), dmg: Math.round(60 * party.bossDmg), xp: 0,
+    id: 'krampus', x: cave.pile.x + 4, y: cave.pile.y + 30, hp: Math.round(17000 * party.bossHp), dmg: Math.round(66 * party.bossDmg), xp: 0,
     art: art.boss, world: cave, arena: { x: cave.CX, y: cave.CY, r: 330 }, color3: '210,40,60',
   });
   k.holdingLetter = true; k.dir = 'left';
@@ -1137,7 +1143,7 @@ function krampusIntro() {
     'In the middle of it all, the creature crouches over one last letter. Its claws are shaking.',
     'Slowly, carefully, it begins to unfold it...',
     { who: 'Santa', text: 'Put it down.' },
-    { text: 'The creature whips around. Its hollow eyes blaze red, and it shrieks so loudly that icicles rain from the ceiling.', on: () => { sfx('roar', 1.6); combat.shake(12); } },
+    { text: 'The creature whips around, horns scraping the ice. Its eyes blaze red, and it shrieks so loudly that icicles rain from the ceiling.', on: () => { sfx('roar', 1.6); combat.shake(12); } },
     { who: 'Krampus', text: 'MINE! THIS ONE IS MINE!' },
   ];
   dialog.show(lines, startKrampusFight);
@@ -1644,7 +1650,7 @@ function update(dt) {
   game.victoryT = Math.max(0, (game.victoryT || 0) - dt);
   const sk = game.scene?.kind;
   if (sk) music(['bike', 'bow', 'catch', 'letter', 'end'].includes(sk) ? 'peter' : 'lair', 1);
-  else if (bf && bf.krampus) music(bf.phase === 3 && !bf.pending3 ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
+  else if (bf && bf.krampus) music(bf.phase >= 4 && !(bf.phase === 5 && bf.pending3) ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
   else if (game.inCave) music(game.finale?.peter ? 'peter' : 'lair', 1.5);
   else if (bf && !bf.dead) music(bf.phase === 3 && !bf.pending3 ? 'boss3' : bf.phase >= 2 ? 'boss2' : 'boss');
   else if (game.victoryT > 0) music('victory');
@@ -1844,7 +1850,7 @@ function drawLighting(cx, cy) {
   const kp = game.inCave && game.bossFight ? game.bossFight.boss.phase : 0;
   // the night slowly turns a sickly red as the corruption spreads
   const ct = game.inCave ? 0 : guardiansBeaten();
-  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp === 3 ? 0.8 : kp === 2 ? 0.7 : 0.62})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
+  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp >= 5 ? 0.86 : kp >= 4 ? 0.8 : kp >= 2 ? 0.7 : 0.62})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
   lctx.fillRect(0, 0, VW, VH);
   const vg = lctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
   vg.addColorStop(0, 'rgba(4,6,20,0)');

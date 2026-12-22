@@ -127,7 +127,7 @@ td.sub {{ font-weight: bold; color: #2d4a73; padding-top: 9pt; border-bottom: no
 .letter {{ font-size: 13pt; font-style: italic; border: 1.5px solid #c9a676; background: #fbf5ea; padding: 14pt 18pt; margin: 6pt 0 4pt; }}
 </style></head><body>
 <div class="cover"><h1>Christmas Lost</h1><div class="sub">The complete game script — every line of text in the game</div>
-<div class="sub" style="font-size:11pt;color:#666">Draft for editing · 21 December 2026</div>
+<div class="sub" style="font-size:11pt;color:#666">Draft for editing · 22 December 2026</div>
 <div class="how"><b>How to edit.</b> Every line has a number (for example <b>9.4</b>). Cross out, rewrite or add notes right on the page, or list changes as “9.4 → new text”. Lines are in story order first, then signs and places, then menus.<br><br>
 <b>[…]</b> marks something the game fills in itself: a number, a key name or a place name.<br><br>
 Peter’s letter (section 8) is your original wording and appears exactly as written.</div></div>
