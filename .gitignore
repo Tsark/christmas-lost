@@ -1,0 +1,4 @@
+# local tools and working files
+.claude/
+*.pdf
+__pycache__/

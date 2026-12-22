@@ -1,0 +1,331 @@
+// Co-op multiplayer on top of net.js.
+//
+// How the world is shared:
+//  - every player runs their own Santa and their own fight (so dodging always feels instant);
+//  - the host owns the world: enemy and boss health, deaths, keys, caches, presents, story flags;
+//  - a guest's hits are sent to the host; the host sends back everyone's health ten times a second;
+//  - a guest keeps their own character: XP, level, skills, items and rewards save to their own game,
+//    while the world they visited (keys, beaten guardians, opened presents) stays the host's.
+import { Net, prettyCode } from './net.js';
+import { drawBubble } from './chat.js';
+
+const STATE_HZ = 15, WORLD_HZ = 10, FLAGS_EVERY = 1.5;
+const STATE_KEYS = ['x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging'];
+const round = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+
+// a deep "true wins" merge for the world flags (beaten, broken, opened...)
+function union(into, from) {
+  let changed = false;
+  for (const k in from) {
+    const v = from[k];
+    if (v && typeof v === 'object' && !Array.isArray(v)) { if (!into[k] || typeof into[k] !== 'object') { into[k] = {}; changed = true; } if (union(into[k], v)) changed = true; }
+    else if (v && !into[k]) { into[k] = v; changed = true; }
+  }
+  return changed;
+}
+// the flags in `now` that are true but not in `base`
+function additions(now, base) {
+  const out = {}; let any = false;
+  for (const k in now) {
+    const v = now[k], b = base ? base[k] : undefined;
+    if (v && typeof v === 'object' && !Array.isArray(v)) { const sub = additions(v, b && typeof b === 'object' ? b : {}); if (sub) { out[k] = sub; any = true; } }
+    else if (v && !b) { out[k] = v; any = true; }
+  }
+  return any ? out : null;
+}
+export function netId(e) {
+  if (e.netId !== undefined) return e.netId;
+  e.netId = e.enc ? `${e.enc.id}:${e.idx}` : e.boss ? `B:${e.id || 'krampus'}` : e.object ? e.id : null;
+  return e.netId;
+}
+
+export function createMultiplayer(H) {
+  // H: { game, get player, get world, combat, art, chat, ui, Player, save, loadSave, startBoss(z, remote), onKeyRemote(id), enterCaveRemote(), keysFromFlags(), weather }
+  const net = new Net();
+  const remotes = new Map(); // id -> { pl, name, tx, ty, bubble, seen }
+  const M = { net, remotes, name: 'Santa', hostFlags: null, ownSave: null };
+  let tState = 0, tWorld = 0, tFlags = 0, lastFlagsJson = '', applying = false;
+
+  const P = () => H.player, G = H.game, C = H.combat;
+  // only the Santas in the same place as us (the forest, or the ice cave)
+  const others = () => [...remotes.values()].filter((r) => r.pl && !!r.cave === !!G.inCave);
+  const setParty = () => { G.partySize = 1 + remotes.size; G.multiplayer = net.active; };
+
+  /* ------------------------------------------------ remote Santas */
+  function remoteFor(id, name) {
+    let r = remotes.get(id);
+    if (!r) {
+      const pl = new H.Player(P().x, P().y, H.art);
+      pl.remote = true; pl.hurt = () => false; // their own game decides when they're hurt
+      r = { pl, name: name || 'Santa', tx: pl.x, ty: pl.y, bubble: null };
+      remotes.set(id, r); setParty();
+      H.ui.banner(`${r.name} joined the game!`);
+      H.chat.add(`${r.name} joined.`, 'sys');
+    }
+    if (name) r.name = name;
+    return r;
+  }
+  function dropRemote(id) {
+    const r = remotes.get(id);
+    if (!r) return;
+    remotes.delete(id); setParty();
+    H.ui.banner(`${r.name} left the game.`); H.chat.add(`${r.name} left.`, 'sys');
+  }
+  function applyState(r, s) {
+    for (const k of STATE_KEYS) if (k in s && k !== 'x' && k !== 'y') r.pl[k] = s[k];
+    r.tx = s.x; r.ty = s.y; r.cave = !!s.cave;
+    if (Math.hypot(r.pl.x - s.x, r.pl.y - s.y) > 300) { r.pl.x = s.x; r.pl.y = s.y; }
+  }
+  function myState() { const p = P(), o = { t: 'st' }; for (const k of STATE_KEYS) o[k] = round(p[k]); o.name = M.name; o.cave = !!G.inCave; return o; }
+
+  /* ------------------------------------------------ enemies: hits, kills, health */
+  const byId = () => { const m = new Map(); for (const e of C.enemies) { const id = netId(e); if (id && !e.dead) m.set(id, e); } return m; };
+  // apply a hit someone else landed
+  function applyHit(e, d, m) {
+    if (!e || e.dead || !(d > 0)) return;
+    applying = true;
+    e.hp -= d; e.flash = 0.1;
+    if (m.stun) e.stunT = Math.max(e.stunT || 0, m.stun * (e.boss ? 0.25 : e.T?.big ? 0.7 : 1));
+    if (m.slow) e.slowT = Math.max(e.slowT || 0, m.slow);
+    C.number(e.x, e.hitRect ? e.y - e.hitRect.h - (e.hitRect.lift || 0) : e.y - (e.T?.big ? 40 : 30), Math.round(d), '#e8d8ff');
+    if (e.enc && (e.state === 'idle' || e.state === 'return')) C.aggro(e.enc);
+    if (e.hp <= 0) C.kill(e);
+    applying = false;
+  }
+  function killById(id) {
+    const e = byId().get(id);
+    if (e) { applying = true; e.hp = 0; C.kill(e); applying = false; return; }
+    // not spawned here: make sure it stays dead in this world
+    const [encId, idx] = id.split(':');
+    const enc = H.world.encounters.find((q) => q.id === encId);
+    if (enc && idx !== undefined) { enc.dead = enc.dead || []; enc.deadAt = enc.deadAt || []; enc.dead[+idx] = true; enc.deadAt[+idx] = G.playT || 0; }
+  }
+  // wrap the combat calls so local actions are shared
+  const origDamage = C.damage.bind(C), origKill = C.kill.bind(C), origShoot = C.shoot.bind(C);
+  C.damage = (e, dmg, ang, kb, opts = {}) => {
+    const hp0 = e.hp;
+    origDamage(e, dmg, ang, kb, opts);
+    if (!net.active || applying) return;
+    const id = netId(e), dealt = hp0 - Math.max(0, e.hp);
+    if (!id || !(dealt > 0)) return;
+    e.netHitT = performance.now();
+    if (net.role === 'guest') net.send({ t: 'hit', id, d: Math.round(dealt * 10) / 10, stun: opts.stun, slow: opts.slow });
+  };
+  C.kill = (e) => {
+    const wasDead = e.dead;
+    origKill(e);
+    if (!net.active || wasDead) return;
+    const id = netId(e);
+    if (!id) return;
+    if (net.role === 'host') net.send({ t: 'kill', id });
+    else if (!applying && e.enc) net.send({ t: 'kill', id });
+  };
+  C.shoot = (q) => {
+    origShoot(q);
+    if (net.active && q.team === 'player' && !applying) net.send({ t: 'fx', x: round(q.x), y: round(q.y), ang: round(q.ang), speed: q.speed, kind: q.kind, size: q.size, life: q.life });
+  };
+  // the nearest living Santa is every foe's target
+  C.pickTarget = (e, me) => {
+    if (!remotes.size) return me;
+    let best = me.dead ? null : me, bd = best ? Math.hypot(me.x - e.x, me.y - e.y) : 1e9;
+    for (const r of remotes.values()) { if (r.pl.dead || !!r.cave !== !!G.inCave) continue; const d = Math.hypot(r.pl.x - e.x, r.pl.y - e.y); if (d < bd) { bd = d; best = r.pl; } }
+    return best || me;
+  };
+
+  function worldSnapshot() {
+    const list = [];
+    for (const e of C.enemies) { const id = netId(e); if (id && !e.dead) list.push([id, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.maxHp)]); }
+    return { t: 'en', list, w: [H.weather.seed, round(H.weather.clock)] };
+  }
+  function applySnapshot(m) {
+    const map = byId(), now = performance.now();
+    for (const [id, x, y, hp, maxHp] of m.list) {
+      const e = map.get(id);
+      if (!e) continue;
+      if (!e.object) {
+        const dx = x - e.x, dy = y - e.y, far = Math.hypot(dx, dy) > (e.boss ? 120 : 70);
+        if (far) { e.x = x; e.y = y; } else { e.x += dx * (e.boss ? 0.15 : 0.3); e.y += dy * (e.boss ? 0.15 : 0.3); }
+      }
+      if (maxHp && Math.abs(maxHp - e.maxHp) > 1) { e.hp = (e.hp / e.maxHp) * maxHp; e.maxHp = maxHp; }
+      e.hp = now - (e.netHitT || 0) < 450 ? Math.min(e.hp, hp) : hp;
+    }
+    if (m.w && Math.abs(H.weather.clock - m.w[1]) > 3) H.weather.sync(m.w[0], m.w[1]);
+  }
+
+  /* ------------------------------------------------ messages */
+  net.on('join', (id) => { /* waits for its hello */ });
+  net.on('leave', (id) => { dropRemote(id); if (net.role === 'host') net.send({ t: 'bye', id }); net.send({ t: 'party', n: G.partySize }); });
+  net.on('lost', () => {
+    H.ui.banner('The host has left. Returning to your own world...');
+    H.chat.add('Disconnected from the host.', 'sys');
+    leave(true);
+  });
+  net.on('msg', (m, from) => {
+    if (!m || !m.t) return;
+    const host = net.role === 'host';
+    switch (m.t) {
+      // guest -> host
+      case 'hello': {
+        if (!host) return;
+        remoteFor(from, m.name);
+        net.send({ t: 'welcome', you: from, flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
+        net.send({ t: 'hi', id: from, name: m.name, except: from });
+        net.send({ t: 'party', n: G.partySize });
+        return;
+      }
+      case 'st': {
+        const id = host ? from : (m.id || 'host');
+        if (id === net.myId) return;
+        applyState(remoteFor(id, m.name), m);
+        if (host) net.send({ ...m, id: from, except: from });
+        return;
+      }
+      case 'hit': {
+        if (!host) return;
+        applyHit(byId().get(m.id), m.d, m);
+        return;
+      }
+      case 'kill': {
+        if (host) { killById(m.id); net.send({ t: 'kill', id: m.id, except: from }); }
+        else killById(m.id);
+        return;
+      }
+      case 'fx': {
+        if (host) net.send({ ...m, except: from });
+        applying = true;
+        origShoot({ x: m.x, y: m.y, ang: m.ang, speed: m.speed, kind: m.kind, size: m.size, life: m.life, team: 'fx', dmg: 0 });
+        applying = false;
+        return;
+      }
+      case 'say': {
+        const id = host ? from : (m.id || 'host');
+        const r = id === net.myId ? null : remotes.get(id);
+        if (r) { r.bubble = { text: m.text, t: 6 }; H.chat.add(m.text, 'say', r.name); }
+        if (host) net.send({ t: 'say', id: from, text: m.text, except: from });
+        return;
+      }
+      case 'flags': {
+        if (host) {
+          // a guest found something (a cache, a present, a key...): it becomes part of the host's world
+          if (union(G.flags, m.add || {})) { G.keys = H.keysFromFlags(); H.save(); }
+        } else {
+          M.hostFlags = JSON.parse(JSON.stringify(m.flags));
+          G.flags = m.flags; G.keys = m.keys;
+          lastFlagsJson = JSON.stringify(G.flags);
+        }
+        return;
+      }
+      case 'key': { if (host) H.onKeyRemote(m.id); return; }
+      case 'boss': {
+        // someone stepped into a guardian's arena: everyone fights the same guardian
+        const z = H.world.dests.find((d) => d.id === m.id);
+        if (z && !G.bossFight && !G.inCave) H.startBoss(z, true);
+        if (host) net.send({ t: 'boss', id: m.id, except: from });
+        return;
+      }
+      case 'cave': { if (!host) H.enterCaveRemote(); return; }
+      // host -> guests
+      case 'welcome': {
+        M.hostFlags = JSON.parse(JSON.stringify(m.flags));
+        G.flags = m.flags; G.keys = m.keys; lastFlagsJson = JSON.stringify(G.flags);
+        if (m.checkpoint) G.checkpoint = { ...m.checkpoint };
+        const p = P(); p.x = m.at.x + 30; p.y = m.at.y + 20; p.vx = p.vy = 0;
+        H.weather.sync(m.w[0], m.w[1]);
+        remoteFor('host', m.players[0][1]);
+        for (const [id, name] of m.players.slice(1)) remoteFor(id, name);
+        G.partySize = m.party; G.multiplayer = true;
+        if (m.boss) { const z = H.world.dests.find((d) => d.id === m.boss); if (z && !G.bossFight) H.startBoss(z, true); }
+        H.ui.banner('Joined! Merry Christmas!');
+        return;
+      }
+      case 'hi': { remoteFor(m.id, m.name); return; }
+      case 'bye': { dropRemote(m.id); return; }
+      case 'party': { G.partySize = m.n; return; }
+      case 'en': { if (!host) applySnapshot(m); return; }
+      default:
+    }
+  });
+
+  /* ------------------------------------------------ per frame */
+  M.update = (dt) => {
+    for (const r of remotes.values()) {
+      const pl = r.pl;
+      pl.x += (r.tx - pl.x) * Math.min(1, dt * 12); pl.y += (r.ty - pl.y) * Math.min(1, dt * 12);
+      if (pl.moving) pl.anim += dt * 8;
+      if (r.bubble && (r.bubble.t -= dt) <= 0) r.bubble = null;
+    }
+    if (!net.active) return;
+    tState -= dt; tWorld -= dt; tFlags -= dt;
+    if (tState <= 0) { tState = 1 / STATE_HZ; net.send(myState()); }
+    if (net.role === 'host' && tWorld <= 0 && remotes.size) { tWorld = 1 / WORLD_HZ; net.send(worldSnapshot()); }
+    if (tFlags <= 0) {
+      tFlags = FLAGS_EVERY;
+      const j = JSON.stringify(G.flags);
+      if (j !== lastFlagsJson) {
+        if (net.role === 'host') { lastFlagsJson = j; net.send({ t: 'flags', flags: G.flags, keys: G.keys }); }
+        else { const add = additions(G.flags, M.hostFlags); lastFlagsJson = j; if (add) { net.send({ t: 'flags', add }); union(M.hostFlags, add); } }
+      }
+    }
+  };
+  // y-sorted drawables for the other Santas
+  M.drawables = () => others().map((r) => ({ y: r.pl.y, draw: (ctx, cx, cy, t) => r.pl.draw(ctx, cx, cy, t) }));
+  // names and speech bubbles over the other Santas (after the night lighting, so they're readable)
+  M.drawOver = (ctx, cx, cy) => {
+    ctx.save();
+    ctx.font = '8px "Press Start 2P", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    for (const r of others()) {
+      const x = Math.round(r.pl.x - cx), y = Math.round(r.pl.y - cy - 40);
+      ctx.fillStyle = '#000000'; ctx.fillText(r.name, x + 1, y + 1);
+      ctx.fillStyle = r.pl.dead ? '#8a8a96' : '#ffd36b'; ctx.fillText(r.name, x, y);
+      const w = 22, f = Math.max(0, r.pl.hp / (r.pl.maxHp || 1));
+      ctx.fillStyle = '#120c14'; ctx.fillRect(x - w / 2 - 1, y + 1, w + 2, 4);
+      ctx.fillStyle = '#7dff9a'; ctx.fillRect(x - w / 2, y + 2, Math.max(1, Math.round(w * f)), 2);
+      if (r.bubble) drawBubble(ctx, x, y - 10, r.bubble.text, Math.min(1, r.bubble.t * 2));
+    }
+    ctx.restore();
+  };
+  M.lightSpots = (cx, cy) => others().map((r) => ({ x: r.pl.x - cx, y: r.pl.y - 18 - cy }));
+
+  /* ------------------------------------------------ actions from the game */
+  M.say = (text) => { if (net.active) net.send({ t: 'say', text }); };
+  M.bossStarted = (id) => { if (net.active) net.send({ t: 'boss', id }); };
+  M.keyTaken = (id) => { if (net.role === 'guest') net.send({ t: 'key', id }); };
+  M.caveOpened = () => { if (net.role === 'host') net.send({ t: 'cave' }); };
+  M.isGuest = () => net.role === 'guest';
+  M.isHost = () => net.role === 'host';
+  // a guest saves only their own character into their own game
+  M.saveFor = (s) => {
+    if (net.role !== 'guest') return s;
+    const own = M.ownSave || {};
+    return { ...own, p: s.p, worldVer: own.worldVer ?? s.worldVer };
+  };
+
+  M.host = async (name) => {
+    M.name = name || 'Santa';
+    const code = await net.host();
+    setParty();
+    H.chat.add(`Hosting! Share this code: ${code}`, 'sys');
+    return code;
+  };
+  M.join = async (code, name) => {
+    M.name = name || 'Santa';
+    M.ownSave = H.loadSave();
+    // the guest's own save is put away before entering someone else's world
+    if (!M.ownSave) { H.save(); M.ownSave = H.loadSave(); }
+    await net.join(code);
+    net.send({ t: 'hello', name: M.name });
+    G.multiplayer = true;
+    return prettyCode(net.code);
+  };
+  function leave(reload) {
+    const wasGuest = net.role === 'guest';
+    if (wasGuest) H.save(); // character only (saveFor)
+    net.close();
+    for (const id of [...remotes.keys()]) remotes.delete(id);
+    setParty();
+    if (wasGuest || reload) setTimeout(() => location.reload(), reload ? 2500 : 200); // back to your own world
+  }
+  M.leave = () => leave(false);
+  M.status = () => (!net.active ? '' : net.role === 'host' ? `Hosting: ${prettyCode(net.code)}  ·  ${1 + remotes.size} player${remotes.size ? 's' : ''}` : `In ${remotes.get('host')?.name || 'the host'}'s world  ·  ${1 + remotes.size} players`);
+  return M;
+}

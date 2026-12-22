@@ -1,0 +1,546 @@
+// Santa: movement, dash and roll, basic attacks, skill-tree abilities, taking hits.
+import { activeForSlot, SLOTS, V, visualTier } from './skills.js';
+import { sfx } from './audio.js';
+import { ITEMS, START_INVENTORY } from './items.js';
+
+const ANG = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+const dirOf = (a) => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return Math.abs(c) > Math.abs(s) * 0.9 ? (c > 0 ? 'right' : 'left') : s > 0 ? 'down' : 'up';
+};
+export const DASH_CD = 2.0, ROLL_CD = 1.5, ROLL_T = 0.28;
+const BUFFERED = ['roll', 'dash', 'attack', 'a1', 'a2', 'a3', 'a4', 'potion'];
+
+export class Player {
+  constructor(x, y, art) {
+    this.x = x; this.y = y; this.vx = 0; this.vy = 0;
+    this.dir = 'down'; this.anim = 0; this.art = art;
+    this.level = 1; this.xp = 0; this.points = 0; this.ranks = {};
+    this.maxHp = 100; this.hp = 100; this.power = 10; this.armor = 0; this.speed = 104;
+    this.path = null;
+    this.cd = { basic: 0, Q: 0, R: 0, T: 0, F: 0, dash: 0, roll: 0, potion: 0 };
+    this.cdMax = { basic: 0.4, Q: 1, R: 1, T: 1, F: 1, dash: DASH_CD, roll: ROLL_CD, potion: 1 };
+    this.inv = START_INVENTORY();
+    this.attackT = 0; this.attackAng = 0; this.combo = 0; this.comboT = 0; this.castT = 0;
+    this.invuln = 0; this.flash = 0; this.dead = false;
+    this.dashT = 0; this.charging = false; this.chargeHit = new Set(); this.trail = [];
+    this.rollT = 0; this.rollAng = 0;
+    this.twirlT = 0; this.twirlTick = 0; this.beamT = 0; this.beamTick = 0; this.beamAng = 0;
+    this.shield = 0; this.shieldT = 0; this.warmCd = 0;
+  }
+
+  rank(id) { return this.ranks[id] || 0; }
+  armorTotal() { return this.armor + V.coat(this.rank('coat')) + V.icearmor(this.rank('icearmor')); }
+  meleeMult() { return 1 + V.ironjaw(this.rank('ironjaw')); }
+  // Christmas Crunch's Jolly Grit: melee hits heal Santa a little
+  mOpts(o) { return this.path === 'crunch' ? { ...o, leech: 0.02 } : o; }
+  stunBonus() { return 1 + V.crack(this.rank('crack')) + V.shatter(this.rank('shatter')); }
+  mobilityMult() { return (1 - V.bells(this.rank('bells'))) * (this.boons?.sportscar ? 0.75 : 1); }
+  vt(id) { return visualTier(this.path, id, this.rank(id)); } // 0..3: how grand the ability looks
+
+  xpNeeded() { return 20 + (this.level - 1) * 22; }
+  addXp(n, onLevel) {
+    this.xp += n;
+    while (this.xp >= this.xpNeeded()) {
+      this.xp -= this.xpNeeded();
+      this.level++;
+      this.points += 2; // every level is worth 2 skill points
+      this.maxHp += 12; this.power += 2; this.hp = this.maxHp;
+      onLevel && onLevel(this.level);
+    }
+  }
+
+  aimAngle(combat, range, aimAt) {
+    if (aimAt) return Math.atan2(aimAt.y - (this.y - 14), aimAt.x - this.x);
+    const t = combat.nearest(this.x, this.y - 12, range);
+    if (t) return Math.atan2(t.y - 10 - (this.y - 14), t.x - this.x);
+    return ANG[this.dir];
+  }
+
+  update(dt, input, world, frozen, combat) {
+    if (combat && combat.leeched) { if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + combat.leeched); combat.leeched = 0; }
+    for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
+    this.invuln = Math.max(0, this.invuln - dt);
+    this.flash = Math.max(0, this.flash - dt);
+    this.comboT = Math.max(0, this.comboT - dt);
+    this.warmCd = Math.max(0, this.warmCd - dt);
+    if (this.attackT > 0) this.attackT -= dt;
+    if (this.castT > 0) this.castT -= dt;
+    if (this.shieldT > 0 && (this.shieldT -= dt) <= 0) this.shield = 0;
+    this.decayTrail(dt);
+    if (this.dead) return;
+    // remember presses for a moment, so a button hit mid-dash or mid-roll still happens
+    this.buf = this.buf || {};
+    for (const a of BUFFERED) {
+      if (!frozen && input.pressed(a)) this.buf[a] = 0.3;
+      else if (this.buf[a] > 0) this.buf[a] -= dt;
+    }
+    if (this.rank('glow')) this.hp = Math.min(this.maxHp, this.hp + V.glow(this.rank('glow')) * dt);
+    if (this.rank('frostbite')) {
+      const rad = V.frostbite(this.rank('frostbite'));
+      for (const e of combat.enemies) if (Math.hypot(e.x - this.x, e.y - this.y) < rad) e.slowT = Math.max(e.slowT, 0.3);
+    }
+
+    this.updateFeel(dt, combat);
+    const want0 = (a) => !frozen && this.buf[a] > 0;
+    // rolling: a hop-and-tumble you can't be hit during
+    if (this.rollT > 0) {
+      this.rollT -= dt;
+      const steer = frozen ? null : input.move();
+      if (steer && Math.hypot(steer.x, steer.y) > 0.3) {
+        const want = Math.atan2(steer.y, steer.x);
+        this.rollAng += Math.atan2(Math.sin(want - this.rollAng), Math.cos(want - this.rollAng)) * Math.min(1, dt * 7);
+      }
+      // holding the button stretches the roll into a longer leap (like holding jump)
+      const elapsed = this.rollMax - this.rollT;
+      if (!this.rollLong && elapsed > 0.16 && !frozen && input.held('roll')) { this.rollLong = true; this.rollT += 0.1; this.rollMax += 0.1; this.vz += 70; }
+      // the hop: rises gently, falls fast, so landings feel snappy instead of floaty
+      this.vz -= (this.vz > 0 ? 900 : 1900) * dt;
+      this.z = Math.max(0, this.z + this.vz * dt);
+      const sp = 170 + 300 * Math.max(0, this.rollT / this.rollMax) + this.rollBoost;
+      this.rollBoost = Math.max(0, this.rollBoost - 900 * dt);
+      this.vx = Math.cos(this.rollAng) * sp; this.vy = Math.sin(this.rollAng) * sp;
+      this.tryMove(this.vx * dt, 0, world, false);
+      this.tryMove(0, this.vy * dt, world, false);
+      // chain: dash out of the back half of a roll, keeping the speed
+      if (elapsed > this.rollMax * 0.5 && want0('dash') && this.cd.dash <= 0) { this.land(combat, true); this.buf.dash = 0; return this.dash(); }
+      if (this.rollT <= 0) { this.land(combat); this.exitMove(input, frozen, 190); }
+      return;
+    }
+    // dashing (and Reindeer Charge)
+    if (this.dashT > 0) {
+      this.dashT -= dt;
+      this.trail.push({ x: this.x, y: this.y, t: 0.25, dir: this.dir });
+      for (let i = 0; i < 4; i++) this.tryMove((this.vx * dt) / 4, (this.vy * dt) / 4, world, false);
+      if (Math.random() < 0.7) combat.parts.push({ x: this.x + (Math.random() - 0.5) * 8, y: this.y - 1, vx: -this.vx * 0.1, vy: -10 - Math.random() * 20, life: 0.35, max: 0.35, c: '#e8eef8', size: 2, grav: 40 });
+      if (this.charging) {
+        const v = V.charge(this.rank('charge')), tier = this.vt('charge');
+        const n = combat.hitCircle(this.x, this.y - 10, 20 + tier * 2, this.power * this.meleeMult() * v.dmg, 260, this.mOpts({ once: this.chargeHit, ang: Math.atan2(this.vy, this.vx), stun: v.stun, stunBonus: this.stunBonus() }));
+        if (n) { this.warm(n); if (tier >= 2) combat.burst(this.x, this.y - 14, ['#f0c94e', '#ffffff'], 6 + tier * 4, 80); }
+        if (tier >= 1 && Math.random() < 0.6) combat.burst(this.x, this.y - 2, ['#ffffff', '#d8eeff'], 1 + tier, 50, 80, 0.4);
+        if (this.dashT <= 0 && tier === 3) { combat.ring(this.x, this.y - 4, 40, '#f0c94e', '#ffffff'); combat.hitCircle(this.x, this.y - 8, 40, this.power * this.meleeMult() * v.dmg * 0.5, 160, { stun: 0.4 }); combat.shake(4); sfx('boom', 0.7); }
+      }
+      // chain: roll straight out of a dash and keep its speed
+      if (!this.charging && want0('roll') && this.cd.roll <= 0) { this.buf.roll = 0; this.dashT = 0; return this.roll(Math.hypot(this.vx, this.vy) - 380); }
+      if (this.dashT <= 0) { this.charging = false; this.exitMove(input, frozen, 260); }
+      return;
+    }
+
+    const m = frozen ? { x: 0, y: 0 } : input.move();
+    const onIce = world.isIce(this.x, this.y);
+    const slow = this.beamT > 0 ? 0.5 : this.twirlT > 0 ? 0.8 : this.attackT > 0 ? 0.8 : this.castT > 0 ? 0.75 : 1;
+    this.slowT = Math.max(0, (this.slowT || 0) - dt);
+    const debuff = this.slowT > 0 ? 0.55 : 1;
+    const boon = this.boons?.phone ? 1.1 : 1;
+    const tx = m.x * this.speed * slow * debuff * boon, ty = m.y * this.speed * slow * debuff * boon;
+    // velocity moves toward the target at a fixed rate: quick to build, a short natural slide to a stop,
+    // an extra-strong pull when turning back, and leftover speed from a dash or roll bleeds off smoothly
+    const sp0 = Math.hypot(this.vx, this.vy), maxSp = this.speed * boon;
+    const turning = tx * this.vx + ty * this.vy < 0;
+    const rate = onIce ? 150 : sp0 > maxSp * 1.05 ? 1500 : !(tx || ty) ? 950 : turning ? 2600 : 1150;
+    const dvx = tx - this.vx, dvy = ty - this.vy, dl = Math.hypot(dvx, dvy), stepV = rate * dt;
+    if (dl <= stepV) { this.vx = tx; this.vy = ty; } else { this.vx += (dvx / dl) * stepV; this.vy += (dvy / dl) * stepV; }
+    // a hard turn at speed kicks up a spray of snow
+    if (turning && sp0 > maxSp * 0.7 && !onIce) { this.skid(combat); }
+    this.tryMove(this.vx * dt, 0, world, onIce);
+    this.tryMove(0, this.vy * dt, world, onIce);
+    const busy = this.attackT > 0 || this.castT > 0 || this.beamT > 0;
+    if (Math.hypot(m.x, m.y) > 0.1 && !busy) this.dir = dirOf(Math.atan2(m.y, m.x));
+    const sp = Math.hypot(this.vx, this.vy);
+    const wasMoving = this.moving;
+    this.moving = sp > 12 && Math.hypot(m.x, m.y) > 0.1;
+    if (this.moving && !wasMoving) { this.sqx = 0.9; this.sqy = 1.1; } // a little lean into the first step
+    const before = Math.floor(this.anim);
+    this.anim = this.moving ? this.anim + dt * (sp / 11) : 0;
+    // footsteps: a crunch, a print in the snow and a puff of powder on every step
+    if (this.moving && Math.floor(this.anim) !== before && Math.floor(this.anim) % 2 === 0) this.step(combat, onIce);
+    this.moveDir = Math.hypot(m.x, m.y) > 0.2 ? Math.atan2(m.y, m.x) : null;
+
+    // channelled abilities
+    if (this.twirlT > 0) {
+      this.twirlT -= dt; this.twirlTick -= dt;
+      if (this.twirlTick <= 0) {
+        this.twirlTick = 0.2;
+        const v = V.twirl(this.rank('twirl')), tier = this.vt('twirl');
+        const n = combat.hitCircle(this.x, this.y - 12, 38 + tier * 3, this.power * this.meleeMult() * v.dmg, 90, this.mOpts({ slow: V.sticky(this.rank('sticky')), stunBonus: this.stunBonus() }));
+        if (n) this.warm(n);
+        if (tier === 3) combat.burst(this.x, this.y - 12, ['#ffffff', '#d8433b', '#d8eeff'], 8, 90, 20, 0.4);
+      }
+    }
+    if (this.beamT > 0) {
+      this.beamT -= dt; this.beamTick -= dt;
+      const want = this.aimAngle(combat, 170, input.aimAt);
+      this.beamAng += Math.atan2(Math.sin(want - this.beamAng), Math.cos(want - this.beamAng)) * Math.min(1, dt * 6);
+      this.dir = dirOf(this.beamAng);
+      if (this.beamTick <= 0) {
+        this.beamTick = 0.12;
+        const v = V.beam(this.rank('beam')), tier = this.vt('beam');
+        const n = combat.hitLine(this.x, this.y - 16, this.beamAng, 140 + tier * 15, 7 + tier * 2, this.power * v.dmg, 25, { stunBonus: this.stunBonus() });
+        if (n) this.warm(n * 0.25);
+      }
+    }
+
+    if (frozen) return;
+    const want = (a) => this.buf[a] > 0;
+    const use = (a) => { this.buf[a] = 0; };
+    if (want('roll') && this.cd.roll <= 0) { use('roll'); return this.roll(); }
+    if (want('dash') && this.cd.dash <= 0) { use('dash'); return this.dash(); }
+    if (want('potion')) { use('potion'); this.useItem('potion', combat); }
+    if (input.aimAt) this.dir = dirOf(Math.atan2(input.aimAt.y - (this.y - 14), input.aimAt.x - this.x));
+    SLOTS.forEach((s, i) => {
+      const a = 'a' + (i + 1);
+      if (!want(a)) return;
+      const res = this.useSlot(s, combat, world, input.aimAt);
+      if (res !== 'cooldown') use(a);
+    });
+    if ((want('attack') || input.held('attack')) && this.cd.basic <= 0 && this.beamT <= 0 && this.twirlT <= 0) { use('attack'); this.basicAttack(combat, input.aimAt); }
+  }
+
+  // drink or use an item from the inventory; a message explains when it can't be used
+  useItem(id, combat) {
+    const it = ITEMS[id];
+    if (!it || !it.use) return;
+    if (!(this.inv[id] > 0)) { this.itemMsg = `No ${it.name.toLowerCase()}s left`; return; }
+    if (id === 'potion' && this.cd.potion > 0) return;
+    const why = it.use(this, combat);
+    if (why) { this.itemMsg = why; return; }
+    this.inv[id]--;
+    if (id === 'potion') this.cd.potion = this.cdMax.potion;
+  }
+  // returns a message when the slot can't be used, so the HUD can explain why
+  useSlot(slot, combat, world, aimAt) {
+    const a = activeForSlot(this.path, this.ranks, slot);
+    if (!a || !a.rank) { this.lastBlocked = slot; return 'locked'; }
+    if (this.cd[slot] > 0 || this.beamT > 0 || this.twirlT > 0) return 'cooldown';
+    this.cd[slot] = this.cdMax[slot] = a.node.cd * (this.boons?.laptop ? 0.9 : 1);
+    this[a.node.id](a.rank, combat, world, aimAt);
+    return 'ok';
+  }
+
+  warm(n) {
+    const r = this.rank('warm');
+    if (!r || !n || this.warmCd > 0) return;
+    this.warmCd = 0.4;
+    this.hp = Math.min(this.maxHp, this.hp + V.warm(r));
+  }
+
+  // leaving a dash or roll: carry straight on into a run in whatever direction is held
+  // leaving a dash or roll: keep some of the speed (capped), steered toward whatever direction is held
+  exitMove(input, frozen, cap) {
+    const m = frozen ? { x: 0, y: 0 } : input.move();
+    const L = Math.hypot(m.x, m.y), sp = Math.min(cap, Math.hypot(this.vx, this.vy));
+    if (L > 0.1) { const s = Math.max(sp, this.speed); this.vx = (m.x / L) * s; this.vy = (m.y / L) * s; this.dir = dirOf(Math.atan2(m.y, m.x)); }
+    else { const k = sp / (Math.hypot(this.vx, this.vy) || 1) * 0.5; this.vx *= k; this.vy *= k; }
+  }
+  // squash & stretch springs back to normal; the hop settles; the last hit ages
+  updateFeel(dt, combat) {
+    this.sqx ??= 1; this.sqy ??= 1; this.sqvx ??= 0; this.sqvy ??= 0;
+    this.sqvx += ((1 - this.sqx) * 320 - this.sqvx * 16) * dt; this.sqx += this.sqvx * dt;
+    this.sqvy += ((1 - this.sqy) * 320 - this.sqvy * 16) * dt; this.sqy += this.sqvy * dt;
+    if (this.lastHit) this.lastHit.age += dt;
+    this.prints = (this.prints || []).filter((p) => (p.t -= dt) > 0);
+    this.skidCd = Math.max(0, (this.skidCd || 0) - dt);
+    if (!(this.rollT > 0)) this.z = 0;
+  }
+  land(combat, quiet) {
+    this.z = 0; this.vz = 0;
+    this.sqx = 1.3; this.sqy = 0.72;
+    if (!quiet) sfx('land', 0.8);
+    for (let i = 0; i < 8; i++) combat.parts.push({ x: this.x + (Math.random() - 0.5) * 14, y: this.y, vx: (Math.random() - 0.5) * 70, vy: -15 - Math.random() * 25, life: 0.4, max: 0.4, c: i % 2 ? '#ffffff' : '#d8e2f0', size: 2, grav: 120 });
+  }
+  step(combat, onIce) {
+    this.stepSide = -(this.stepSide || 1);
+    sfx(onIce ? 'stepIce' : 'step', 0.5);
+    const a = Math.atan2(this.vy, this.vx), px = -Math.sin(a) * 3 * this.stepSide, py = Math.cos(a) * 2 * this.stepSide;
+    if (!onIce) { this.prints.push({ x: this.x + px, y: this.y + py, t: 7 }); if (this.prints.length > 80) this.prints.shift(); }
+    combat.parts.push({ x: this.x + px, y: this.y, vx: -this.vx * 0.15 + (Math.random() - 0.5) * 12, vy: -8 - Math.random() * 10, life: 0.3, max: 0.3, c: '#eef3fa', size: 1, grav: 60 });
+  }
+  skid(combat) {
+    if (this.skidCd > 0) return;
+    this.skidCd = 0.25;
+    this.sqx = 1.2; this.sqy = 0.85;
+    sfx('step', 0.9);
+    for (let i = 0; i < 7; i++) combat.parts.push({ x: this.x, y: this.y, vx: this.vx * 0.6 + (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, life: 0.35, max: 0.35, c: '#ffffff', size: 2, grav: 140 });
+  }
+  drawPrints(ctx, cx, cy) {
+    for (const p of this.prints || []) {
+      ctx.fillStyle = `rgba(120,140,175,${Math.min(0.45, p.t * 0.12)})`;
+      ctx.fillRect(Math.round(p.x - cx) - 1, Math.round(p.y - cy), 3, 2);
+    }
+  }
+  roll(boost = 0) {
+    this.cd.roll = this.cdMax.roll = ROLL_CD * this.mobilityMult();
+    this.rollT = this.rollMax = ROLL_T; this.rollAng = this.moveDir ?? ANG[this.dir];
+    this.rollBoost = Math.max(0, boost); this.rollLong = false;
+    this.z = 0; this.vz = 150;
+    this.sqx = 0.8; this.sqy = 1.25;
+    sfx('roll');
+    this.invuln = Math.max(this.invuln, ROLL_T + 0.04);
+    // late dodge: rolling a split second after a hit lands takes the hit back
+    if (this.lastHit && this.lastHit.age < 0.12) {
+      this.hp = Math.min(this.maxHp, this.hp + this.lastHit.d);
+      this.vx -= this.lastHit.kx; this.vy -= this.lastHit.ky;
+      this.lastHit.combat.number(this.x, this.y - 44, this.lastHit.d, '#9fe0ff');
+      this.lastHit.combat.burst(this.x, this.y - 16, ['#9fe0ff', '#ffffff'], 12, 70);
+      sfx('freeze', 0.6);
+      this.lastHit = null;
+    }
+    this.attackT = 0; this.twirlT = 0; this.beamT = 0;
+  }
+  dash() {
+    this.cd.dash = this.cdMax.dash = DASH_CD * this.mobilityMult();
+    const a = this.moveDir ?? ANG[this.dir];
+    this.dashT = 0.13; this.charging = false;
+    sfx('dash');
+    this.vx = Math.cos(a) * 520; this.vy = Math.sin(a) * 520;
+    if (Math.abs(Math.cos(a)) > 0.6) { this.sqx = 1.35; this.sqy = 0.78; } else { this.sqx = 0.78; this.sqy = 1.3; }
+    this.invuln = Math.max(this.invuln, 0.1);
+    this.dir = dirOf(a);
+  }
+
+  basicAttack(combat, aimAt) {
+    if (this.path === 'magic') {
+      const ang = this.aimAngle(combat, 180, aimAt);
+      this.dir = dirOf(ang);
+      this.cd.basic = this.cdMax.basic = 0.34; this.castT = 0.2;
+      sfx('magic', 0.5);
+      const sp = this.rank('split') ? V.split(this.rank('split')) : { extra: 0, dmg: 0 };
+      const n = 1 + sp.extra;
+      for (let i = 0; i < n; i++) {
+        const a = ang + (i - (n - 1) / 2) * 0.2;
+        combat.shoot({ x: this.x + Math.cos(a) * 10, y: this.y - 16 + Math.sin(a) * 6, ang: a, speed: 240, dmg: this.power * 0.95 * (1 + V.chill(this.rank('chill')) + sp.dmg), team: 'player', kind: 'bolt', slow: 1.6, stunBonus: this.stunBonus() });
+      }
+      return;
+    }
+    const ang = this.aimAngle(combat, 60, aimAt);
+    this.dir = dirOf(ang);
+    this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0;
+    this.comboT = 0.6;
+    this.attackT = 0.22; this.attackAng = ang;
+    const crunch = this.path === 'crunch';
+    const big = crunch && this.combo === 2;
+    sfx('swing', big ? 1.3 : 0.8);
+    const speed = 1 - V.sugar(this.rank('sugar'));
+    this.cd.basic = this.cdMax.basic = (crunch ? (big ? 0.48 : 0.3) : 0.38) * speed;
+    const mult = this.meleeMult() * (big ? 1.7 + V.hook(this.rank('hook')) : 1) * (crunch ? 1.5 : 1);
+    combat.hitArc(this.x, this.y - 12, ang, crunch ? (big ? 46 : 38) : (big ? 36 : 30), big ? 1.4 : 1.1, this.power * mult, big ? 230 : 110, this.mOpts({ slow: V.sticky(this.rank('sticky')), stunBonus: this.stunBonus() }));
+    if (big) combat.shake(2);
+  }
+
+  /* ---------------- Christmas Crunch actives ----------------
+     Every active looks grander as it ranks up: vt(id) is 0 (just learned) to 3 (mastered). */
+  slam(r, combat) {
+    this.attackT = 0.3; this.attackAng = ANG[this.dir];
+    const v = V.slam(r), tier = this.vt('slam');
+    const dmg = this.power * this.meleeMult() * v.dmg, rad = v.rad;
+    this.warm(combat.hitCircle(this.x, this.y - 6, rad, dmg, 200, this.mOpts({ stun: v.stun, stunBonus: this.stunBonus() })));
+    combat.ring(this.x, this.y - 2, rad, '#f5f1ea', '#d8433b');
+    if (tier >= 1) combat.cracks(this.x, this.y, rad * (0.7 + tier * 0.1), 5 + tier * 3);
+    if (tier >= 2) combat.burst(this.x, this.y - 4, ['#8a909c', '#6f7583', '#ffffff'], 10 + tier * 8, 120, 260, 0.7);
+    if (tier === 3) { combat.ring(this.x, this.y - 2, rad * 1.35, '#f0c94e', '#ffffff'); combat.flash(0.35); }
+    combat.shake(3 + tier * 2); sfx('boom', 0.8 + tier * 0.2);
+    const af = this.rank('aftershock');
+    if (af) combat.later(0.35, () => {
+      combat.hitCircle(this.x, this.y - 6, rad * 1.5, dmg * V.aftershock(af), 150, this.mOpts({ stun: 0.5, stunBonus: this.stunBonus() }));
+      combat.ring(this.x, this.y - 2, rad * 1.5, '#e7c14a', '#d8433b');
+      combat.shake(3);
+    });
+  }
+  twirl(r) { this.twirlT = V.twirl(r).dur; this.twirlTick = 0; sfx('swing', 1.4); }
+  charge(r) {
+    const a = this.moveDir ?? ANG[this.dir];
+    this.dashT = 0.24 + 0.02 * this.vt('charge'); this.charging = true; this.chargeHit = new Set();
+    sfx('dash', 1.5);
+    this.vx = Math.cos(a) * 420; this.vy = Math.sin(a) * 420;
+    this.invuln = Math.max(this.invuln, 0.3);
+    this.dir = dirOf(a);
+  }
+  guard(r, combat) {
+    const v = V.guard(r);
+    this.shield = v.absorb; this.shieldT = v.dur; this.shieldTier = this.vt('guard'); sfx('coin');
+    combat.ring(this.x, this.y - 14, 22 + this.shieldTier * 4, '#cf8c4a', '#ffffff');
+  }
+
+  /* ---------------- Arctic Magic actives ---------------- */
+  blizzard(r, combat) {
+    this.castT = 0.35;
+    const v = V.blizzard(r), tier = this.vt('blizzard');
+    const freeze = v.freeze + V.deepfreeze(this.rank('deepfreeze'));
+    this.warm(combat.hitCircle(this.x, this.y - 10, v.rad, this.power * v.dmg, 60, { stun: freeze, frost: true, stunBonus: this.stunBonus() }));
+    combat.ring(this.x, this.y - 6, v.rad, '#d8eeff', '#6fb8f0');
+    combat.burst(this.x, this.y - 12, ['#ffffff', '#d8eeff', '#9fdcff'], 10 + tier * 14, 70 + tier * 30, 40, 0.6 + tier * 0.15);
+    if (tier >= 2) combat.iceSpikes(this.x, this.y, v.rad * 0.85, 8 + tier * 4);
+    if (tier === 3) { combat.ring(this.x, this.y - 6, v.rad * 0.6, '#ffffff', '#9fdcff'); combat.flash(0.3, '200,235,255'); }
+    combat.shake(2 + tier); sfx('freeze', 1 + tier * 0.15);
+  }
+  beam(r, combat, world, aimAt) {
+    this.beamT = V.beam(r).dur; this.beamTick = 0; this.beamTier = this.vt('beam'); sfx('charge');
+    this.beamAng = this.aimAngle(combat, 170, aimAt);
+  }
+  hail(r, combat, world, aimAt) {
+    this.castT = 0.3;
+    const v = V.hail(r);
+    let tx, ty;
+    const t = combat.nearest(this.x, this.y, 220);
+    if (aimAt) { tx = aimAt.x; ty = aimAt.y + 12; } else if (t) { tx = t.x; ty = t.y; } else { tx = this.x + Math.cos(ANG[this.dir]) * 70; ty = this.y + Math.sin(ANG[this.dir]) * 70; }
+    combat.hailstorm(tx, ty, v.dur, this.power * v.dmg, this.stunBonus(), (n) => this.warm(n), this.vt('hail'), v.rad);
+  }
+  sentry(r, combat) {
+    const a = ANG[this.dir], v = V.sentry(r);
+    sfx('magic');
+    combat.addSentry(this.x + Math.cos(a) * 18, this.y + Math.sin(a) * 10 + 4, Math.round(v.hp + this.maxHp * 0.25), this.power * v.dmg, this.stunBonus(), this.vt('sentry'));
+  }
+
+  // Forgiving movement: when blocked, slide sideways up to 6px to slip past corners and rails.
+  tryMove(dx, dy, world, onIce) {
+    if (!dx && !dy) return;
+    if (this.noclip) { this.x = Math.max(30, Math.min((world.W || 1e6) - 30, this.x + dx)); this.y = Math.max(30, Math.min((world.H || 1e6) - 30, this.y + dy)); return; } // /noclip
+    const nx = this.x + dx, ny = this.y + dy;
+    if (!world.hitBox(nx, ny, 5, 3, this.x, this.y)) { this.x = nx; this.y = ny; return; }
+    const step = Math.hypot(dx, dy);
+    for (let off = 1; off <= 10; off++)
+      for (const s of [1, -1]) {
+        const px = dx ? 0 : off * s, py = dy ? off * s : 0;
+        if (!world.hitBox(this.x + px, this.y + py, 5, 3, this.x, this.y) && !world.hitBox(nx + px, ny + py, 5, 3, this.x, this.y)) {
+          const k = Math.min(1, step / off);
+          this.x += dx + px * k; this.y += dy + py * k;
+          return;
+        }
+      }
+    if (dx) this.vx = onIce ? -this.vx * 0.3 : 0;
+    if (dy) this.vy = onIce ? -this.vy * 0.3 : 0;
+  }
+
+  decayTrail(dt) {
+    for (const t of this.trail) t.t -= dt;
+    this.trail = this.trail.filter((t) => t.t > 0);
+  }
+
+  hurt(dmg, sx, sy, combat) {
+    if (this.god) { if (!(this.invuln > 0)) { combat.number(this.x, this.y - 40, 0, '#9fdcff'); this.invuln = 0.4; } return false; } // /god
+    if (this.invuln > 0 || this.dead || this.dashT > 0 || this.rollT > 0) return false;
+    let d = Math.max(1, Math.round(dmg - this.armorTotal()));
+    // Jolly Grit: melee Santa is tougher (and tougher still mid-twirl)
+    if (this.path === 'crunch') d = Math.max(1, Math.round(d * (this.twirlT > 0 ? 0.375 : 0.75)));
+    if (this.shield > 0) {
+      const ab = Math.min(this.shield, d);
+      this.shield -= ab; d -= ab;
+      combat.ring(this.x, this.y - 14, 18, '#cf8c4a', '#ffffff');
+      if (d <= 0) { this.invuln = 0.3; return true; }
+    }
+    this.hp -= d;
+    this.invuln = 0.7; this.flash = 0.12;
+    sfx('hurt');
+    const a = Math.atan2(this.y - sy, this.x - sx);
+    this.vx += Math.cos(a) * 160; this.vy += Math.sin(a) * 160;
+    this.lastHit = { d, age: 0, kx: Math.cos(a) * 160, ky: Math.sin(a) * 160, combat };
+    this.sqx = 1.2; this.sqy = 0.85;
+    combat.number(this.x, this.y - 40, d, '#ff6b5e');
+    combat.shake(3);
+    if (this.hp <= 0) { this.hp = 0; this.dead = true; }
+    return true;
+  }
+
+  draw(ctx, cx, cy, t) {
+    const suit = (this.art.suits && this.art.suits[this.path || 'classic']) || null;
+    const art = suit ? { ...this.art, santa: suit.set, santaFlash: suit.flash } : this.art;
+    for (const tr of this.trail) {
+      ctx.globalAlpha = Math.max(0, tr.t) * 1.6;
+      ctx.drawImage(art.santaFlash[tr.dir][1], Math.round(tr.x - cx - 12), Math.round(tr.y - cy - 35));
+    }
+    ctx.globalAlpha = 1;
+    const sx = Math.round(this.x - cx), sy = Math.round(this.y - cy), z = Math.round(this.z || 0);
+    if (z > 2) { const w = Math.round(art.shadowS.width * (1 - z / 40)); ctx.drawImage(art.shadowS, sx - w / 2, sy - 3, w, art.shadowS.height); }
+    else ctx.drawImage(art.shadowS, sx - art.shadowS.width / 2, sy - 3);
+    if (this.dead) { ctx.globalAlpha = 0.6; ctx.drawImage(art.santa.down[1], sx - 12, sy - 29); ctx.globalAlpha = 1; return; }
+    const frames = this.flash > 0 ? art.santaFlash[this.dir] : art.santa[this.dir];
+    const ph = Math.floor(this.anim) % 4;
+    if (this.rollT > 0) {
+      // tumble: spin the sprite once around its middle
+      const p = 1 - this.rollT / (this.rollMax || ROLL_T), side = Math.cos(this.rollAng) < 0 ? -1 : 1;
+      ctx.save();
+      ctx.translate(sx, sy - 14 - z);
+      ctx.rotate(side * p * Math.PI * 2);
+      ctx.scale(this.sqx, this.sqy);
+      ctx.drawImage(frames[1], -12, -18);
+      ctx.restore();
+      return;
+    }
+    const f = this.moving ? frames[ph] : frames[1];
+    // walking bobs on every other frame; standing still, Santa breathes slowly
+    const bob = this.moving ? (ph % 2 === 1 ? -1 : 0) : Math.sin(t * 2.2) > 0.6 ? -1 : 0;
+    const blink = this.invuln > 0 && this.flash <= 0 && this.dashT <= 0 && Math.floor(this.invuln * 16) % 2 === 0;
+    const caneBehind = this.attackT > 0 && Math.sin(this.attackAng) < -0.3;
+    if (caneBehind) this.drawSwing(ctx, sx, sy - 15);
+    if (this.beamT > 0 && Math.sin(this.beamAng) < -0.3) this.drawBeam(ctx, sx, sy, t);
+    ctx.globalAlpha = blink ? 0.45 : 1;
+    if (Math.abs(this.sqx - 1) > 0.02 || Math.abs(this.sqy - 1) > 0.02) {
+      // squash & stretch around his feet
+      ctx.save(); ctx.translate(sx, sy); ctx.scale(this.sqx, this.sqy); ctx.drawImage(f, -12, -35 + bob); ctx.restore();
+    } else ctx.drawImage(f, sx - 12, sy - 35 + bob);
+    ctx.globalAlpha = 1;
+    if (this.attackT > 0 && !caneBehind) this.drawSwing(ctx, sx, sy - 15);
+    if (this.beamT > 0 && Math.sin(this.beamAng) >= -0.3) this.drawBeam(ctx, sx, sy, t);
+    if (this.twirlT > 0) {
+      // the spin grows with mastery: a longer trail, then two canes, then a whirlwind
+      const tier = this.vt('twirl'), a = this.age2 = (this.age2 || 0) + 0.3;
+      const len = 8 + tier * 6, rad = 20 + tier * 3;
+      for (let i = 0; i < len; i++) {
+        const aa = a - i * 0.25, x = Math.round(sx + Math.cos(aa) * rad), y = Math.round(sy - 12 + Math.sin(aa) * rad * 0.66);
+        ctx.fillStyle = i % 2 ? 'rgba(216,67,59,0.85)' : 'rgba(255,255,255,0.9)';
+        ctx.fillRect(x - 1, y - 1, 2 + (tier >= 2 ? 1 : 0), 2 + (tier >= 2 ? 1 : 0));
+      }
+      const canes = tier >= 2 ? [0, Math.PI] : [0];
+      for (const o of canes) { ctx.save(); ctx.translate(sx + Math.cos(a + o) * 8, sy - 14 + Math.sin(a + o) * 5); ctx.rotate(a + o + Math.PI / 2); ctx.drawImage(art.cane, -3, -22); ctx.restore(); }
+      if (tier === 3) for (let i = 0; i < 10; i++) { const aa = a * 1.4 + i * 0.63; ctx.fillStyle = 'rgba(230,240,255,0.7)'; ctx.fillRect(Math.round(sx + Math.cos(aa) * (rad + 10)), Math.round(sy - 8 + Math.sin(aa) * (rad + 10) * 0.5), 2, 1); }
+    }
+    if (this.castT > 0) {
+      const a = ANG[this.dir], hx = sx + Math.cos(a) * 9, hy = sy - 16 + Math.sin(a) * 5;
+      ctx.fillStyle = 'rgba(190,235,255,0.9)'; ctx.fillRect(Math.round(hx) - 2, Math.round(hy) - 2, 4, 4);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2);
+    }
+    if (this.shield > 0) {
+      // a ring of crumbs, then a double ring, then a gingerbread dome with icing when mastered
+      const tier = this.shieldTier || 0;
+      if (tier >= 2) { ctx.fillStyle = tier === 3 ? 'rgba(207,140,74,0.35)' : 'rgba(207,140,74,0.22)'; for (let k = -19; k <= 19; k += 2) { const w = Math.round(15 * Math.sqrt(1 - (k / 20) ** 2)); ctx.fillRect(sx - w, sy - 16 + k, w * 2, 2); } }
+      ctx.fillStyle = Math.floor(t * 8) % 2 ? '#cf8c4a' : '#f0c08a';
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 + t; ctx.fillRect(Math.round(sx + Math.cos(a) * 15), Math.round(sy - 16 + Math.sin(a) * 19), 2, 2); }
+      if (tier >= 1) { ctx.fillStyle = '#8a5030'; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 - t; ctx.fillRect(Math.round(sx + Math.cos(a) * 18), Math.round(sy - 16 + Math.sin(a) * 22), 2, 2); } }
+      if (tier === 3) { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; ctx.fillRect(Math.round(sx + Math.cos(a) * 12), Math.round(sy - 16 + Math.sin(a) * 15 + (i % 2 ? 1 : -1)), 1, 1); } }
+    }
+  }
+
+  // a thin teal ray at first; with mastery it widens into a full shimmering aurora
+  drawBeam(ctx, sx, sy, t) {
+    const tier = this.beamTier || 0, a = this.beamAng, x0 = sx + Math.cos(a) * 8, y0 = sy - 16 + Math.sin(a) * 4;
+    const cols = ['#7fe9ff', '#7dffb0', '#ff9ad8'].slice(0, 1 + Math.min(2, tier));
+    const len = 140 + tier * 15;
+    for (let i = 0; i < len; i += 2) {
+      const w = 2 + tier + Math.round(Math.sin(i * 0.2 + t * 30) * (1 + tier * 0.5));
+      const x = Math.round(x0 + Math.cos(a) * i), y = Math.round(y0 + Math.sin(a) * i);
+      if (tier === 3) { ctx.fillStyle = 'rgba(125,255,176,0.18)'; ctx.fillRect(x - w, y - w, w * 2, w * 2); }
+      ctx.fillStyle = cols[Math.floor(i / 6 + t * 20) % cols.length];
+      ctx.fillRect(x - (w >> 1), y - (w >> 1), w, w);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, 1, 1);
+      if (tier >= 2 && (i + Math.floor(t * 60)) % 22 === 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + Math.round(Math.sin(i + t * 9) * 6), y + Math.round(Math.cos(i + t * 7) * 6), 1, 1); }
+    }
+  }
+
+  drawSwing(ctx, sx, sy) {
+    const p = Math.min(1, 1 - this.attackT / 0.22);
+    const half = this.combo === 2 && this.path === 'crunch' ? 1.4 : 1.1;
+    const a = this.attackAng - half + 2 * half * p;
+    for (let i = 0; i < 10; i++) {
+      const aa = this.attackAng - half + 2 * half * p * (i / 9);
+      const x = Math.round(sx + Math.cos(aa) * 20), y = Math.round(sy + Math.sin(aa) * 16);
+      ctx.fillStyle = i % 2 ? 'rgba(216,67,59,0.8)' : 'rgba(255,255,255,0.85)';
+      ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    ctx.save();
+    ctx.translate(sx + Math.cos(a) * 6, sy + Math.sin(a) * 4);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.drawImage(this.art.cane, -3, -22);
+    ctx.restore();
+  }
+}
