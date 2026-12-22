@@ -166,6 +166,8 @@ export class Intro {
     ];
     this.ci = 0; this.at = 0; this.held = new Set(); this.waiting = null;
   }
+  // the epilogue: the same study, the fire built up again, a quarter to four, Santa at his desk
+  static epilogue(art) { const e = new Intro(art); e.epi = true; e.t = 5; return e; }
   skip() { if (!this.done) { this.done = true; this.t = END; this.waiting = null; } }
   // the story pauses at the end of each caption until the player presses Next
   next() { if (this.waiting) { this.waiting = null; this.at0 = this.at; } }
@@ -183,6 +185,7 @@ export class Intro {
   }
   // where Santa is and what he is doing, from the clock
   santa(t) {
+    if (this.epi) return { mode: 'stand', x: 282, y: 166, dir: 'right' };
     if (t < 37.2) return { mode: 'sit' };
     if (t < 38.6) return { mode: 'stand', x: 186, y: 178, dir: 'right' };
     if (t < 40.4) { const u = ease(seg(t, 38.6, 40.4)); return { mode: 'run', x: lerp(186, 300, u), y: lerp(178, 170, u), dir: 'right' }; }
@@ -194,7 +197,7 @@ export class Intro {
     return null;
   }
   creature(t) {
-    if (t < 22.5) return null;
+    if (this.epi || t < 22.5) return null;
     const a = clamp01((t - 22.5) / 1.5);
     if (t < 24) return { x: 232, y: 166, o: { ph: 0, alpha: a, stoop: 0.1 } };
     if (t < 28.5) { const u = seg(t, 24, 28.5); return { x: lerp(232, 292, u), y: lerp(166, 168, u), o: { ph: t * 4.2, stride: 0.9, stoop: 0.15 } }; }
@@ -209,7 +212,7 @@ export class Intro {
     g.imageSmoothingEnabled = false;
     g.drawImage(this.room, 0, 0);
     // ---- clock hands: 11:58, midnight at 18.5-19s, then 12:01 at 41.5s
-    const mins = t < 18.5 ? -2 : t < 19 ? lerp(-2, 0, seg(t, 18.5, 19)) : t < 41.5 ? 0 : 1;
+    const mins = this.epi ? -495 : t < 18.5 ? -2 : t < 19 ? lerp(-2, 0, seg(t, 18.5, 19)) : t < 41.5 ? 0 : 1; // (-495: a quarter to four)
     const ma = (mins / 60) * Math.PI * 2, ha = ((12 * 60 + mins) / 720) * Math.PI * 2;
     line(g, 232, 46, 232 + Math.sin(ha) * 6, 46 - Math.cos(ha) * 6, 2, '#2b1d1d');
     line(g, 232, 46, 232 + Math.sin(ma) * 9, 46 - Math.cos(ma) * 9, 1, '#2b1d1d');
@@ -297,7 +300,8 @@ export class Intro {
       g.fillStyle = 'rgba(0,0,0,0.3)'; if (sa.mode !== 'jump') g.fillRect(Math.round(sa.x) - 8, Math.round(sa.y) - 1, 16, 3);
       g.drawImage(fr, Math.round(sa.x) - 12, Math.round(sa.y) - 35 + bob);
       g.globalAlpha = 1;
-      if (t >= 38.4 && t < 39.6) bubble(g, sa.x, sa.y - 40, 'HEY!');
+      if (t >= 38.4 && t < 39.6 && !this.epi) bubble(g, sa.x, sa.y - 40, 'HEY!');
+      if (this.epi) { letter(g, sa.x + 11, sa.y - 19 + Math.round(Math.sin(at * 1.3)), 2); }
     }
     // ---- snow blowing in once the window is open
     if (open) for (let i = 0; i < 40; i++) { const life = (at * 0.9 + i * 0.137) % 1, sx = 370 - life * (120 + (i % 7) * 25), sy = 60 + ((i * 29) % 50) + life * (40 + (i % 5) * 12) + Math.sin(at * 3 + i) * 3; g.fillStyle = `rgba(240,246,255,${(1 - life) * sw})`; g.fillRect(Math.round(sx), Math.round(sy), 1, 1); }
@@ -320,11 +324,11 @@ export class Intro {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(g.canvas, ox, oy, w, h);
     // fade in at the start and to white at the end
-    const fin = 1 - clamp01(t / 2.2), fout = clamp01((t - 55.2) / 1.2);
+    const fin = this.epi ? 1 - clamp01(at / 2.2) : 1 - clamp01(t / 2.2), fout = this.epi ? 0 : clamp01((t - 55.2) / 1.2);
     if (fin > 0) { ctx.fillStyle = `rgba(5,4,10,${fin})`; ctx.fillRect(0, 0, VW, VH); }
     if (fout > 0) { ctx.fillStyle = `rgba(240,246,255,${fout})`; ctx.fillRect(0, 0, VW, VH); }
     // the caption
-    const cap = INTRO_LINES.find((l) => t >= l.t0 && t < l.t1);
+    const cap = this.epi ? null : INTRO_LINES.find((l) => t >= l.t0 && t < l.t1);
     if (cap && fout < 0.5) {
       const a = this.waiting === cap ? 1 : Math.min(1, (t - cap.t0) * 3, (cap.t1 - t) * 3);
       caption(ctx, VW, Math.min(VH - 8, oy + h + 6), cap, a);

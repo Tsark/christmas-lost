@@ -173,6 +173,7 @@ data += strings(J('world.js'), [
     (r'^  // rune waystones', 'Signs, campfires and other things to read in the world'),
     (r'^  // open-ground clutter', '-'),
     (r'^  /\* -+ secret places', 'Secret places'),
+    (r"^  /\* -+ Peter's house", "Peter's house"),
     (r'^  /\* -+ ground chunk renderer', '-'),
 ])
 data += strings(J('intro.js'), [(r'^export const INTRO_LINES', 'Opening cutscene: captions'), (r'^const END', '-')])

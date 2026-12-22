@@ -99,6 +99,7 @@ const VERSES = [
   ['A lantern-keeper\'s mark: three lines and a little flame.', 'Beneath it, in fresh charcoal: "Lit. - M."'],
   ['Runes glow on a weathered waystone:', '"Walk the last mile together, or wait for the one behind you."'],
   ['Runes glow on a weathered waystone:', '"Turn your mittens inside out on this road." Nobody remembers why. Everybody does it.'],
+  ['An old warning, carved deep and worn almost smooth:', '"When grief has nowhere left to go, it grows horns. Leave a lamp in the window. It is only looking for the way home."'],
 ];
 
 const IGLOO_KNOCKS = [
@@ -116,7 +117,7 @@ const PLACE_TEXT = {
   'Shrine of the North Wind': ['The Shrine of the North Wind. Ribbons are tied to every rune, each with a name written on it, very small.', 'Runes spiral around the altar stone: "Ask the wind what it carries. It will say: voices, and nothing you can hold."'],
   'The Aurora Altar': ['The Aurora Altar. Mittens and scarves are folded neatly on the stone. A card is tucked beneath them:', '"For the Grandmothers. It is a long walk home."'],
   'The Frozen Falls': ['The Frozen Falls. The water stopped mid-tumble, every drop locked in place.', 'Gold coins are frozen inside the ice, glittering. Not one of them is going anywhere.', 'Lower down, names are scratched into the ice wall, each as high as a child could reach. Some of them climb, winter after winter.'],
-  'Bellhollow Chapel': ['Bellhollow Chapel. The door is unlocked and a fire burns low in the hearth.', 'A note on the pew: "Took the children sledding. Soup is on the stove. Help yourself, traveler."', 'Chairs of every kind crowd the long table, carried here from every house in the valley. One has a ribbon tied to it. Nobody sits in that one.'],
+  'Bellhollow Chapel': ['Bellhollow Chapel. The door is unlocked and a fire burns low in the hearth.', 'A note on the pew: "Took the children sledding. Soup is on the stove. Help yourself, traveler."', 'Chairs of every kind crowd the long table, carried here from every house in the valley. One has a ribbon tied to it. Nobody sits in that one.', 'Carved over the hearth, very old: a tall horned shape kneeling in the snow, and a man kneeling beside it. They are the same height.'],
   'The Old Stones': ['Ancient runes glow faintly on the stones. Most are worn away, but one line remains:', '"What the heart has lost, the hands try to buy."'],
   'The Whispering Stones': ['The stones whisper when the wind blows through them. Runes ring the circle:', '"A light that is always on is never looked at."'],
   'The Ember Ring': ['A ring of warm stones. The snow melts wherever it touches them. The runes read:', '"Sweetness shared is a feast. Sweetness hoarded is only sugar."'],
@@ -131,13 +132,14 @@ const KNOCKS = [
   ['"Shh. We\'re keeping the Quiet Hour, Santa. Grandma\'s halfway through the one about the bear who learned to whistle. Come back after the bells?"'],
   ['"Is it time for the Long Table already? Oh! It\'s you. Tell Mrs. Claus we\'re bringing the good chairs this year."'],
   ['A sleepy voice: "If it\'s about the lantern, Marit already lit it. Twice."'],
+  ['An old woman\'s voice, through the door: "My grandmother saw one, the winter her brother was lost. Tall as a tree, with horns like a stag. She said it wasn\'t angry. She said it was looking for someone."'],
 ];
 
 // noticeboards in the villages and the mine, carved posts at camps and landmarks
 const BOARDS = {
   'Hollyberry Village': ['Notices, pinned under a little roof of bark:', '"LOST: one sled dog\'s patience. Last seen during the snowball war. - Gus"', '"The Long Table is at Bellhollow this year. Bring a chair. Bring two if you can carry them."', '"Will trade a tin of gingersnaps for an afternoon re-tarring sled runners."'],
   'Pinecone Hollow': ['Notices, pinned under a little roof of bark:', '"The Quiet Hour is kept from the first star until the bells. No hammering. No sawing. The grandmothers are talking."', '"Choir practice for the Long Night: everyone who can carry a tune, and everyone who can\'t."', '"FOUND: a mitten. Small, red, a P stitched on the cuff. Ask at the third house."'],
-  'Lantern Row': ['The keepers\' board, in tidy handwriting:', '"Rota. Odile: the north posts. Fen: the bridge. Little Marit: the first lantern only (she insists)."', '"Light one, leave one. A lantern you find out is a lantern you light."', '"At the Row: lamp oil, 2 cookies. Wicks, 1 cookie. Directions, free. Company, also free."'],
+  'Lantern Row': ['The keepers\' board, in tidy handwriting:', '"Rota. Odile: the north posts. Fen: the bridge. Little Marit: the first lantern only (she insists)."', '"Light one, leave one. A lantern you find out is a lantern you light."', '"At the Row: lamp oil, 2 cookies. Wicks, 1 cookie. Directions, free. Company, also free."', '"On the longest nights, if you hear weeping in the woods: leave a lantern lit. It is only somebody\'s father, lost."'],
   'Glimmer Mine': ['A board nailed beside the mine mouth:', '"GLIMMERSTONE ONLY. Lanterns run on light, not gold." Someone has underlined it twice, recently.', '"Shift ends when the song ends. Nobody leaves a song half-sung."'],
 };
 const POSTS = {
@@ -1176,6 +1178,51 @@ export function buildWorld() {
     }
   }
 
+  /* ---------- Peter's house (own random stream; laid in last so nothing else moves) ----------
+     A dark house a little way off the road to the ice cave. Nothing here explains itself: the
+     player only understands it after the ending. */
+  let peterHouse = null;
+  {
+    const R7 = rng(1224), t = trails.find((tr) => tr.dest.id === 'cave');
+    const fits = (x, y, r) => {
+      for (let k = 0; k < 20; k++) {
+        const a = (k / 20) * Math.PI * 2;
+        for (const f of [0, 0.6, 1]) {
+          const px = x + Math.cos(a) * r * f, py = y + Math.sin(a) * r * f * 0.85;
+          if (riverV(px, py) > -0.6 || lakeV(px, py) > -0.5 || isHigh(px, py) || faceDepth(px, py) || trailV(px, py) > -0.6 || bridgeAt(px, py)) return false;
+        }
+      }
+      return !inPlace(x, y, r + 40) && secrets.every((z) => Math.hypot(z.x - x, z.y - y) > z.r + r + 60);
+    };
+    for (let k = 0; k < 300 && !peterHouse; k++) {
+      const i = Math.floor(t.pts.length * (0.35 + R7() * 0.4)), q = t.pts[i], n = t.pts[Math.min(t.pts.length - 1, i + 1)];
+      const dx = n[0] - q[0], dy = n[1] - q[1], L = Math.hypot(dx, dy) || 1, side = R7() < 0.5 ? 1 : -1, off = 150 + R7() * 60;
+      const x = q[0] - (dy / L) * off * side, y = q[1] + (dx / L) * off * side;
+      if (fits(x, y, 120)) peterHouse = { x: Math.round(x), y: Math.round(y) };
+    }
+    if (peterHouse) {
+      const { x, y } = peterHouse, ins = (spr, px, py) => {
+        const p = add(spr, px, py); props.pop();
+        let lo = 0, hi = props.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (props[m].y < p.y) lo = m + 1; else hi = m; }
+        props.splice(lo, 0, p); return p;
+      };
+      for (let i = props.length - 1; i >= 0; i--) { const p = props[i]; if (!p.present && Math.hypot(p.x - x, (p.y - y) * 1.15) < 130) props.splice(i, 1); }
+      for (let i = circles.length - 1; i >= 0; i--) { const q = circles[i]; if (Math.hypot(q.x - x, (q.y - y) * 1.15) < 130) circles.splice(i, 1); }
+      F.open.stamp(x, y, 110, 40);
+      const hut = art.darkHut;
+      ins(hut, x, y - 20); rect(x - hut.w / 2 + 6, y - 20 - 34, x + hut.w / 2 - 6, y - 20);
+      interact.push({ x, y: y - 8, r: 30, label: 'Look', text: ['A small house a little way off the road. No smoke from the chimney. No light in any window.', 'Snow has drifted against the door. Nobody has shovelled the step.'] });
+      ins(art.gloves, x + 22, y - 12);
+      interact.push({ x: x + 22, y: y - 6, r: 16, label: 'Look', text: ['Two baseball gloves on the porch step, stiff with frost: a big one, and a small one tucked inside it.', 'The small one is worn almost through. Its stitching is coming loose.'] });
+      ins(art.oldBike, x - 70, y + 14); circ(x - 70, y + 12, 8);
+      interact.push({ x: x - 70, y: y + 20, r: 22, label: 'Look', text: ["A boy's bicycle leans against the fence, a crooked gold P painted on the frame.", 'The pedals are gone. They must have worn right through.'] });
+      ins(art.strawTarget, x + 74, y + 26); circ(x + 74, y + 24, 7);
+      interact.push({ x: x + 74, y: y + 32, r: 22, label: 'Look', text: ['A straw target, stuck all over with arrows.', 'One of them is right in the middle. Most of them are not.'] });
+      for (let k = 0; k < 7; k++) { const fx = x - 100 + k * 16; ins(art.fence, fx, y + 40); }
+    }
+  }
+
   /* ---------- ground chunk renderer ---------- */
   const PAL = {
     snow: col('#edf2f8'), snowB: col('#f2f6fa'), snowS: col('#e6ecf4'), speck: col('#dae2ec'), spark: col('#ffffff'),
@@ -1347,7 +1394,7 @@ export function buildWorld() {
 
   const start = dests.find((d) => d.id === 'workshop').start;
   return {
-    W: WW, H: WH, props, fgTrees: [], maxPropH, zones, hub, lights, smokes, interact, dests, pois, caches, presents, secrets,
+    W: WW, H: WH, props, fgTrees: [], maxPropH, zones, hub, lights, smokes, interact, dests, pois, caches, presents, secrets, peterHouse,
     zone: (id) => zones.find((z) => z.id === id),
     // a guardian's arena or a secret boss's clearing
     bossZone: (id) => dests.find((d) => d.id === id && d.boss) || secrets.find((z) => z.id === id && z.boss),
@@ -1452,6 +1499,7 @@ function makeArt() {
     board: P.makeNoticeboard(), post: P.makeCarvedPost(), stall: P.makeStall(),
     keepsakes: Object.fromEntries(['mitten', 'reindeer', 'tin', 'runner', 'drawing', 'skate'].map((k) => [k, P.makeKeepsake(k)])),
     mittenHeap: P.makeMittenHeap(), firstSleigh: P.makeFirstSleigh(), wishStone: P.makeWishStone(),
+    darkHut: P.makeDarkHut(rng(1203), 104), oldBike: P.makeOldBike(), strawTarget: P.makeStrawTarget(), gloves: P.makeGloves(),
     campfire: P.makeCampfire(),
     workshop: P.makeWorkshop(R),
     cave: P.makeCave(rng(66)),

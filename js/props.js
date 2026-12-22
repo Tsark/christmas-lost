@@ -987,3 +987,51 @@ export function makeWishStone() {
   pb.outline(INK);
   return done(pb, 11, 25, 'deco');
 }
+
+/* ------------------------------------------------------------ Peter's house */
+// A house like the village huts, but dark: no fire, no lamps, nobody home.
+export function makeDarkHut(R, w) {
+  const hut = makeHut(R, w), c = document.createElement('canvas');
+  c.width = hut.img.width; c.height = hut.img.height;
+  const g = c.getContext('2d'); g.drawImage(hut.img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i] === 0xff && p[i + 1] === 0xd6 && p[i + 2] === 0x77) { p[i] = 0x1c; p[i + 1] = 0x24; p[i + 2] = 0x36; }
+    else if (p[i] === 0xe9 && p[i + 1] === 0xa8 && p[i + 2] === 0x3f) { p[i] = 0x14; p[i + 1] = 0x1a; p[i + 2] = 0x28; }
+  }
+  g.putImageData(d, 0, 0);
+  return { ...hut, img: c, windows: [], smoke: null, light: null };
+}
+// a boy's bicycle leaning on its stand, the pedals worn down to bare metal
+export function makeOldBike() {
+  const pb = new PixBuf(34, 22), F = K('#2d5fc0'), FD = K('#1f3f80'), T = K('#1f1a1c'), M = K('#a8adb8');
+  for (const cx of [7, 26]) { for (let a = 0; a < 6.28; a += 0.1) pb.set(Math.round(cx + Math.cos(a) * 5.5), Math.round(15 + Math.sin(a) * 5.5), T); pb.set(cx, 15, M); }
+  pb.line(7, 15, 15, 15, F); pb.line(15, 15, 24, 7, F); pb.line(7, 15, 12, 7, F); pb.line(12, 7, 24, 7, F); pb.line(24, 7, 26, 15, FD);
+  pb.line(12, 7, 11, 4, F); pb.rect(9, 3, 5, 1, T); // the saddle
+  pb.line(24, 7, 25, 3, M); pb.rect(23, 2, 5, 1, T); // handlebars
+  pb.rect(14, 14, 3, 3, M); pb.set(15, 18, M); // the crank, with no pedals left on it
+  pb.set(13, 9, K('#ffd36b')); pb.set(13, 10, K('#ffd36b')); // a little painted letter
+  pb.rect(0, 20, 34, 2, SND);
+  pb.outline(INK);
+  return done(pb, 17, 21, 'deco');
+}
+// a straw target, stuck all over with arrows (some in the middle, most not)
+export function makeStrawTarget() {
+  const pb = new PixBuf(26, 34), S = K('#d8b45a'), SD = K('#b08a3a'), L = K('#6a4028');
+  pb.thick(6, 33, 9, 18, 2, L); pb.thick(20, 33, 17, 18, 2, L);
+  pb.circle(13, 13, 11, S); for (let k = 0; k < 30; k++) pb.set(4 + ((k * 7) % 18), 4 + ((k * 5) % 18), SD);
+  pb.circle(13, 13, 7.5, K('#efe6d2')); pb.circle(13, 13, 5, K('#c4342e')); pb.circle(13, 13, 2.5, K('#ffd36b'));
+  pb.rect(2, 3, 22, 2, SN);
+  pb.outline(INK);
+  for (const [x, y] of [[13, 13], [6, 8], [19, 18], [9, 20], [21, 7]]) { pb.line(x, y, x + 4, y - 2, L); pb.set(x + 4, y - 2, K('#d8433b')); pb.set(x + 5, y - 3, K('#3f7a4a')); }
+  return done(pb, 13, 33, 'deco');
+}
+// two baseball gloves on the porch step: a big one, and a small worn one tucked inside it
+export function makeGloves() {
+  const pb = new PixBuf(18, 12);
+  pb.ellipse(8, 6, 7, 5, K('#6a4022')); pb.ellipse(8, 6, 5.5, 3.6, K('#8a5a30'));
+  pb.ellipse(11, 7, 4, 3, K('#a87048')); pb.set(11, 7, K('#5c3a27')); pb.set(10, 8, K('#5c3a27'));
+  pb.rect(1, 10, 16, 2, SND);
+  pb.outline(INK);
+  return done(pb, 9, 11, 'keepsake');
+}

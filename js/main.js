@@ -206,6 +206,12 @@ const dialog = {
     }
   },
 };
+// the hero's name, for gameplay text (the cutscenes stay Santa's story whoever you play)
+const HERO_NAMES = { santa: 'Santa', elf: 'the Elf', reindeer: 'the Reindeer', krampus: 'Krampus', yeti: 'the Yeti', snowman: 'the Evil Snowman' };
+const heroName = () => HERO_NAMES[player.char] || 'Santa';
+const HeroName = () => { const n = heroName(); return n[0].toUpperCase() + n.slice(1); };
+const heroHis = () => (!player.char || player.char === 'santa' || player.char === 'krampus' ? 'his' : 'their');
+const heroText = (s) => s.replace(/^\{N\}/, HeroName()).replace(/\{N\}/g, heroName()).replace(/\{his\}/g, heroHis());
 function setScene(kind) {
   game.scene = kind ? { kind, t: 0 } : null;
   document.body.classList.toggle('cine', !!kind || game.finale?.stage === 'end');
@@ -357,7 +363,7 @@ function startGame(cont, hero = 'santa') {
   refreshSkillUi();
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
   if (!s) startIntro();
-  else ui.banner('Welcome back, Santa');
+  else ui.banner(`Welcome back, ${heroName()}`);
 }
 // the opening cutscene plays first on a new game; Esc or the Skip button jumps ahead
 let intro = null;
@@ -373,10 +379,17 @@ function finishIntro() {
   $('nextIntro').classList.remove('on');
   music('overworld');
   game.fadeA = 1;
+  const santa = !player.char || player.char === 'santa';
   setTimeout(() => dialog.show([
-    'Thump. Santa lands in the soft, freshly fallen snow beneath the open window.',
-    'Deep claw tracks tear through the drifts, leading off into the dark forest.',
-    { who: 'Santa', text: "Whatever you are... those letters aren't yours to take." },
+    ...(santa ? [
+      'Thump. Santa lands in the soft, freshly fallen snow beneath the open window.',
+      'Deep claw tracks tear through the drifts, leading off into the dark forest.',
+      { who: 'Santa', text: "Whatever you are... those letters aren't yours to take." },
+    ] : [
+      `Thump. ${HeroName()} lands in the soft snow beneath the open window, close behind Santa.`,
+      'Deep claw tracks tear through the drifts, leading off into the dark forest.',
+      { who: 'Santa', text: 'Those letters are Christmas itself. Go! Follow those tracks, and I will be right behind you.' },
+    ]),
     input.touchMode
       ? 'Controls: drag on the left to move. Right-side buttons attack, roll, dash and use abilities. \u270B talks, i opens abilities, \u2630 pauses, and the map button shows where you have been.'
       : `Controls: ${shortKey('up')}${shortKey('left')}${shortKey('down')}${shortKey('right')} to move, click or ${shortKey('attack')} to attack, ${shortKey('roll')} to roll, ${shortKey('dash')} to dash, ${shortKey('act')} to interact, ${shortKey('map')} for the map, ${shortKey('menu')} for abilities, ${shortKey('chat')} to chat, Esc for the menu.`,
@@ -641,7 +654,7 @@ function renderInventory() {
   if (invPick && invPick.from === 'bag' && player.bag[invPick.i] !== invPick.id) invPick = null;
   if (invPick && invPick.from === 'worn' && player.gear[invPick.slot] !== invPick.id) invPick = null;
   if (!invPick) {
-    info.innerHTML = '<h3>Santa\'s bag</h3><p>Pick something to see what it does. Gear turns up on foes, in caches and presents, from the guardians, and at the trading post in the clearing.</p>';
+    info.innerHTML = '<h3>Your bag</h3><p>Pick something to see what it does. Gear turns up on foes, in caches and presents, from the guardians, and at the trading post in the clearing.</p>';
     return;
   }
   if (invPick.from === 'potion') {
@@ -1048,21 +1061,29 @@ function onKill(e) {
     setTimeout(() => dialog.show([
       'The creature crumbles into a pile of smoking coal.',
       { who: 'Santa', text: 'An elf... made of coal? Something out here is turning Christmas wishes rotten.' },
-      `Santa feels a surge of Christmas spirit: he's reached level 2 and earned 2 ability points!`,
-      `${how} to open the ability menu, choose Santa's path and spend his points. Then follow the claw tracks to the ice cave.`,
+      `${HeroName()} feels a surge of Christmas spirit: level 2, and 2 ability points!`,
+      player.char === 'santa' || !player.char ? `${how} to open the ability menu, choose Santa's path and spend his points. Then follow the claw tracks to the ice cave.` : `${how} to open the ability menu and spend the points. Then follow the claw tracks to the ice cave.`,
     ]), 600);
   }
 }
 
 // What Santa sees when he lays a hand on the door: the night in the cave, and the creature's memories.
 function visionLines() {
+  // Santa only sees and hears: the ice shows him the cave, and what the creature screams
+  const born = (i) => () => { const s = game.scene; if (s) s.born = [...(s.born || []), { i, t0: s.t }]; sfx('roar', 0.6 + i * 0.1); combat.shake(4); };
+  const C = 'The creature';
   return [
-    { text: 'Santa presses a gloved hand to the frost... and the ice shows him what happened inside.', scene: 'tear' },
-    'The creature crouches over the stolen letters, tearing them open one by one. It doesn\'t read them. It is searching for just one.',
-    { text: 'With every letter it rips apart, it pictures what a child must surely want: something bright, something expensive, something grand.', scene: 'born' },
-    'And its grief makes them real. A glowing phone. A mirror. A laptop. A sportscar. A mountain of chocolate. A heap of money.',
-    'The six things lumber out into the night, and a wall of ice seals the cave behind them.',
-    { text: 'Then the creature goes still, and remembers... a boy on a bicycle, racing down a long hill, and a father running after him, laughing.', scene: 'bike' },
+    { text: 'Santa presses a gloved hand to the frost... and the ice shows him the cave beyond.', scene: 'tear' },
+    'The creature crouches over a heap of letters, ripping them open one after another. It barely glances at each before flinging it away.',
+    { who: C, text: 'Not this one... not this one... NOT THIS ONE!', scene: 'shout' },
+    { who: C, text: 'A PHONE! That\'s what he wanted, isn\'t it? They all have one! He wanted a PHONE!', on: born(0) },
+    { who: C, text: 'Clothes! New clothes, and a MIRROR to stand in front of!', on: born(1) },
+    { who: C, text: 'A computer, like the other boys had! A LAPTOP!', on: born(2) },
+    { who: C, text: 'A car! A fast, shining car, the kind I could never afford!', on: born(3) },
+    { who: C, text: 'Sweets! Chocolate! MOUNTAINS of it!', on: born(4) },
+    { who: C, text: 'MONEY! He wanted money, and I never had enough of it! I never gave him ANYTHING!', on: born(5) },
+    'One by one, the things it screams climb up out of the torn paper and lumber out into the night. Behind the last of them, a wall of ice grinds shut.',
+    { text: 'Then the creature goes still, and the ice shows Santa something else... a boy on a bicycle, racing down a long hill, and a father running after him, laughing.', scene: 'bike' },
     { text: 'A straw target in the back yard. A small bow, drawn back with both arms shaking, and a father\'s hand steadying the arrow.', scene: 'bow' },
     { text: 'Long summer evenings. A ball arcing back and forth between them until it was too dark to see it.', scene: 'catch' },
     { text: 'The creature throws back its head and howls with rage and sorrow, until the whole mountain trembles.', scene: 'howl', on: () => { sfx('roar', 1.4); combat.shake(10); } },
@@ -1079,7 +1100,9 @@ function onDoor(it) {
       'A colossal door of ice seals the cave. The claw tracks end here.',
       ...vision,
       'Six empty keyholes glitter in the frost.',
-      { who: 'Santa', text: "Six keys, then. Whatever that creature has lost... I don't think it was ever letters." },
+      { who: 'Santa', text: "Horns, and claws, and a grief with nowhere left to go... I've heard this tale before. It comes back every few lifetimes, always on the longest nights." },
+      { who: 'Santa', text: 'The old folk of the North call it Krampus.' },
+      { who: 'Santa', text: "Six keys, then. Whatever that poor creature has lost... I don't think it was ever letters." },
       'Six terrible things now roam the forest, and each one guards a key. Coal elves prowl the trails.',
     ], () => {
       game.flags.sawDoor = true;
@@ -1196,7 +1219,8 @@ function endingLines() {
     { who: 'Krampus', text: 'That letter is the last thing he ever made. He never told me what he wanted for Christmas. He said it was a secret, between him and you.' },
     { who: 'Krampus', text: 'So I came for it. I ripped open every letter on your desk looking for his. And every time, I pictured what a child must want... something shiny. Something expensive. Something I could never have given him.' },
     { who: 'Santa', text: 'And those things walked out into the snow.' },
-    { who: 'Krampus', text: "I can't read it. I've tried. My eyes won't hold still on the page. Please... read it to me. Let me hear what he wanted, one more time." },
+    { who: 'Krampus', text: 'I thought... I thought I had never given him enough.' },
+    { who: 'Krampus', text: "And now I can't even read it. I've tried. My eyes won't hold still on the page. Please... read it to me. Let me hear what he wanted, one more time." },
     { text: 'Santa unfolds the letter, and reads it aloud.', on: () => { f.peter = true; } },
     { who: "Peter's letter", text: `"${PETER_LETTER}"`, scene: 'letter' },
     { text: 'For a long moment, the cave is silent.', scene: null },
@@ -1209,7 +1233,11 @@ function endingLines() {
     { text: 'Santa reaches into his sack, and draws out a set of bicycle pedals, a brand-new baseball glove, and three arrows fletched in red and green.', on: () => { k.giftsGiven = true; sfx('key'); combat.burst(k.x, k.y - 10, ['#f0c94e', '#ffffff', '#d8433b'], 40, 90, 40, 1.2); } },
     { who: 'Santa', text: 'These were always meant for your house. Ride his hill. Throw a ball into the long summer evening. Loose an arrow at the sky. You will find him in every one.' },
     { who: "Peter's father", text: '...Thank you, Santa.' },
-    'Outside, the snow keeps falling. Far away, the workshop lights are still burning: there are letters left to read, and Christmas morning is coming.',
+    'Outside, the snow keeps falling.',
+    { text: 'Back at the workshop, the fire has been built up again. The clock above the desk reads a quarter to four.', scene: 'study' },
+    'The letters the creature left behind are stacked on the desk, a little crumpled. Santa picks up the first one.',
+    { who: 'Santa', text: '"I\'ll get to them tomorrow"...' },
+    { who: 'Santa', text: 'No. Not tomorrow. Tonight. Every last one of them.' },
   ];
 }
 function finishGame() {
@@ -1245,7 +1273,7 @@ function rest(it) {
   game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
   resetEncounters();
   save();
-  dialog.show(it.text.slice(0, 1).concat(['Santa rests by the fire. Health restored. Progress saved.']));
+  dialog.show(it.text.slice(0, 1).concat([`${HeroName()} rests by the fire. Health restored. Progress saved.`]));
 }
 
 // Clears the elves currently on screen (they reappear, at home, the next time Santa comes near).
@@ -1411,7 +1439,7 @@ function onSecretDefeated(id, boss) {
   save();
   setTimeout(() => {
     if (dialog.open) return;
-    const lines = [{ who: 'Santa', text: BOSS_INFO[id].outro }];
+    const lines = [{ who: 'Santa', text: BOSS_INFO[id].outro }, ...(BOSS_INFO[id].outro2 ? [{ who: 'Santa', text: BOSS_INFO[id].outro2 }] : [])];
     if (fresh) lines.push(`A new hero has been unlocked: ${id === 'yeti' ? 'the Yeti' : 'the Evil Snowman'}.`);
     dialog.show(lines);
   }, 900);
@@ -1420,18 +1448,18 @@ function onSecretDefeated(id, boss) {
 function onSecretSpot(it) {
   player.rewarded = player.rewarded || {};
   if (it.secret === 'firstsleigh') {
-    if (player.rewarded.firstsleigh) { dialog.show(['The old sleigh sleeps in its ice. Its runners are gone: Santa is wearing them.']); return; }
+    if (player.rewarded.firstsleigh) { dialog.show([`The old sleigh sleeps in its ice. Its runners are gone: ${heroName()} is wearing them.`]); return; }
     player.rewarded.firstsleigh = true;
     const z = world.zone('firstsleigh');
     combat.dropItem(z.spot.x + 26, z.spot.y + 6, 'firstrunners');
     sfx('level', 0.8); combat.burst(z.spot.x, z.spot.y - 10, ['#ffd36b', '#ffffff', '#bfe9ff'], 30, 90);
-    dialog.show([...it.text, 'Santa works the runners free. They are light as a feather, and still warm somehow.']);
+    dialog.show([...it.text, `${HeroName()} works the runners free. They are light as a feather, and still warm somehow.`]);
     save();
     return;
   }
   if (it.secret === 'pond') {
     const first = !player.rewarded.pond;
-    if (player.cookies < 1) { dialog.show(['Santa has no cookies to toss. The star under the ice seems to wait patiently.']); return; }
+    if (player.cookies < 1) { dialog.show([`${HeroName()} has no cookies to toss. The star under the ice seems to wait patiently.`]); return; }
     player.cookies -= 1;
     const z = world.zone('pond');
     combat.burst(z.x, z.y, ['#ffe9a0', '#ffffff', '#bfe9ff'], 24, 70); sfx('magic', 0.8);
@@ -1440,10 +1468,10 @@ function onSecretSpot(it) {
       const id = ['crunch', 'reindeer', 'krampus', 'yeti'].includes(player.path) ? 'wishblade' : 'wishwand';
       combat.dropItem(z.x, z.y + 20, id);
       sfx('level', 0.8);
-      dialog.show(['Santa tosses a cookie onto the ice. It slides to the very middle, right above the sleeping star...', 'The ice glows from underneath. When the light fades, something lies on the ice that was not there before.']);
+      dialog.show([`${HeroName()} tosses a cookie onto the ice. It slides to the very middle, right above the sleeping star...`, 'The ice glows from underneath. When the light fades, something lies on the ice that was not there before.']);
     } else {
       player.hp = player.maxHp;
-      dialog.show([['The cookie slides across the ice. The star beneath it twinkles, just once.', 'The ice hums. Santa feels warm all the way through.', 'Somewhere far off, a child laughs in their sleep.'][Math.floor(Math.random() * 3)]]);
+      dialog.show([['The cookie slides across the ice. The star beneath it twinkles, just once.', `The ice hums. ${HeroName()} feels warm all the way through.`, 'Somewhere far off, a child laughs in their sleep.'][Math.floor(Math.random() * 3)]]);
     }
     save();
   }
@@ -1475,11 +1503,11 @@ function onKey(id) {
   save();
   const info = BOSS_INFO[id];
   const lines = [
-    `Santa picks up a key of carved ice. (${game.keys} of 6)`,
-    'A torn scrap of paper flutters out of the wreckage: part of a letter Krampus ripped apart without ever reading it.',
+    `${HeroName()} picks up a key of carved ice. (${game.keys} of 6)`,
+    'A torn scrap of paper flutters out of the wreckage: part of a letter that Krampus tore apart without ever reading it.',
     { who: info.scrap[1], text: `"${info.scrap[0]}"` },
     { who: 'Santa', text: info.reply },
-    info.reward,
+    heroText(info.reward),
   ];
   if (game.keys === 6) lines.push('All six keys! The ice cave is waiting.');
   dialog.show(lines);
@@ -1610,6 +1638,8 @@ function update(dt) {
 
   if (player.dead && game.state === 'play') {
     game.state = 'dead'; game.deadT = 0;
+    const dp = $('death').querySelectorAll('p');
+    if (dp.length > 1) { dp[0].textContent = `${HeroName()} falls in the snow...`; dp[1].textContent = `The spirit of Christmas lifts ${heroName() === 'Santa' ? 'him' : heroName()} back to ${heroHis()} feet.`; }
     $('death').classList.add('on');
     sfx('death');
   }
@@ -1781,8 +1811,10 @@ function sceneText(text, y, size, color, alpha) {
   ctx.globalAlpha = 1;
 }
 // full-screen scenes: the vision in the ice, the memories, and the end
+let epilogue = null;
 function drawScene() {
   const s = game.scene, t = s.t, a = Math.min(1, t * 2);
+  if (s.kind === 'study') { if (!epilogue) epilogue = Intro.epilogue(art); epilogue.at = t; epilogue.draw(ctx, VW, VH); return; }
   if (['bike', 'bow', 'catch'].includes(s.kind)) { drawFlashback(ctx, VW, VH, s.kind, t, a); return; }
   if (s.kind === 'letter') {
     // the three memories drift past while the letter is read
@@ -1826,6 +1858,23 @@ function drawScene() {
       ctx.drawImage(img, Math.round(x - (img.width * sc) / 2), Math.round(y - img.height * sc), Math.round(img.width * sc), Math.round(img.height * sc));
       ctx.globalAlpha = a;
     });
+  } else if (s.kind === 'shout') {
+    // the creature screams what it thinks he wanted, and each thing climbs out of the paper and walks away into the dark
+    const kx = VW * 0.28, ky = gy + 30, rage = (s.born || []).some((b) => t - b.t0 < 0.8);
+    drawKrampus(ctx, kx + (rage ? Math.sin(t * 50) * 2 : 0), ky, { dir: 1, t, pose: rage ? 'howl' : Math.floor(t * 1.5) % 2 ? 'raise' : 'read', anim: 0, letter: !rage, eyes: true, scale: 1.25 });
+    const set = [art.boss.phone, art.boss.mirror, art.boss.laptop, art.boss.car, art.boss.choco, art.boss.money];
+    const cols = ['127,233,255', '255,255,255', '255,90,90', '255,138,42', '201,122,58', '240,201,78'];
+    for (const b of s.born || []) {
+      const img = (set[b.i].right || set[b.i].left)[Math.floor(t * 3) % 2] || set[b.i].right[0], dt = t - b.t0;
+      const rise = Math.min(1, dt / 1.1), walk = Math.max(0, dt - 1.1);
+      const x = kx + 70 + walk * 55, y = ky + 6; // climbs up out of the paper, then walks off
+      if (x > VW + 80) continue;
+      const sc = Math.min(1, 66 / img.height), w = Math.round(img.width * sc), h = Math.round(img.height * sc * rise);
+      const g = ctx.createRadialGradient(x, y - h / 2, 0, x, y - h / 2, 46);
+      g.addColorStop(0, `rgba(${cols[b.i]},${0.32 * rise})`); g.addColorStop(1, `rgba(${cols[b.i]},0)`);
+      ctx.fillStyle = g; ctx.fillRect(x - 46, y - h / 2 - 46, 92, 92);
+      if (h > 0) ctx.drawImage(img, 0, 0, img.width, Math.max(1, Math.round(img.height * rise)), Math.round(x - w / 2), Math.round(y - h), w, h);
+    }
   } else {
     drawKrampus(ctx, cxp + shake, cyp, { dir: 1, t, pose: s.kind === 'howl' ? 'howl' : 'read', anim: 0, letter: s.kind === 'tear', eyes: true });
   }
