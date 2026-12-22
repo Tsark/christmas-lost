@@ -6,6 +6,7 @@
 import { PixBuf, col, hash2 } from './util.js';
 import { sfx } from './audio.js';
 import { rollItem } from './gear.js';
+import { lootBand } from './difficulty.js';
 
 const K = (h) => col(h);
 const O = K('#0e0d10'), ICE = K('#a9d4f0'), ICEL = K('#e3f3ff'), ICED = K('#5b94cd'), SNOW = K('#f1f5fa');
@@ -122,7 +123,7 @@ export class Cache {
     if (Math.random() < 0.35) loot.push('star');
     loot.forEach((k, i) => drop(k === 'cookie' ? undefined : k, i, loot.length));
     // and always a piece of gear
-    c.dropItem(this.x, this.y + 10, rollItem(2, 3));
+    c.dropItem(this.x, this.y + 10, rollItem(...lootBand(c.ctier || 0, 'cache')));
     c.events.push({ type: 'cache', id: this.id });
   }
   draw(ctx, cx, cy) {

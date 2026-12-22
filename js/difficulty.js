@@ -13,3 +13,35 @@ export function partyScale(partySize = 1) {
     bossDmg: (1 + 0.3 * extra) * (h ? 1.3 : 1),     // +30% boss damage per extra player
   };
 }
+
+/* Corruption. Each guardian that falls spreads Krampus' grief a little further: every foe in the
+   world is re-tuned for the next chapter. Within a chapter foes stay put, so each level, skill and
+   weapon makes Santa visibly stronger against them; when a guardian falls they jump to match the
+   next chapter. A Santa who out-levels the corruption by more than two levels pulls it up with him
+   (foes stay two levels behind), so grinding helps but never makes the game trivial. */
+export const TIER_LEVEL = [1, 4, 6, 8, 10, 12, 14];
+// roadside foes at every stage (tuned by simulated fights, see tools/balance-sim.js)
+export const FOE = { hp: 2.1, dmg: 3.0, xp: 1.8 };
+export const hpAt = (L) => Math.pow(1.16, L - 1);   // foe health for a foe of level L
+export const dmgAt = (L) => 1 + 0.19 * (L - 1);     // foe damage
+export function corruption(beaten, playerLevel) {
+  const tier = Math.max(0, Math.min(6, beaten || 0));
+  // each chapter's foes sit a level above where Santa is expected to arrive (a step up when it begins)
+  const base = TIER_LEVEL[tier] + (tier ? 1 : 0);
+  const level = Math.max(base, (playerLevel || 1) - 2);
+  return {
+    tier, level,
+    hp: FOE.hp * hpAt(level), dmg: FOE.dmg * dmgAt(level), xp: FOE.xp * (1 + 0.15 * (level - 1)), rawHp: hpAt(level),
+    extra: tier >= 2 ? 1 : 0,                             // bigger groups
+    elite: 0.05 * tier,                                   // chance each foe is a corrupted elite
+    // a boss tuned for this chapter grows with a Santa who has out-levelled it
+    catchUp: level > base ? { hp: hpAt(level) / hpAt(base), dmg: dmgAt(level) / dmgAt(base) } : { hp: 1, dmg: 1 },
+  };
+}
+// gear found in a more corrupted world is finer
+export function lootBand(tier, kind = 'foe') {
+  if (kind === 'cache') return [Math.min(4, 2 + Math.floor(tier / 3)), Math.min(5, 3 + Math.floor(tier / 2))];
+  if (kind === 'present') return [Math.min(4, 2 + Math.floor(tier / 3)), Math.min(5, 4 + Math.floor(tier / 3))];
+  if (kind === 'shop') return [Math.min(4, 1 + Math.floor(tier / 2)), Math.min(5, 2 + Math.ceil(tier / 2))];
+  return [[1, 2], [1, 3], [2, 3], [2, 4], [3, 5], [3, 5], [4, 5]][Math.min(6, tier)];
+}

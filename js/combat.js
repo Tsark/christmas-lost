@@ -4,6 +4,8 @@ import { sfx } from './audio.js';
 import { MOB_TYPES, familyType } from './mobs.js';
 import { LOOK } from './shots.js';
 import { rollItem, RARITY, GEAR } from './gear.js';
+import { hash2 } from './util.js';
+import { lootBand } from './difficulty.js';
 
 // Distance from a point to an enemy's body. Bosses use a box that matches their sprite;
 // everyone else is a circle around the middle of their body.
@@ -29,12 +31,28 @@ const AGGRO = 175;
 
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
+// corrupted elites: one twist each, so a stronger world brings new problems, not just bigger numbers
+export const AFFIXES = ['shield', 'swift', 'split', 'burning'];
+export const AFFIX_INFO = {
+  shield: { name: 'Shielded', color: '#7fd0ff' },   // shrugs off most damage unless stunned or just after it strikes
+  swift: { name: 'Swift', color: '#ffe066' },       // much faster, and quicker to strike
+  split: { name: 'Splitting', color: '#c98aff' },   // breaks into two smaller foes when beaten
+  burning: { name: 'Burning', color: '#ff6a2a' },   // leaves burning coals behind it
+};
+export function makeElite(e, affix) {
+  e.elite = true; e.affix = affix;
+  e.maxHp = e.hp = Math.round(e.hp * 1.8); e.dmg = Math.round(e.dmg * 1.2); e.xpMul = (e.xpMul || 1) * 2.5;
+}
+
 export class Enemy {
   constructor(type, x, y, enc, idx, scale) {
     const T = TYPES[type];
     Object.assign(this, { type, T, x, y, hx: x, hy: y, enc, idx });
-    this.maxHp = this.hp = Math.round(T.hp * scale);
-    this.dmg = Math.round(T.dmg * (1 + (scale - 1) * 0.85) * 0.85); // elves hit 15% softer
+    const sh = typeof scale === 'number' ? scale : scale.hp, sd = typeof scale === 'number' ? 1 + (scale - 1) * 0.85 : scale.dmg;
+    this.maxHp = this.hp = Math.round(T.hp * sh);
+    this.dmg = Math.round(T.dmg * sd * 0.85); // elves hit 15% softer
+    this.xpMul = typeof scale === 'number' ? 1 : scale.xp || 1;
+    scale = sh;
     this.state = 'idle'; this.t = Math.random() * 2; this.dir = Math.random() < 0.5 ? 'left' : 'right';
     this.kx = 0; this.ky = 0; this.flash = 0; this.slowT = 0; this.stunT = 0; this.frost = false;
     this.hot = 0; this.fl = 0; this.anim = Math.random() * 4; this.alertT = 0; this.wx = x; this.wy = y;
@@ -85,13 +103,17 @@ export class Combat {
     let raw = dmg * (0.9 + Math.random() * 0.2);
     if (e.stunT > 0 && opts.stunBonus) raw *= opts.stunBonus;
     if (e.onHit) { raw = e.onHit(raw, opts, this); if (raw <= 0) return; }
+    if (e.affix === 'shield' && e.state !== 'recover' && !(e.stunT > 0)) {
+      // its shield is up: most of the blow glances off (catch it just after it strikes, or stun it)
+      raw *= 0.25; this.burst(e.x, e.y - 14, ['#7fd0ff', '#ffffff'], 4, 50); sfx('freeze', 0.25);
+    }
     const d = Math.max(1, Math.round(raw));
     e.hp -= d; e.flash = 0.1;
     if (opts.leech) this.leeched = (this.leeched || 0) + d * opts.leech; // melee Santa heals from his hits
     sfx(e.vulnerable > 0 || d > 40 ? 'bigHit' : 'hit', 0.8);
     const k = e.boss || e.object ? 0 : e.T.big ? kb * 0.35 : kb;
     e.kx += Math.cos(ang) * k; e.ky += Math.sin(ang) * k * 0.8;
-    if (opts.stun) { e.stunT = Math.max(e.stunT, opts.stun * (e.boss ? 0.25 : e.T.big ? 0.7 : 1)); e.frost = !!opts.frost; if (e.state === 'windup' && !e.boss) e.state = 'chase'; }
+    if (opts.stun) { e.stunT = Math.max(e.stunT, opts.stun * (e.boss ? 0.25 : e.T.big ? 0.7 : 1) * (!e.boss && e.stunImm > 0 ? 0.4 : 1)); e.frost = !!opts.frost; if (e.state === 'windup' && !e.boss) e.state = 'chase'; }
     if (opts.slow) e.slowT = Math.max(e.slowT, opts.slow);
     this.number(e.x, (e.hitRect ? e.y - e.hitRect.h - (e.hitRect.lift || 0) : e.y - (e.T.big ? 40 : 30)), d, e.vulnerable > 0 ? '#ffb84d' : opts.frost ? '#bfe9ff' : '#fff1b0');
     this.burst(e.x, e.y - 10, opts.frost ? ['#d8eeff', '#8ec5f0'] : ['#2e2c33', '#4a4652', '#ff8a2a'], 6, 70);
@@ -99,6 +121,20 @@ export class Combat {
     if (e.hp <= 0) this.kill(e);
   }
 
+  coalPatch(x, y, dmg) {
+    this.groundFx.push({ x, y, t: 3, max: 3, tick: 0,
+      update(dt, pl, c, g) {
+        g.tick -= dt;
+        if (g.t > 2.6 || g.tick > 0) return; // a moment to see it land first
+        if (!pl.dead && Math.hypot(pl.x - g.x, (pl.y - g.y) * 1.4) < 13) { g.tick = 0.5; pl.hurt(dmg, g.x, g.y, c); }
+      },
+      draw(ctx, cx, cy, t, g) {
+        const x = Math.round(g.x - cx), y = Math.round(g.y - cy), a = Math.min(1, g.t / 0.6);
+        ctx.fillStyle = `rgba(40,20,20,${0.5 * a})`; ctx.fillRect(x - 8, y - 2, 16, 5);
+        for (let i = 0; i < 5; i++) { ctx.fillStyle = (Math.floor(t * 8) + i) % 3 ? `rgba(255,106,42,${a})` : `rgba(255,211,107,${a})`; ctx.fillRect(x - 7 + i * 3, y - 1 + (i % 2), 2, 2); }
+      },
+    });
+  }
   dropItem(x, y, id) { this.pickups.push({ kind: 'item', id, x, y: y + 4, z: 16, vz: 120, t: 0 }); }
   kill(e) {
     e.dead = true;
@@ -110,11 +146,19 @@ export class Combat {
     if (e.onDeath) e.onDeath(this);
     this.burst(e.x, e.y - 10, ['#2e2c33', '#1c1a20', '#4a4652', '#ff8a2a', '#ffd36b'], e.T.big ? 36 : 22, e.T.big ? 120 : 90, 200, 0.9);
     this.burst(e.x, e.y - 8, ['rgba(150,150,160,0.6)'], 8, 20, -20, 1.2);
+    if (e.affix === 'split') {
+      for (const s of [-1, 1]) {
+        const m = new Enemy(e.type, e.x + s * 12, e.y, null, 0, { hp: (e.maxHp / 1.8 / e.T.hp) * 0.45, dmg: e.dmg / e.T.dmg / 0.85 * 0.7, xp: (e.xpMul || 1) * 0.2 });
+        m.state = 'chase'; m.hx = e.hx; m.hy = e.hy; m.minion = true; m.kx = s * 120;
+        this.enemies.push(m);
+      }
+      this.burst(e.x, e.y - 10, ['#c98aff', '#ffffff'], 16, 90);
+    }
     if (!e.boss && !e.object) {
-      const n = e.T.big ? 2 + Math.floor(Math.random() * 2) : Math.random() < 0.55 ? (Math.random() < 0.3 ? 2 : 1) : 0;
+      const n = (e.elite ? 3 : 0) + (e.T.big ? 2 + Math.floor(Math.random() * 2) : Math.random() < 0.55 ? (Math.random() < 0.3 ? 2 : 1) : 0);
       for (let i = 0; i < n; i++) this.pickups.push({ x: e.x + (i - (n - 1) / 2) * 10, y: e.y + 2, z: 10, vz: 60 + i * 15, t: 0 });
       // now and then a foe was carrying something worth having
-      if (!e.minion && Math.random() < (e.T.big ? 0.1 : 0.03)) this.dropItem(e.x, e.y, rollItem(1, (e.enc && e.enc.fam && e.enc.fam !== 'coal' ? 3 : 2) + (e.T.big ? 1 : 0)));
+      if (!e.minion && Math.random() < (e.elite ? 0.3 : e.T.big ? 0.1 : 0.03)) { const [a, b] = lootBand(this.ctier || 0); this.dropItem(e.x, e.y, rollItem(a, Math.min(5, b + (e.T.big || e.elite ? 1 : 0)))); }
     }
     this.events.push({ type: 'kill', e });
   }
@@ -217,6 +261,9 @@ export class Combat {
     if (this.world.hitBox(x, y, 5, 3)) { x = enc.x; y = enc.y; }
     const e = new Enemy(m.type, x, y, enc, i, scale);
     if (party) { e.maxHp = e.hp = Math.round(e.hp * party.enemyHp); e.dmg = Math.round(e.dmg * party.enemyDmg); }
+    // in a corrupted world some foes are elites: tougher, with one twist each (the same foe each time)
+    const el = typeof scale === 'object' ? scale.elite || 0 : 0, roll = hash2(enc.x * 7 + i * 13, enc.y * 3 + (scale.tier || 0) * 31);
+    if (el && roll < el) makeElite(e, AFFIXES[Math.floor(hash2(enc.x + i, enc.y + 5) * AFFIXES.length)]);
     this.enemies.push(e);
     this.burst(x, y - 8, ['#2e2c33', '#ff8a2a'], 10, 40);
   }
@@ -266,11 +313,15 @@ export class Combat {
       e.cdT = Math.max(0, e.cdT - dt);
       e.fl -= dt; if (e.fl <= 0) { e.fl = 0.08 + Math.random() * 0.25; e.hot = e.hot ? 0 : 1; }
       if (Math.abs(e.kx) + Math.abs(e.ky) > 2) { this.moveE(e, e.kx, e.ky, dt); const f = Math.exp(-9 * dt); e.kx *= f; e.ky *= f; }
-      if (e.stunT > 0) { e.stunT -= dt; e.moving = false; if (e.stunT <= 0) e.frost = false; continue; }
+      if (e.stunImm > 0) e.stunImm -= dt;
+      // a foe that has just shaken off a stun is only briefly stunned again (no stun-locking whole groups)
+      if (e.stunT > 0) { e.stunT -= dt; e.moving = false; if (e.stunT <= 0) { e.frost = false; e.stunImm = 2.5; } continue; }
       if (e.custom) { e.update(dt, pl, this); continue; }
       const T = e.T, dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1;
-      const spd = T.speed * (e.slowT > 0 ? 0.5 : 1);
+      const spd = T.speed * (e.slowT > 0 ? 0.5 : 1) * (e.affix === 'swift' ? 1.45 : 1);
       let mvx = 0, mvy = 0;
+      // burning elites leave coals behind them
+      if (e.affix === 'burning' && e.state === 'chase' && (e.fireT = (e.fireT ?? 1) - dt) <= 0) { e.fireT = 1.1; this.coalPatch(e.x, e.y, e.dmg * 0.45); }
       if (e.state === 'idle') {
         e.t -= dt;
         if (e.t <= 0) { e.t = 1.5 + Math.random() * 2.5; e.wx = e.hx + (Math.random() - 0.5) * 90; e.wy = e.hy + (Math.random() - 0.5) * 60; }
@@ -284,7 +335,7 @@ export class Combat {
           else if (d > T.keep + 20) { mvx = (dx / d) * spd; mvy = (dy / d) * spd; }
           else if (d < T.keep - 25) { mvx = (-dx / d) * spd; mvy = (-dy / d) * spd; }
           else { mvx = (-dy / d) * spd * 0.7 * e.side; mvy = (dx / d) * spd * 0.7 * e.side; }
-        } else if (d < T.range + 10) { e.state = 'windup'; e.t = T.windup; if (T.aoe) sfx('warn', 0.5); }
+        } else if (d < T.range + 10) { e.state = 'windup'; e.t = T.windup * (e.affix === 'swift' ? 0.8 : 1); if (T.aoe) sfx('warn', 0.5); }
         else { mvx = (dx / d) * spd; mvy = (dy / d) * spd; }
       } else if (e.state === 'windup') {
         e.t -= dt;
@@ -316,7 +367,7 @@ export class Combat {
               for (const sn of this.sentries) if (Math.hypot(sn.x - e.x, sn.y - e.y) < T.range + 16) this.hurtSentry(sn, e.dmg);
             }
           }
-          e.state = 'recover'; e.t = T.recover;
+          e.state = 'recover'; e.t = T.recover * (e.affix === 'shield' ? 1.3 : e.affix === 'swift' ? 0.7 : 1);
         }
       } else if (e.state === 'recover') {
         e.t -= dt;
@@ -473,7 +524,7 @@ export class Combat {
         if (k.kind === 'star') { sfx('level', 0.7); this.events.push({ type: 'point' }); this.burst(k.x, k.y - 8, ['#ffe066', '#ffffff'], 20, 80); continue; }
         if (k.kind === 'item') { this.events.push({ type: 'gear', id: k.id, k }); continue; }
         // a cookie: a bite of health, and one more cookie for the wallet (to spend at the clearing)
-        const heal = Math.min(player.maxHp - player.hp, 12);
+        const heal = Math.min(player.maxHp - player.hp, 12 - (this.ctier || 0)); // a corrupted world is less kind
         player.hp += heal;
         const got = player.cookieBonus && Math.random() < player.cookieBonus() ? 2 : 1;
         player.cookies = (player.cookies || 0) + got;
@@ -541,7 +592,16 @@ export class Combat {
     // fliers hover above their shadows; glitch bugs flicker sideways
     const lift = e.T.float ? 5 + Math.round(Math.sin(t * 4 + e.x) * 2) : 0;
     const jit = e.T.jitter && e.hot && Math.random() < 0.35 ? (Math.random() < 0.5 ? -2 : 2) : 0;
+    if (e.elite) {
+      const c = AFFIX_INFO[e.affix].color;
+      ctx.fillStyle = c; for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + t * 2; ctx.fillRect(Math.round(sx + Math.cos(a) * 10), Math.round(sy + Math.sin(a) * 4), 1, 1); }
+    }
     ctx.drawImage(img, sx - (img.width >> 1) + jit, sy - img.height + 1 - lift);
+    if (e.elite) {
+      const c = AFFIX_INFO[e.affix].color, top0 = sy - img.height - 6 - lift;
+      ctx.fillStyle = c; ctx.fillRect(sx - 3, top0, 7, 2); ctx.fillRect(sx - 3, top0 - 2, 1, 2); ctx.fillRect(sx, top0 - 3, 1, 3); ctx.fillRect(sx + 3, top0 - 2, 1, 2);
+      if (e.affix === 'shield' && e.state !== 'recover' && !(e.stunT > 0)) { const fx = sx + (right ? 7 : -9); ctx.fillStyle = '#2a4a7a'; ctx.fillRect(fx, sy - 16, 3, 10); ctx.fillStyle = '#7fd0ff'; ctx.fillRect(fx + 1, sy - 15, 1, 8); }
+    }
     if (e.stunT > 0 && e.frost) {
       ctx.globalAlpha = 0.5;
       ctx.drawImage(right ? set.flashR[0] : set.flashL[0], sx - (img.width >> 1), sy - img.height + 1);

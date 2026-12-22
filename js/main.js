@@ -8,7 +8,7 @@ import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
 import { settings, ACTIONS, keyName, shortKey } from './settings.js';
 import { MapView } from './mapview.js';
-import { partyScale, MODE } from './difficulty.js';
+import { partyScale, MODE, corruption, lootBand, TIER_LEVEL } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
@@ -93,7 +93,7 @@ function init() {
     game, get player() { return player; }, get world() { return world; }, combat, art, chat, ui, Player,
     get weather() { return weather; }, save: () => save(), loadSave: () => loadSave(),
     startBoss: (z, remote) => startBoss(z, remote), onKeyRemote: (id) => onKeyRemote(id),
-    respawnMember: (enc, i) => combat.spawnMember(enc, i, 1 + 0.15 * (player.level - 1) + 0.3 * game.keys, partyScale(game.partySize)),
+    respawnMember: (enc, i) => { const f = foeScale(); combat.spawnMember(enc, i, f.scale, f.party); },
     onJoined: () => onJoined(),
     enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
@@ -677,7 +677,7 @@ const SHOP_GREETS = [
 const POTION_PRICE = 20;
 let shopTab = 'buy', shopPick = null;
 function restockShop() {
-  const lv = player.level, maxT = lv < 4 ? 2 : lv < 7 ? 3 : lv < 11 ? 4 : 5, minT = lv < 7 ? 1 : 2;
+  const [minT, maxT] = lootBand(guardiansBeaten(), 'shop');
   const items = [];
   // always something for Santa's own hand, then a spread of everything else
   items.push(rollItem(minT, maxT, Math.random, 'weapon'));
@@ -943,7 +943,7 @@ function runCommand(line) {
     case 'spawn': {
       const type = a0 || 'coal', n = Math.min(20, Math.max(1, Math.round(Number(args[1]) || 1)));
       if (!TYPES[type]) return ['Usage: /spawn <type> [n]', 'Types: ' + Object.keys(TYPES).join(', ')];
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; combat.spawnMinion(type, player.x + Math.cos(a) * 70, player.y + Math.sin(a) * 50, 1 + 0.15 * (player.level - 1)); }
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; combat.spawnMinion(type, player.x + Math.cos(a) * 70, player.y + Math.sin(a) * 50, foeScale().scale); }
       return `Summoned ${n} ${TYPES[type].name}${n === 1 ? '' : 's'}.`;
     }
     case 'respawn': {
@@ -1026,7 +1026,7 @@ function onKill(e) {
   const enc = e.enc;
   const first = !!(enc && enc.first && !game.flags.firstDone);
   // the very first foe always lifts Santa to level 2, so the ability menu opens up right away
-  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * XP_RATE * (player.has('starlight') ? 1.1 : 1)));
+  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * (player.has('starlight') ? 1.1 : 1)));
   player.addXp(xp, (lvl) => {
     ui.banner(`Level ${lvl}!  +2 ability points`);
     sfx('level');
@@ -1116,7 +1116,8 @@ function enterCave() {
   game.finale = { stage: 'approach' };
 }
 function spawnKrampus() {
-  const party = partyScale(game.partySize);
+  const { c: cor, party: p0 } = foeScale();
+  const party = { ...p0, bossHp: p0.bossHp * cor.catchUp.hp, bossDmg: p0.bossDmg * cor.catchUp.dmg };
   const k = new Krampus({
     id: 'krampus', x: cave.pile.x + 4, y: cave.pile.y + 30, hp: Math.round(13000 * party.bossHp), dmg: Math.round(60 * party.bossDmg), xp: 0,
     art: art.boss, world: cave, arena: { x: cave.CX, y: cave.CY, r: 330 }, color3: '210,40,60',
@@ -1250,9 +1251,15 @@ function resetEncounters() {
 
 const RESPAWN_SECONDS = 120;
 const BAG_SIZE = 24;
+// how corrupted the world is: one step for each guardian beaten (see difficulty.js)
+function guardiansBeaten() { return BOSS_IDS.filter((id) => game.flags.defeated?.[id]).length; }
+function foeScale() {
+  const c = corruption(guardiansBeaten(), player.level), p = partyScale(game.partySize);
+  return { c, scale: { hp: c.hp, dmg: c.dmg, xp: c.xp, tier: c.tier, elite: c.elite }, party: { ...p, extraPerGroup: p.extraPerGroup + c.extra } };
+}
 function manageEncounters() {
-  const scale = 1 + 0.15 * (player.level - 1) + 0.3 * game.keys;
-  const party = partyScale(game.partySize);
+  const { scale, party, c: cor } = foeScale();
+  combat.ctier = cor.tier;
   combat.now = game.playT;
   for (const enc of world.encounters) {
     // only the lone first elf exists until Santa has seen the cave door
@@ -1303,7 +1310,7 @@ function openPresent(id) {
   combat.burst(pr.x, pr.y - 10, ['#f0c94e', '#ffffff', '#e8a0a8', '#7fe9ff'], 30, 90, 120, 1);
   const loot = Array(8 + Math.floor(Math.random() * 6)).fill(undefined);
   const got = [`${loot.length} cookies`];
-  const gift = rollItem(2, 4); combat.dropItem(pr.x, pr.y + 12, gift); got.push(GEAR[gift].name);
+  const gift = rollItem(...lootBand(guardiansBeaten(), 'present')); combat.dropItem(pr.x, pr.y + 12, gift); got.push(GEAR[gift].name);
   if (Math.random() < 0.5) { loot.push('potion'); got.push('a healing potion'); }
   if (Math.random() < 0.2) { loot.push('star'); got.push('a skill point'); }
   loot.forEach((kind, k) => { const a = (k / loot.length) * Math.PI * 2; combat.pickups.push({ kind, x: pr.x + Math.cos(a) * 16, y: pr.y + 8 + Math.sin(a) * 7, z: 12, vz: 80 + Math.random() * 50, t: 0 }); });
@@ -1342,7 +1349,8 @@ function startBoss(z, remote) {
   });
   const here = Math.hypot(player.x - z.x, (player.y - z.y) * 1.25) < z.r * 0.9;
   if (here) world.setArena({ x: z.x, y: z.y, r: z.r * 0.9 });
-  const boss = createBoss(z.id, z, art.boss, world, game.keys, player.level, partyScale(game.partySize));
+  const { c: cor, party } = foeScale();
+  const boss = createBoss(z.id, z, art.boss, world, game.keys, player.level, { ...party, bossHp: party.bossHp * cor.catchUp.hp, bossDmg: party.bossDmg * cor.catchUp.dmg, minion: { hp: cor.rawHp } });
   combat.enemies.push(boss);
   game.bossFight = { zone: z, boss, here };
   $('bossName').textContent = BOSS_INFO[z.id].name;
@@ -1374,6 +1382,10 @@ function onBossDefeated(boss) {
   for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; combat.pickups.push({ x: boss.x + Math.cos(a) * 40, y: boss.y + 12 + Math.sin(a) * 18, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
   ui.banner(`${boss.T.name} is defeated!`);
   game.victoryT = 4.5;
+  // the world grows more corrupted: every foe is re-tuned for the next chapter
+  const t = guardiansBeaten();
+  if (t < 6) setTimeout(() => ui.banner(`The corruption spreads... (${t} of 6) Foes grow stronger${t >= 1 ? ', and some are corrupted elites' : ''}.`), 4200);
+  combat.enemies = combat.enemies.filter((e) => e.boss || !e.enc || (e.enc.spawned = false));
   // Santa's parting words to the guardian
   if (BOSS_INFO[id]?.outro) setTimeout(() => { if (!dialog.open) dialog.show([{ who: 'Santa', text: BOSS_INFO[id].outro }]); }, 900);
 }
@@ -1830,11 +1842,13 @@ function drawLighting(cx, cy) {
   lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, VW, VH);
   const kp = game.inCave && game.bossFight ? game.bossFight.boss.phase : 0;
-  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp === 3 ? 0.8 : kp === 2 ? 0.7 : 0.62})` : 'rgba(8,11,36,0.6)';
+  // the night slowly turns a sickly red as the corruption spreads
+  const ct = game.inCave ? 0 : guardiansBeaten();
+  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp === 3 ? 0.8 : kp === 2 ? 0.7 : 0.62})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
   lctx.fillRect(0, 0, VW, VH);
   const vg = lctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
   vg.addColorStop(0, 'rgba(4,6,20,0)');
-  vg.addColorStop(1, 'rgba(4,6,20,0.45)');
+  vg.addColorStop(1, `rgba(${4 + ct * 9},6,${20 - ct * 2},${0.45 + ct * 0.02})`);
   lctx.fillStyle = vg;
   lctx.fillRect(0, 0, VW, VH);
   lctx.globalCompositeOperation = 'destination-out';

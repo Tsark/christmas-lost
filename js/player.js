@@ -94,7 +94,7 @@ export class Player {
       this.xp -= this.xpNeeded();
       this.level++;
       this.points += 2; // every level is worth 2 skill points
-      this.maxHp += 12; this.power += 2; this.hp = this.maxHp;
+      this.maxHp += 15; this.power += 3; this.hp = this.maxHp; // each level is a real step up
       onLevel && onLevel(this.level);
     }
   }
@@ -107,7 +107,8 @@ export class Player {
   }
 
   update(dt, input, world, frozen, combat) {
-    if (combat && combat.leeched) { if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + combat.leeched); combat.leeched = 0; }
+    this.leechBank = Math.min(this.maxHp * 0.08, (this.leechBank ?? this.maxHp * 0.08) + this.maxHp * 0.05 * dt);
+    if (combat && combat.leeched) { const h = Math.min(combat.leeched, this.leechBank); this.leechBank -= h; if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + h); combat.leeched = 0; }
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     this.flash = Math.max(0, this.flash - dt);
@@ -791,7 +792,7 @@ export class Player {
   hurt(dmg, sx, sy, combat) {
     if (this.god) { if (!(this.invuln > 0)) { combat.number(this.x, this.y - 40, 0, '#9fdcff'); this.invuln = 0.4; } return false; } // /god
     if (this.invuln > 0 || this.dead || this.dashT > 0 || this.rollT > 0) return false;
-    let d = Math.max(1, Math.round(dmg - this.armorTotal()));
+    let d = Math.max(1, Math.round(dmg * 30 / (30 + Math.max(0, this.armorTotal()))));
     // Jolly Grit: melee Santa is tougher (and tougher still mid-twirl)
     if (this.path === 'crunch') d = Math.max(1, Math.round(d * (this.twirlT > 0 ? 0.375 : 0.75)));
     if (this.char === 'reindeer') d = Math.max(1, Math.round(d * 0.85)); // Thick Hide
