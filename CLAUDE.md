@@ -1,0 +1,96 @@
+# Christmas Lost — notes for Claude
+
+A pixel-art browser game, made as a Christmas gift for the owner's family (mainly their brothers, in their
+20s). It must work on computers and phones, in single player and multiplayer. It is live at
+https://tsark.github.io/christmas-lost/ (GitHub Pages, repository Tsark/christmas-lost, branch `main`).
+Christmas Eve 2026 is the deadline for the family to play it.
+
+## Running and publishing
+- No build step: plain ES modules, HTML5 canvas, all art drawn in code.
+- Run locally: `python tools/serve.py 8766`, then open http://localhost:8766. (It turns caching off so
+  every reload picks up changes.) For the desktop app's preview, put this in `.claude/launch.json`
+  (that folder is git-ignored):
+  `{ "version": "0.0.1", "configurations": [{ "name": "christmas-lost", "runtimeExecutable": "python", "runtimeArgs": ["tools/serve.py", "8766"], "port": 8766 }] }`
+- Publish: commit to `main` and push. GitHub Pages rebuilds in a minute or two; browsers can keep old
+  files for up to 10 minutes (`max-age=600`).
+- Commits use the owner's private GitHub address. On a new clone, set it for this repository only:
+  `git config user.name "Tsark"` and `git config user.email "Tsark@users.noreply.github.com"`.
+  The repository is public: never commit personal details or secrets.
+- Before saying a change works, load it in the browser and check the console. Back up and restore the
+  owner's saves (localStorage) around any test that starts a game.
+
+## Testing hooks
+- `window.__game` exposes `{ mp, game, player, world, intro, weather, step(dt, n), art, combat, dialog,
+  refreshSkillUi, onDoor, enterCave, startGame(cont, hero) }`. `step` runs `n` updates and one render, which
+  is the reliable way to test when the preview pane is hidden (it gets throttled).
+- localStorage keys: `christmas-lost-save-v2` (the save), `christmas-lost-settings-v1` (keys, volume,
+  name), `christmas-lost-profile-v1` (unlocked heroes).
+- Admin commands in the chat box (Y or /): `/help` lists them. Useful: `/tp <place>`, `/boss <id>`,
+  `/phase <n>` (Krampus has 2–5), `/god`, `/level <n>`, `/give <item|1-5|cookies n>`, `/spawn`, `/cave`,
+  `/keys`, `/unbeat`, `/weather`. Only the host can use them in multiplayer.
+- `tools/balance-sim.js`: a bot that plays Santa against roadside groups at every stage and reports time
+  and health lost. Load it in the console with `import('/tools/balance-sim.js')`, then `setupSim()`.
+  Long runs get cut off: run one stage per call.
+- The script PDF (every line of text in the game, numbered, for the owner to edit):
+  `python tools/extract_text.py . text.json`, then `python tools/build_script.py text.json script.html`,
+  then print `script.html` to PDF (headless Edge: `msedge --headless=new --print-to-pdf=...`). PDFs are
+  git-ignored. When new text is added, add its section to both tools.
+
+## Code map (js/)
+- `main.js`: game loop, menus, dialogs, cutscene scenes (vision, finale, epilogue), bosses' start/end,
+  encounters, saves, shop, inventory, chat commands, lighting.
+- `world.js`: the world (procedural from fixed seeds). Places, roads, rivers, bridges, forest, lore
+  tables, caches/presents, secret places, Peter's house. Anything new must use its own random stream
+  (`rng(seed)`) and be placed late, so the rest of the world doesn't move (saves depend on it).
+- `player.js` (heroes' moves and abilities), `skills.js` (skill trees, one per path), `heroes.js`
+  (hero stats and sprites), `combat.js` (foes, elites, projectiles, damage), `bosses.js` + `bossart.js`
+  (six guardians and two secret bosses), `finale.js` (Krampus, his drawing, Peter's father, flashbacks),
+  `intro.js` (opening cutscene and the epilogue), `difficulty.js` (corruption and party scaling),
+  `gear.js` (60 items + 5 unique ones), `mobs.js` (road creatures), `caches.js`, `weather.js`,
+  `mp.js` + `net.js` (multiplayer over PeerJS; the host's world is authoritative), `props.js` (scenery
+  sprites), `audio.js` (all music and sound, synthesised).
+
+## The story (the owner's own; keep to it)
+- Santa dozes instead of reading the last letters ("I'll get to them tomorrow"). At midnight on Christmas
+  Eve a shadow creature steals them and leaps from the fifth-story window; Santa follows.
+- The creature is a grieving father whose son, Peter, died days ago. He tore through the letters looking
+  for Peter's, without reading the others. Each thing he screamed his son must have wanted (a phone, a
+  mirror, a laptop, a sportscar, chocolate, money: what adults think children want) became one of the six
+  guardians, and a wall of ice sealed the cave. Each guardian holds a key; six keys open the cave.
+- Santa binds Krampus, reads Peter's letter aloud, the creature becomes a man again, and Santa gives him
+  the pedals, glove and arrows. Epilogue: Santa back at his desk, reading every letter: "Not tomorrow.
+  Tonight."
+- Peter's letter is the owner's exact wording and must never change:
+  "Dear Santa, for Christmas, I would like new pedals for my bike, a new baseball glove, and three new
+  arrows for my bow. - sincerely, Peter"
+- Theme: children don't ask for more things, they ask for more of us; adults mistake love for gifts, and
+  the father learns that what he already gave his son was enough.
+- Point of view is restricted to Santa. No narration of Krampus's thoughts: show them through what he
+  says and does. The narration calls him "the creature" until Santa names him "Krampus" from the old tales
+  after the vision. The legend (a grieving father who grows horns, every few lifetimes) recurs in the lore.
+- Tone: subtle and mystical, never preachy. Lore hints at a living culture; it never explains history.
+- Cutscenes are Santa's story whoever you play; gameplay text uses the hero's name (`heroName()`).
+
+## Design decisions
+- Krampus looks like the shadow in the opening everywhere (`drawKrampus` in finale.js, with a `scale`
+  option; the playable Krampus uses it small). His fight has five phases (80/60/40/20% health, with
+  transformations at 3 and 5).
+- Bosses: every attack is telegraphed, heavy attacks leave openings, hitboxes match the art, no hint text,
+  no bullet sponges. Each guardian has three phases and its own phase-3 transformation.
+- Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
+  chapter foes stay fixed so the player feels each level-up. Catch-up keeps foes two levels behind an
+  out-levelled player. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
+  stun fatigue, capped life-steal, loot rarity follows corruption, level-up = +3 damage, +15 health.
+  Tuned with the balance bot: chapter starts cost about 30–55% health per group, ends about 15–20%.
+- Currency is cookies (they also heal). Heroes: Santa (two paths, chosen at level 2), the Elf and the
+  Reindeer (one path each), Krampus (unlocked by winning; his games are a "Hard Winter"), the Yeti and the
+  Evil Snowman (unlocked by beating them in their secret lairs).
+- Multiplayer: join codes from the Esc menu. A guest keeps their own character, XP and items; the world
+  (keys, bosses, enemies) is the host's. Joiners arrive at the central clearing, at level 2 at least.
+- Movement must stay fluid (quick turns, buffered inputs, roll and dash chaining). The big "floating"
+  foreground trees were removed on purpose; don't bring them back.
+
+## Not done yet / known gaps
+- The owner reviews the script PDF and sends edits by line number or by quoting the text.
+- Nothing has been play-tested by hand end to end; fights were tested by simulation.
+- The balance bot only plays Santa; the other heroes and the guardian fights haven't been re-measured.
