@@ -31,6 +31,32 @@ export const V = {
   chill: (r) => 0.05 * r,
   sentry: (r) => ({ hp: 40 + 20 * r, dmg: 0.4 + 0.05 * r }),
   frostbite: (r) => 35 + 6 * r,
+  // the Elf
+  volley: (r) => ({ n: 3 + Math.floor(r / 3), dmg: 0.6 + 0.07 * r }),
+  fletch: (r) => 0.06 * r,
+  quickdraw: (r) => 0.04 * r,
+  trickshot: (r) => 0.1 * r,
+  windup: (r) => ({ hp: 30 + 18 * r, dmg: 0.35 + 0.05 * r }),
+  tinker: (r) => 0.08 * r,
+  snare: (r) => ({ dmg: 0.9 + 0.12 * r, hold: 1.0 + 0.15 * r, rad: 42 + 2 * r }),
+  jackbox: (r) => 0.25 + 0.1 * r,
+  tinsel: (r) => ({ dmg: 0.8 + 0.1 * r }),
+  nimble: (r) => 2 * r,
+  pockets: (r) => 0.08 * r,
+  vanish: (r) => 0.4 + 0.12 * r,
+  // the Reindeer
+  gore: (r) => ({ dmg: 1.8 + 0.2 * r }),
+  sharpen: (r) => 0.06 * r,
+  rampage: (r) => 0.04 * r,
+  impale: (r) => 0.15 * r,
+  buckstomp: (r) => ({ dmg: 1.6 + 0.2 * r, stun: 0.8 + 0.1 * r, rad: 50 + 3 * r }),
+  sturdy: (r) => Math.round(r * 1.5),
+  gallop: (r) => ({ dmg: 1.6 + 0.18 * r, stun: 0.4 + 0.06 * r }),
+  shockhoof: (r) => 0.5 + 0.15 * r,
+  leap: (r) => ({ dmg: 1.5 + 0.2 * r, rad: 54 + 3 * r }),
+  stamina: (r) => 8 * r,
+  harness: (r) => 0.06 * r,
+  northstar: (r) => 0.3 * r,
 };
 
 export const TREES = {
@@ -110,6 +136,84 @@ export const TREES = {
       },
     ],
   },
+};
+
+// The Elf and the Reindeer each have a single path, chosen with the hero.
+TREES.elf = {
+  name: "Toymaker's Craft",
+  basic: 'Toy Bow',
+  perk: 'Light-Footed: dash and roll recharge 20% faster.',
+  branches: [
+    {
+      id: 'bow', name: 'Bowstring', blurb: 'Arrows, and plenty of them',
+      nodes: [
+        { id: 'volley', name: 'Volley', icon: '\u{1F3F9}', max: 8, tier: 0, slot: 'Q', cd: 6,
+          desc: (r) => { const v = V.volley(r); return `ACTIVE. Loose a fan of ${v.n} arrows, ${pct(v.dmg)} damage each.`; } },
+        { id: 'fletch', name: 'Goose Fletching', icon: '\u{1FAB6}', max: 10, tier: 0, desc: (r) => `+${pct(V.fletch(r))} arrow damage.` },
+        { id: 'quickdraw', name: 'Quick Draw', icon: '\u27B6', max: 8, tier: 1, desc: (r) => `Shoot ${pct(V.quickdraw(r))} faster.` },
+        { id: 'trickshot', name: 'Trick Shot', icon: '\u{1F3AF}', max: 7, tier: 2, desc: (r) => `Arrows have a ${pct(V.trickshot(r))} chance to ricochet to another foe.` },
+      ],
+    },
+    {
+      id: 'shop', name: 'Workshop', blurb: 'Toys that fight for you',
+      nodes: [
+        { id: 'windup', name: 'Wind-Up Soldier', icon: '\u{1F482}', max: 8, tier: 0, slot: 'R', cd: 14,
+          desc: (r) => { const v = V.windup(r); return `ACTIVE. Wind up a toy soldier that marches after you firing corks (${pct(v.dmg)} damage) until it is knocked down. Sturdier with each rank (+${v.hp} health).`; } },
+        { id: 'tinker', name: 'Tinkering', icon: '\u2699', max: 10, tier: 0, desc: (r) => `Toy soldiers hit ${pct(V.tinker(r))} harder.` },
+        { id: 'snare', name: 'Ribbon Snare', icon: '\u{1F380}', max: 8, tier: 1, slot: 'T', cd: 9,
+          desc: (r) => { const v = V.snare(r); return `ACTIVE. Toss a snare at the aimed spot. A moment later it snaps shut: ${pct(v.dmg)} damage, holding foes for ${v.hold.toFixed(1)}s.`; } },
+        { id: 'jackbox', name: 'Jack-in-the-Box', icon: '\u{1F381}', max: 7, tier: 2, desc: (r) => `Snares burst open for ${pct(V.jackbox(r))} more damage in a wider ring.` },
+      ],
+    },
+    {
+      id: 'mischief', name: 'Mischief', blurb: 'Too quick to catch',
+      nodes: [
+        { id: 'tinsel', name: 'Tinsel Dash', icon: '\u2728', max: 8, tier: 0, slot: 'F', cd: 8,
+          desc: (r) => `ACTIVE. Dart forward in a streak of tinsel that cuts every foe along the way for ${pct(V.tinsel(r).dmg)} damage.` },
+        { id: 'nimble', name: 'Nimble Feet', icon: '\u{1F45F}', max: 10, tier: 0, desc: (r) => `+${V.nimble(r)} speed.` },
+        { id: 'pockets', name: 'Deep Pockets', icon: '\u{1F36A}', max: 8, tier: 1, desc: (r) => `${pct(V.pockets(r))} chance to find an extra cookie.` },
+        { id: 'vanish', name: 'Now You See Me', icon: '\u{1F47B}', max: 7, tier: 2, desc: (r) => `After a roll, your next arrow deals +${pct(V.vanish(r))} damage.` },
+      ],
+    },
+  ],
+};
+TREES.reindeer = {
+  name: "The Herd's Strength",
+  basic: 'Antler Toss',
+  perk: 'Thick Hide: take 15% less damage.',
+  branches: [
+    {
+      id: 'antlers', name: 'Antlers', blurb: 'Gore and toss',
+      nodes: [
+        { id: 'gore', name: 'Gore', icon: '\u{1F98C}', max: 8, tier: 0, slot: 'Q', cd: 6,
+          desc: (r) => `ACTIVE. Sweep your antlers in a wide arc for ${pct(V.gore(r).dmg)} damage, tossing foes aside.` },
+        { id: 'sharpen', name: 'Sharp Tines', icon: '\u2694', max: 10, tier: 0, desc: (r) => `+${pct(V.sharpen(r))} melee damage.` },
+        { id: 'rampage', name: 'Rampage', icon: '\u{1F4A2}', max: 8, tier: 1, desc: (r) => `Attack ${pct(V.rampage(r))} faster.` },
+        { id: 'impale', name: 'Toss', icon: '\u2191', max: 7, tier: 2, desc: (r) => `The third blow of each combo deals +${pct(V.impale(r))} damage.` },
+      ],
+    },
+    {
+      id: 'hooves', name: 'Hooves', blurb: 'Stomp and gallop',
+      nodes: [
+        { id: 'buckstomp', name: 'Buck Stomp', icon: '\u2739', max: 8, tier: 0, slot: 'R', cd: 7,
+          desc: (r) => { const v = V.buckstomp(r); return `ACTIVE. Rear up and stomp: ${pct(v.dmg)} damage around you, stunning for ${v.stun.toFixed(1)}s.`; } },
+        { id: 'sturdy', name: 'Winter Coat', icon: '\u{1F9E5}', max: 10, tier: 0, desc: (r) => `+${V.sturdy(r)} armor.` },
+        { id: 'gallop', name: 'Gallop', icon: '\u{1F40E}', max: 8, tier: 1, slot: 'T', cd: 5,
+          desc: (r) => `ACTIVE. Gallop forward, bowling foes over for ${pct(V.gallop(r).dmg)} damage.` },
+        { id: 'shockhoof', name: 'Thunder Hooves', icon: '\u26A1', max: 7, tier: 2, desc: (r) => `Gallops end in a stomp for ${pct(V.shockhoof(r))} damage.` },
+      ],
+    },
+    {
+      id: 'sky', name: 'Sky Runner', blurb: 'Born to pull the sleigh',
+      nodes: [
+        { id: 'leap', name: 'Leap', icon: '\u{1F319}', max: 8, tier: 0, slot: 'F', cd: 10,
+          desc: (r) => `ACTIVE. Leap into the sky and land on the aimed spot for ${pct(V.leap(r).dmg)} damage. Nothing can touch you in the air.` },
+        { id: 'stamina', name: 'Stamina', icon: '\u2764', max: 10, tier: 0, desc: (r) => `+${V.stamina(r)} max health.` },
+        { id: 'harness', name: 'Sleigh Harness', icon: '\u{1F514}', max: 8, tier: 1, desc: (r) => `Dash and roll recharge ${pct(V.harness(r))} faster.` },
+        { id: 'northstar', name: 'North Star', icon: '\u2B50', max: 7, tier: 2, desc: (r) => `Regenerate ${V.northstar(r).toFixed(1)} health a second while moving.` },
+      ],
+    },
+  ],
 };
 
 // How grand an ability looks: 0 (just learned) to 3 (fully mastered)

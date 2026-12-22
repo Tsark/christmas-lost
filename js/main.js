@@ -20,6 +20,7 @@ import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
 import { createMultiplayer } from './mp.js';
+import { HEROES, HERO_ORDER, buildHeroArt, makeToySoldier } from './heroes.js';
 import { GEAR, RARITY, SLOT_NAMES, SPECIALS, ACTIVES, buildGearArt, rollItem, statLines, fits, priceOf, sellPrice, gearStats } from './gear.js';
 
 const $ = (id) => document.getElementById(id);
@@ -70,7 +71,7 @@ function init() {
   const santa = buildSanta();
   const santaFlash = {};
   for (const d in santa) santaFlash[d] = santa[d].map(whiteOf);
-  art = { santa, santaFlash, elf: buildElf(), mobs: buildMobArt(), caches: buildCacheArt(), gear: buildGearArt(), ...buildCombatArt(), ...buildHudArt(), snowman: makeSnowman().img };
+  art = { santa, santaFlash, heroes: buildHeroArt(), soldier: makeToySoldier(), elf: buildElf(), mobs: buildMobArt(), caches: buildCacheArt(), gear: buildGearArt(), ...buildCombatArt(), ...buildHudArt(), snowman: makeSnowman().img };
   // a suit for each ability path
   art.suits = { classic: { set: santa, flash: santaFlash } };
   for (const k of ['crunch', 'magic']) { const st = buildSanta(k), fl = {}; for (const d in st) fl[d] = st[d].map(whiteOf); art.suits[k] = { set: st, flash: fl }; }
@@ -97,7 +98,7 @@ function init() {
     enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
-  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), startGame: (c) => startGame(c) };
+  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), startGame: (c, h) => startGame(c, h) };
   game.state = 'title';
   $('loading').remove();
   try { localStorage.removeItem('christmas-lost-save-v1'); } catch { /* ignore */ }
@@ -113,7 +114,7 @@ function loadSave() {
 function save() {
   const s = {
     worldVer: WORLD_VER, checkpoint: game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
-    p: { shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, ranks: player.ranks,
+    p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, ranks: player.ranks,
       inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length } },
   };
   const out = mp ? mp.saveFor(s) : s;
@@ -129,6 +130,7 @@ function applySave(s) {
   Object.assign(player, { ...(s.p || {}), gear: undefined });
   player.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
   if (!Array.isArray(player.bag)) player.bag = [];
+  if (!HEROES[player.char] || HEROES[player.char].locked) player.char = 'santa';
   player.cookies = player.cookies || 0;
   // guardian rewards are personal now (each player in a party earns their own)
   if (!player.rewarded) player.rewarded = { ...(s.flags?.rewarded || {}) };
@@ -316,7 +318,7 @@ function refreshSkillUi() {
       el.title = name;
     }
   };
-  set('attack', player.path === 'magic' ? '\u2726' : '\u2694', false, player.path ? TREES[player.path].basic : 'Candy Cane');
+  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.path === 'magic' ? '\u2726' : '\u2694', false, player.path ? TREES[player.path].basic : 'Candy Cane');
   SLOTS.forEach((s, i) => {
     const a = activeForSlot(player.path, player.ranks, s);
     set('a' + (i + 1), a ? a.node.icon : '\u{1F512}', !(a && a.rank), a ? a.node.name : 'Locked');
@@ -329,11 +331,18 @@ function refreshSkillUi() {
 }
 
 /* ---------------------------------------------------------------- Title */
-function startGame(cont) {
+function startGame(cont, hero = 'santa') {
   if (game.state !== 'title') return;
   document.activeElement?.blur?.();
   const s = cont ? loadSave() : null;
-  if (!cont) { try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } }
+  if (!cont) {
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    // a new hero: their own starting stats, and (for the Elf and the Reindeer) their one ability path
+    const H = HEROES[hero] || HEROES.santa;
+    player.char = HEROES[hero] ? hero : 'santa';
+    player._b = { ...H.stats }; player.hp = player.maxHp;
+    player.path = H.path || null;
+  }
   game.state = 'play';
   $('title').classList.add('off');
   document.body.classList.add('playing');
@@ -380,15 +389,48 @@ function setupTitle() {
   (has ? $('btnLoad') : $('btnStart')).focus();
 }
 $('btnStart').addEventListener('click', () => {
-  if (loadSave()) confirmBox('Start a new game? Your saved game will be replaced.', () => startGame(false));
-  else startGame(false);
+  if (loadSave()) confirmBox('Start a new game? Your saved game will be replaced.', () => openCharSelect());
+  else openCharSelect();
 });
+
+/* ---------------------------------------------------------------- Character select */
+// unlocks live outside any one save (winning unlocks Krampus for every new game in this browser)
+const PROFILE_KEY = 'christmas-lost-profile-v1';
+const profile = (() => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'); } catch { return {}; } })();
+const saveProfile = () => { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* ignore */ } };
+let charPick = 'santa';
+function portrait(id) {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 48;
+  const g = c.getContext('2d');
+  const set = id === 'santa' ? art.santa : art.heroes[id]?.set;
+  if (set) { const f = set.down[1]; g.drawImage(f, 16 - (f.width >> 1), 48 - f.height - 4); }
+  else { g.fillStyle = '#ffffff'; g.font = '24px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillText('?', 16, 36); }
+  return c;
+}
+function openCharSelect() {
+  const grid = $('charGrid'); grid.innerHTML = '';
+  for (const id of HERO_ORDER) {
+    const h = HEROES[id], b = document.createElement('div');
+    const locked = !!h.locked;
+    b.className = 'char-card' + (locked ? ' locked' : '') + (id === charPick ? ' sel' : '');
+    b.appendChild(portrait(id));
+    const n = document.createElement('div'); n.textContent = h.name; b.appendChild(n);
+    if (locked) { const l = document.createElement('div'); l.className = 'lock'; l.textContent = profile[h.locked] ? 'Unlocked! Playable in a future update.' : h.lock; b.appendChild(l); }
+    else b.addEventListener('click', () => { charPick = id; openCharSelect(); });
+    grid.appendChild(b);
+  }
+  $('charInfo').textContent = HEROES[charPick].blurb;
+  showOverlay('charsel', true);
+  $('charGo').focus();
+}
+$('charGo').addEventListener('click', () => { showOverlay('charsel', false); startGame(false, charPick); });
+$('charBack').addEventListener('click', () => showOverlay('charsel', false));
 $('btnLoad').addEventListener('click', () => startGame(true));
 $('btnOptions').addEventListener('click', () => openOptions());
 
 /* ---------------------------------------------------------------- Pause, options, map */
-const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false };
-const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov' };
+const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false };
+const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel' };
 function syncPause() {
   game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv);
 }
@@ -556,7 +598,7 @@ function describeGear(g, worn) {
   }
   if (g.special) lines.push(`<div class="spec">${SPECIALS[g.special]}</div>`);
   if (g.active) lines.push(`<div class="act">Ability (${input.touchMode ? 'the star button' : shortKey('gear')}): ${ACTIVES[g.active].name}. ${ACTIVES[g.active].desc}</div>`);
-  if (!fits(g, player.path)) lines.push(`<div class="worse">${player.path === 'crunch' ? 'Christmas Crunch Santa fights with swords.' : 'Arctic Magic Santa casts with wands.'}</div>`);
+  if (!fits(g, player.path)) lines.push(`<div class="worse">${{ crunch: 'Christmas Crunch Santa fights with swords.', magic: 'Arctic Magic Santa casts with wands.', elf: 'The Elf works with wands.', reindeer: 'The Reindeer fights with swords.' }[player.path]}</div>`);
   return lines.join('');
 }
 let invPick = null; // { from: 'bag'|'worn'|'potion', id, slot }
@@ -1158,6 +1200,7 @@ function endingLines() {
 }
 function finishGame() {
   game.flags.won = true;
+  profile.krampus = true; saveProfile();
   game.checkpoint = { ...doorSpot };
   save();
   game.finale.stage = 'credits';

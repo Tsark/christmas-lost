@@ -10,7 +10,7 @@ import { Net, prettyCode } from './net.js';
 import { drawBubble } from './chat.js';
 
 const STATE_HZ = 15, WORLD_HZ = 10, FLAGS_EVERY = 1.5, ENCS_EVERY = 1;
-const STATE_KEYS = ['x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging'];
+const STATE_KEYS = ['char', 'x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging'];
 const round = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
 
 // a deep "true wins" merge for the world flags (beaten, broken, opened...)

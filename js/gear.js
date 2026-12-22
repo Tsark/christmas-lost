@@ -116,7 +116,7 @@ export const GEAR = Object.fromEntries(LIST.map((g) => [g.id, g]));
 // can this Santa use it? swords for Christmas Crunch, wands for Arctic Magic, either before a path is chosen
 export function fits(item, path) {
   if (!item || item.slot !== 'weapon' || !path) return true;
-  return path === 'crunch' ? item.kind === 'sword' : path === 'magic' ? item.kind === 'wand' : true;
+  return path === 'crunch' || path === 'reindeer' ? item.kind === 'sword' : path === 'magic' || path === 'elf' ? item.kind === 'wand' : true;
 }
 export const priceOf = (g) => RARITY[g.tier].price;
 export const sellPrice = (g) => Math.max(3, Math.round(priceOf(g) / 3));

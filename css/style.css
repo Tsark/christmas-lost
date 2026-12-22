@@ -295,3 +295,16 @@ body.has-active .gear-slot { display: flex !important; }
 .shop-info { flex: 1; min-width: 220px; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; }
 .shop-tabs { display: flex; gap: 8px; margin: 6px 0 8px; }
 .shop-tabs .pbtn.on { background: #e7c14a; color: #2b1d1d; }
+
+/* character select */
+.char-panel { width: min(720px, 96vw); text-align: center; }
+.char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0; }
+.char-card { position: relative; border: 3px solid #3a4358; background: rgba(5,8,20,0.7); padding: 8px 4px 6px; cursor: pointer; font-family: var(--font); color: #f5f1ea; font-size: clamp(8px, 1.1vw, 11px); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.char-card canvas { width: 64px; height: 96px; image-rendering: pixelated; }
+.char-card.sel { border-color: #ffd36b; box-shadow: 0 0 10px rgba(255,211,107,0.45); }
+.char-card.locked { cursor: default; opacity: 0.55; }
+.char-card.locked canvas { filter: brightness(0) opacity(0.6); }
+.char-card .lock { font-size: 7px; color: #9fb0c8; line-height: 1.5; padding: 0 4px; }
+.char-info { min-height: 3.2em; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; color: #cfe8c8; margin: 4px 8px 10px; }
+.col-btns.row { flex-direction: row; justify-content: center; }
+@media (max-width: 600px) { .char-grid { grid-template-columns: repeat(3, 1fr); } .char-card canvas { width: 40px; height: 60px; } }

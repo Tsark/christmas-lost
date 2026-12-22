@@ -52,6 +52,7 @@ ORDER = [
     ('Banners and prompts during play', 'Short messages. Interaction words shown in prompts: Rest, Read, Inspect, Knock, Admire.'),
     ('Resting at a fire', None),
     ('Ability menu messages', None),
+    ('Heroes (character select)', 'The heroes on the character select screen, with what each one says, and how the locked ones unlock.'),
     ('Ability trees (names, branch blurbs, descriptions)', 'Names, branch descriptions and skill descriptions. […] is a number that grows with each rank.'),
     ('Title screen, menus and on-screen labels', None),
     ('Map and inventory', None),

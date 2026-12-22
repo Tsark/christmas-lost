@@ -191,10 +191,10 @@ export class Combat {
   flash(a, rgb = '255,255,255') { this.flashA = Math.max(this.flashA || 0, a); this.flashRGB = rgb; }
   // the Snowman Sentry: a companion that follows Santa until it is knocked down.
   // Casting again while one stands rebuilds it to full strength (only one at a time).
-  addSentry(x, y, hp, dmg, stunBonus, tier = 0) {
+  addSentry(x, y, hp, dmg, stunBonus, tier = 0, look = 'snowman') {
     const old = this.sentries[0];
-    if (old) { Object.assign(old, { hp, maxHp: hp, dmg, stunBonus, tier }); this.burst(old.x, old.y - 10, ['#ffffff', '#d8eeff'], 16, 60); return; }
-    this.sentries = [{ x, y, hp, maxHp: hp, cd: 0.3, dmg, stunBonus, tier, anim: 0, flash: 0, moving: false, t: 1 }];
+    if (old) { Object.assign(old, { hp, maxHp: hp, dmg, stunBonus, tier, look }); this.burst(old.x, old.y - 10, ['#ffffff', '#d8eeff'], 16, 60); return; }
+    this.sentries = [{ x, y, hp, maxHp: hp, cd: 0.3, dmg, stunBonus, tier, look, anim: 0, flash: 0, moving: false, t: 1 }];
     this.burst(x, y - 10, ['#ffffff', '#d8eeff'], 16, 60);
   }
   hurtSentry(s, dmg) {
@@ -394,7 +394,8 @@ export class Combat {
         if (tg) {
           s.cd = 0.8 - s.tier * 0.08;
           const a = Math.atan2(tg.y - 10 - (s.y - 20), tg.x - s.x);
-          this.shoot({ x: s.x, y: s.y - 20, ang: a, speed: 210 + s.tier * 20, dmg: s.dmg, team: 'player', kind: 'snowball', slow: 0.8, stunBonus: s.stunBonus, size: 3 + s.tier });
+          if (s.look === 'soldier') this.shoot({ x: s.x + 6, y: s.y - 16, ang: a, speed: 240 + s.tier * 20, dmg: s.dmg, team: 'player', kind: 'cork', stunBonus: s.stunBonus, draw: (ctx, x, y) => { ctx.fillStyle = '#5c3a27'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#c9a54a'; ctx.fillRect(x - 1, y - 1, 2, 2); } });
+          else this.shoot({ x: s.x, y: s.y - 20, ang: a, speed: 210 + s.tier * 20, dmg: s.dmg, team: 'player', kind: 'snowball', slow: 0.8, stunBonus: s.stunBonus, size: 3 + s.tier });
         }
       }
     }
@@ -474,7 +475,7 @@ export class Combat {
         // a cookie: a bite of health, and one more cookie for the wallet (to spend at the clearing)
         const heal = Math.min(player.maxHp - player.hp, 12);
         player.hp += heal;
-        const got = player.has && player.has('luck') && Math.random() < 0.5 ? 2 : 1;
+        const got = player.cookieBonus && Math.random() < player.cookieBonus() ? 2 : 1;
         player.cookies = (player.cookies || 0) + got;
         if (heal > 0) this.number(player.x, player.y - 42, heal, '#7dff9a');
         this.number(player.x + 10, player.y - 30, got, '#ffd36b');
@@ -504,7 +505,7 @@ export class Combat {
     } });
     for (const a of this.arenaProps) out.push({ y: a.y, draw: (ctx, cx, cy, t) => a.draw(ctx, cx, cy, t, this) });
     for (const s of this.sentries) out.push({ y: s.y, draw: (ctx, cx, cy) => {
-      const img = this.art.snowman, sx = Math.round(s.x - cx), sy = Math.round(s.y - cy);
+      const img = this.art[s.look === 'soldier' ? 'soldier' : 'snowman'], sx = Math.round(s.x - cx), sy = Math.round(s.y - cy);
       const hop = s.moving ? Math.round(Math.abs(Math.sin(s.anim)) * 3) : 0;
       ctx.drawImage(this.art.shadowS, sx - 8, sy - 3);
       if (s.flash > 0) ctx.globalAlpha = 0.5;
