@@ -57,6 +57,32 @@ export const V = {
   stamina: (r) => 8 * r,
   harness: (r) => 0.06 * r,
   northstar: (r) => 0.3 * r,
+  // Krampus
+  chainhook: (r) => ({ dmg: 1.4 + 0.18 * r, len: 140 + 4 * r }),
+  rattle: (r) => 0.04 * r,
+  shackle: (r) => 0.3 + 0.1 * r,
+  thrash: (r) => ({ dmg: 0.8 + 0.1 * r, rad: 46 + 2 * r }),
+  howl: (r) => ({ dmg: 0.6 + 0.08 * r, stun: 1.0 + 0.12 * r, rad: 70 + 3 * r }),
+  frenzy: (r) => 0.01 * r,
+  pounce: (r) => ({ dmg: 1.7 + 0.2 * r, rad: 56 + 3 * r }),
+  hunt: (r) => 0.02 * r,
+  // the Yeti
+  boulder: (r) => ({ dmg: 1.6 + 0.2 * r }),
+  packed: (r) => 0.08 * r,
+  rolling: (r) => Math.ceil(r / 3),
+  roar: (r) => ({ dmg: 0.8 + 0.1 * r, stun: 0.8 + 0.1 * r, rad: 64 + 3 * r }),
+  pound: (r) => ({ dmg: 1.2 + 0.15 * r, n: 8 + r }),
+  yetileap: (r) => ({ dmg: 2.0 + 0.22 * r, rad: 60 + 3 * r }),
+  mittens: (r) => 0.4 * r,
+  // the Evil Snowman
+  carrots: (r) => ({ n: 5 + Math.floor(r / 2), dmg: 0.55 + 0.07 * r }),
+  coalfire: (r) => 0.06 * r,
+  burn: (r) => 0.04 * r,
+  snowlings: (r) => ({ hp: 35 + 18 * r, dmg: 0.35 + 0.05 * r }),
+  crown: (r) => ({ dmg: 0.9 + 0.1 * r, freeze: 1.0 + 0.12 * r, rad: 60 + 3 * r, n: 10 + r }),
+  deepcold: (r) => 0.15 * r,
+  melt: (r) => ({ dmg: 0.9 + 0.1 * r }),
+  refreeze: (r) => 0.03 * r,
 };
 
 export const TREES = {
@@ -211,6 +237,122 @@ TREES.reindeer = {
         { id: 'stamina', name: 'Stamina', icon: '\u2764', max: 10, tier: 0, desc: (r) => `+${V.stamina(r)} max health.` },
         { id: 'harness', name: 'Sleigh Harness', icon: '\u{1F514}', max: 8, tier: 1, desc: (r) => `Dash and roll recharge ${pct(V.harness(r))} faster.` },
         { id: 'northstar', name: 'North Star', icon: '\u2B50', max: 7, tier: 2, desc: (r) => `Regenerate ${V.northstar(r).toFixed(1)} health a second while moving.` },
+      ],
+    },
+  ],
+};
+
+// The unlockable heroes: one path each, like the Elf and the Reindeer.
+TREES.krampus = {
+  name: 'The Old Ways',
+  basic: 'Chain Lash',
+  perk: 'Hard Winter: playing Krampus is the harder replay. Foes and guardians are tougher, and drop more cookies.',
+  branches: [
+    {
+      id: 'chains', name: 'Chains', blurb: 'Bind and drag',
+      nodes: [
+        { id: 'chainhook', name: 'Chain Hook', icon: '\u26D3', max: 8, tier: 0, slot: 'Q', cd: 7,
+          desc: (r) => { const v = V.chainhook(r); return `ACTIVE. Fling a chain ${v.len} paces: ${pct(v.dmg)} damage, dragging every foe it catches back to you.`; } },
+        { id: 'sharpen', name: 'Iron Claws', icon: '\u2694', max: 10, tier: 0, desc: (r) => `+${pct(V.sharpen(r))} melee damage.` },
+        { id: 'rattle', name: 'Rattling Chains', icon: '\u27B0', max: 8, tier: 1, desc: (r) => `Chain Lash ${pct(V.rattle(r))} faster.` },
+        { id: 'shackle', name: 'Shackle', icon: '\u{1F512}', max: 7, tier: 2, desc: (r) => `Foes caught by Chain Hook are held for ${V.shackle(r).toFixed(1)}s.` },
+      ],
+    },
+    {
+      id: 'birch', name: 'Birch Switch', blurb: 'The fury of the season',
+      nodes: [
+        { id: 'thrash', name: 'Thrash', icon: '\u{1F33F}', max: 8, tier: 0, slot: 'R', cd: 8,
+          desc: (r) => `ACTIVE. Three wild blows all around you, ${pct(V.thrash(r).dmg)} damage each.` },
+        { id: 'sturdy', name: 'Matted Hide', icon: '\u{1F9E5}', max: 10, tier: 0, desc: (r) => `+${V.sturdy(r)} armor.` },
+        { id: 'howl', name: 'Dread Howl', icon: '\u{1F4E2}', max: 8, tier: 1, slot: 'T', cd: 12,
+          desc: (r) => { const v = V.howl(r); return `ACTIVE. A howl that freezes foes with dread for ${v.stun.toFixed(1)}s (${pct(v.dmg)} damage).`; } },
+        { id: 'frenzy', name: 'Frenzy', icon: '\u{1FA78}', max: 7, tier: 2, desc: (r) => `Melee hits heal you for ${pct(V.frenzy(r))} of the damage dealt.` },
+      ],
+    },
+    {
+      id: 'night', name: 'Night Hunter', blurb: 'Out of the dark',
+      nodes: [
+        { id: 'pounce', name: 'Pounce', icon: '\u{1F319}', max: 8, tier: 0, slot: 'F', cd: 9,
+          desc: (r) => `ACTIVE. Bound to the aimed spot and come down for ${pct(V.pounce(r).dmg)} damage. Nothing can touch you in the air.` },
+        { id: 'stamina', name: 'Old Strength', icon: '\u2764', max: 10, tier: 0, desc: (r) => `+${V.stamina(r)} max health.` },
+        { id: 'harness', name: 'Night Running', icon: '\u{1F463}', max: 8, tier: 1, desc: (r) => `Dash and roll recharge ${pct(V.harness(r))} faster.` },
+        { id: 'hunt', name: 'The Hunt', icon: '\u{1F356}', max: 7, tier: 2, desc: (r) => `Each Pounce heals you for ${pct(V.hunt(r))} of your max health.` },
+      ],
+    },
+  ],
+};
+TREES.yeti = {
+  name: 'Mountain Heart',
+  basic: 'Big Paws',
+  perk: 'Thick Fur: takes 20% less damage.',
+  branches: [
+    {
+      id: 'avalanche', name: 'Avalanche', blurb: 'Snow, packed hard',
+      nodes: [
+        { id: 'boulder', name: 'Hurl Boulder', icon: '\u26AA', max: 8, tier: 0, slot: 'Q', cd: 6,
+          desc: (r) => `ACTIVE. Hurl a huge snowball that bowls through foes for ${pct(V.boulder(r).dmg)} damage.` },
+        { id: 'sharpen', name: 'Heavy Paws', icon: '\u{1F43E}', max: 10, tier: 0, desc: (r) => `+${pct(V.sharpen(r))} melee damage.` },
+        { id: 'packed', name: 'Packed Snow', icon: '\u2744', max: 8, tier: 1, desc: (r) => `Snowballs hit ${pct(V.packed(r))} harder.` },
+        { id: 'rolling', name: 'Rolling Thunder', icon: '\u{1F3D4}', max: 7, tier: 2, desc: (r) => `Hurl Boulder throws ${V.rolling(r)} more snowball${V.rolling(r) > 1 ? 's' : ''}.` },
+      ],
+    },
+    {
+      id: 'roar', name: 'Roar', blurb: 'Shake the mountains',
+      nodes: [
+        { id: 'roar', name: 'Mountain Roar', icon: '\u{1F4E2}', max: 8, tier: 0, slot: 'R', cd: 10,
+          desc: (r) => { const v = V.roar(r); return `ACTIVE. A roar that hurls foes back and stuns them for ${v.stun.toFixed(1)}s (${pct(v.dmg)} damage).`; } },
+        { id: 'sturdy', name: 'Thick Fur', icon: '\u{1F9E5}', max: 10, tier: 0, desc: (r) => `+${V.sturdy(r)} armor.` },
+        { id: 'pound', name: 'Ground Pound', icon: '\u2739', max: 8, tier: 1, slot: 'T', cd: 8,
+          desc: (r) => { const v = V.pound(r); return `ACTIVE. Pound the ground: ${pct(v.dmg)} damage nearby, and ${v.n} shards of ice fly out.`; } },
+        { id: 'frenzy', name: 'Wild Heart', icon: '\u{1FA78}', max: 7, tier: 2, desc: (r) => `Melee hits heal you for ${pct(V.frenzy(r))} of the damage dealt.` },
+      ],
+    },
+    {
+      id: 'peaks', name: 'High Peaks', blurb: 'Home is the mountain',
+      nodes: [
+        { id: 'yetileap', name: 'Avalanche Leap', icon: '\u{1F3D4}', max: 8, tier: 0, slot: 'F', cd: 10,
+          desc: (r) => `ACTIVE. Leap onto the aimed spot and crash down for ${pct(V.yetileap(r).dmg)} damage. Nothing can touch you in the air.` },
+        { id: 'stamina', name: 'Mountain Blood', icon: '\u2764', max: 10, tier: 0, desc: (r) => `+${V.stamina(r)} max health.` },
+        { id: 'harness', name: 'Snow Stride', icon: '\u{1F463}', max: 8, tier: 1, desc: (r) => `Dash and roll recharge ${pct(V.harness(r))} faster.` },
+        { id: 'mittens', name: 'Lost Mittens', icon: '\u{1F9E4}', max: 7, tier: 2, desc: (r) => `All those mittens keep you warm: regenerate ${V.mittens(r).toFixed(1)} health a second.` },
+      ],
+    },
+  ],
+};
+TREES.snowman = {
+  name: "Winter's Grudge",
+  basic: 'Coal Toss',
+  perk: 'Made of Snow: regenerates 2 health a second while standing still.',
+  branches: [
+    {
+      id: 'carrot', name: 'Carrot and Coal', blurb: 'Everything it has, thrown',
+      nodes: [
+        { id: 'carrots', name: 'Carrot Volley', icon: '\u{1F955}', max: 8, tier: 0, slot: 'Q', cd: 6,
+          desc: (r) => { const v = V.carrots(r); return `ACTIVE. Fling a fan of ${v.n} carrots that pierce foes, ${pct(v.dmg)} damage each.`; } },
+        { id: 'coalfire', name: 'Burning Coal', icon: '\u{1F525}', max: 10, tier: 0, desc: (r) => `Coal and carrots hit ${pct(V.coalfire(r))} harder.` },
+        { id: 'quickdraw', name: 'Quick Hands', icon: '\u27B6', max: 8, tier: 1, desc: (r) => `Toss coal ${pct(V.quickdraw(r))} faster.` },
+        { id: 'burn', name: 'Cinders', icon: '\u2668', max: 7, tier: 2, desc: (r) => `Coal has a ${pct(V.burn(r))} chance to freeze a foe solid.` },
+      ],
+    },
+    {
+      id: 'garden', name: 'The Garden', blurb: 'Never alone again',
+      nodes: [
+        { id: 'snowlings', name: 'Build Snowlings', icon: '\u26C4', max: 8, tier: 0, slot: 'R', cd: 14,
+          desc: (r) => { const v = V.snowlings(r); return `ACTIVE. Build a snowling that follows you and throws snowballs (${pct(v.dmg)} damage) until it is knocked down. Sturdier with each rank (+${v.hp} health).`; } },
+        { id: 'tinker', name: 'Good Snow', icon: '\u2744', max: 10, tier: 0, desc: (r) => `Snowlings hit ${pct(V.tinker(r))} harder.` },
+        { id: 'crown', name: 'Blizzard Crown', icon: '\u{1F451}', max: 8, tier: 1, slot: 'T', cd: 12,
+          desc: (r) => { const v = V.crown(r); return `ACTIVE. Freeze every foe around you for ${v.freeze.toFixed(1)}s (${pct(v.dmg)} damage) and spin out ${v.n} icicles.`; } },
+        { id: 'deepcold', name: 'Deep Cold', icon: '\u2603', max: 7, tier: 2, desc: (r) => `Blizzard Crown freezes ${V.deepcold(r).toFixed(2)}s longer.` },
+      ],
+    },
+    {
+      id: 'thaw', name: 'Thaw', blurb: 'Melt away, freeze again',
+      nodes: [
+        { id: 'melt', name: 'Melt', icon: '\u{1F4A7}', max: 8, tier: 0, slot: 'F', cd: 8,
+          desc: (r) => `ACTIVE. Melt into a puddle and slide forward, chilling every foe you pass for ${pct(V.melt(r).dmg)} damage. Nothing can touch a puddle.` },
+        { id: 'stamina', name: 'Bigger Snowballs', icon: '\u2764', max: 10, tier: 0, desc: (r) => `+${V.stamina(r)} max health.` },
+        { id: 'nimble', name: 'Hop Along', icon: '\u{1F463}', max: 8, tier: 1, desc: (r) => `+${V.nimble(r)} speed.` },
+        { id: 'refreeze', name: 'Refreeze', icon: '\u{1F9CA}', max: 7, tier: 2, desc: (r) => `Each Melt heals you for ${pct(V.refreeze(r))} of your max health.` },
       ],
     },
   ],

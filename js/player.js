@@ -76,10 +76,10 @@ export class Player {
   armorTotal() { return this.armor + V.coat(this.rank('coat')) + V.icearmor(this.rank('icearmor')) + V.sturdy(this.rank('sturdy')); }
   meleeMult() { return 1 + V.ironjaw(this.rank('ironjaw')) + V.sharpen(this.rank('sharpen')); }
   // extra cookies found (lucky hats, the Elf's deep pockets)
-  cookieBonus() { return (this.has('luck') ? 0.5 : 0) + V.pockets(this.rank('pockets')); }
+  cookieBonus() { return (this.has('luck') ? 0.5 : 0) + V.pockets(this.rank('pockets')) + (this.char === 'krampus' ? 0.5 : 0); }
   // Christmas Crunch's Jolly Grit: melee hits heal Santa a little
   mOpts(o) {
-    const leech = (this.path === 'crunch' ? 0.02 : 0) + (this.has('leech') ? 0.03 : 0);
+    const leech = (this.path === 'crunch' ? 0.02 : 0) + (this.has('leech') ? 0.03 : 0) + V.frenzy(this.rank('frenzy'));
     if (this.has('chill')) o = { ...o, slow: Math.max(o.slow || 0, 0.9) };
     return leech ? { ...o, leech } : o;
   }
@@ -125,6 +125,10 @@ export class Player {
       else if (this.buf[a] > 0) this.buf[a] -= dt;
     }
     if (this.avalancheT > 0) this.avalancheT -= dt;
+    if (this.meltT > 0) this.meltT -= dt;
+    // the Evil Snowman heals standing still; the Yeti's Lost Mittens keep it warm
+    if (this.char === 'snowman' && !this.moving && !frozen) this.hp = Math.min(this.maxHp, this.hp + 2 * dt);
+    if (this.rank('mittens')) this.hp = Math.min(this.maxHp, this.hp + V.mittens(this.rank('mittens')) * dt);
     // the Coal-Eyed Top Hat: a burning coal at the nearest foe every few seconds
     if (combat && !frozen && this.has('coaleyes')) {
       this.coalCd = (this.coalCd ?? 2) - dt;
@@ -414,6 +418,38 @@ export class Player {
   }
 
   basicAttack(combat, aimAt) {
+    if (this.char === 'krampus') {
+      // Chain Lash: a long, narrow lash that slows
+      const ang = this.aimAngle(combat, 70, aimAt);
+      this.dir = dirOf(ang); this.attackT = 0.22; this.attackAng = ang; this.combo = 0;
+      this.cd.basic = this.cdMax.basic = 0.42 * (1 - V.rattle(this.rank('rattle')));
+      sfx('swing', 0.9);
+      combat.hitArc(this.x, this.y - 12, ang, 58, 0.55, this.power * this.meleeMult() * 1.3, 120, this.mOpts({ slow: 0.8 }));
+      for (let i = 14; i < 58; i += 6) combat.parts.push({ x: this.x + Math.cos(ang) * i, y: this.y - 12 + Math.sin(ang) * i * 0.8, vx: 0, vy: 0, life: 0.18, max: 0.18, c: '#8a909c', size: 2, grav: 0 });
+      return;
+    }
+    if (this.char === 'yeti') {
+      // Big Paws: two heavy swipes, the second one harder
+      const ang = this.aimAngle(combat, 60, aimAt);
+      this.dir = dirOf(ang);
+      this.combo = this.comboT > 0 ? (this.combo + 1) % 2 : 0;
+      this.comboT = 0.7; this.attackT = 0.22; this.attackAng = ang;
+      const big = this.combo === 1;
+      this.cd.basic = this.cdMax.basic = big ? 0.55 : 0.4;
+      sfx('swing', big ? 1.3 : 0.9);
+      combat.hitArc(this.x, this.y - 12, ang, big ? 54 : 48, 1.3, this.power * this.meleeMult() * (big ? 2.0 : 1.5), big ? 280 : 160, this.mOpts({}));
+      if (big) combat.shake(2);
+      return;
+    }
+    if (this.char === 'snowman') {
+      // Coal Toss
+      const ang = this.aimAngle(combat, 200, aimAt);
+      this.dir = dirOf(ang);
+      this.cd.basic = this.cdMax.basic = 0.36 * (1 - V.quickdraw(this.rank('quickdraw')));
+      this.castT = 0.15; sfx('swing', 0.4);
+      this.coalShot(combat, ang, this.power * 0.9 * (1 + V.coalfire(this.rank('coalfire'))), { freeze: V.burn(this.rank('burn')), pierce: this.has('pierce'), chain: this.has('chain') });
+      return;
+    }
     if (this.char === 'elf') {
       // the Toy Bow
       const ang = this.aimAngle(combat, 220, aimAt);
@@ -568,7 +604,7 @@ export class Player {
     if (d > max) { tx = this.x + ((tx - this.x) / d) * max; ty = this.y + ((ty - this.y) / d) * max; }
     // never land inside something solid: pull the landing back toward the take-off point
     for (let k = 0; k < 12 && world.hitBox(tx, ty, 5, 3); k++) { tx += (this.x - tx) * 0.2; ty += (this.y - ty) * 0.2; }
-    this.leapFrom = [this.x, this.y]; this.leapTo = [tx, ty]; this.leapT = this.leapMax = 0.55; this.leapV = v;
+    this.leapFrom = [this.x, this.y]; this.leapTo = [tx, ty]; this.leapT = this.leapMax = 0.55; this.leapV = v; this.leapHeal = 0;
     this.invuln = Math.max(this.invuln, 0.6); this.vx = this.vy = 0;
     sfx('dash', 1.2); combat.burst(this.x, this.y - 2, ['#ffffff', '#d8eeff'], 12, 70);
   }
@@ -585,7 +621,103 @@ export class Player {
       combat.ring(this.x, this.y - 2, v.rad, '#ffffff', '#d8c08a'); if (tier >= 2) combat.ring(this.x, this.y - 2, v.rad * 0.6, '#ffe066', '#ffffff');
       combat.burst(this.x, this.y - 4, ['#ffffff', '#d8eeff', '#d8c08a'], 24 + tier * 8, 130);
       combat.shake(5 + tier); sfx('boom', 1); this.land(combat, true);
+      if (this.leapHeal) { this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.leapHeal); this.leapHeal = 0; }
     }
+  }
+  /* ---------------- Krampus ---------------- */
+  chainhook(r, combat, world, aimAt) {
+    const v = V.chainhook(r), ang = this.aimAngle(combat, v.len, aimAt), sh = this.rank('shackle');
+    const ox = this.x, oy = this.y - 10, c = Math.cos(ang), s2 = Math.sin(ang), dmg = this.power * this.meleeMult() * v.dmg;
+    this.dir = dirOf(ang); this.attackT = 0.22; this.attackAng = ang;
+    let n = 0;
+    for (const e of combat.enemies) {
+      if (e.dead || e.object || e.untargetable) continue;
+      const dx = e.x - ox, dy = e.y - 8 - oy, along = dx * c + dy * s2, side = Math.abs(-dx * s2 + dy * c);
+      if (along < 0 || along > v.len || side > 16 + (e.T?.r || 8)) continue;
+      // dragged back toward Krampus
+      combat.damage(e, dmg, ang + Math.PI, Math.min(420, along * 2.4), this.mOpts({ stun: sh ? V.shackle(sh) : 0.15 }));
+      n++;
+    }
+    for (let i = 0; i < v.len; i += 7) combat.parts.push({ x: ox + c * i, y: oy + s2 * i, vx: -c * 60, vy: -s2 * 60, life: 0.35, max: 0.35, c: i % 14 ? '#8a909c' : '#5c6270', size: 2, grav: 0 });
+    sfx('swing', 1.2); sfx('click', 0.8); if (n) combat.shake(2);
+  }
+  thrash(r, combat) {
+    const v = V.thrash(r), tier = this.vt('thrash');
+    for (let k = 0; k < 3; k++) combat.later(k * 0.17, () => {
+      if (this.dead) return;
+      this.attackT = 0.22; this.attackAng = ANG[this.dir] + k * 2.1;
+      combat.hitCircle(this.x, this.y - 8, v.rad, this.power * this.meleeMult() * v.dmg, 150, this.mOpts({}));
+      combat.ring(this.x, this.y - 4, v.rad, k === 2 && tier >= 2 ? '#d8433b' : '#8a6a4a', '#3a2a26');
+      combat.burst(this.x, this.y - 10, ['#6a4a2a', '#3a2a26', '#a87048'], 6 + tier * 3, 90);
+      sfx('swing', 1 + k * 0.2); combat.shake(1 + k);
+    });
+  }
+  howl(r, combat) {
+    const v = V.howl(r), tier = this.vt('howl');
+    combat.hitCircle(this.x, this.y - 8, v.rad, this.power * v.dmg, 120, { stun: v.stun });
+    combat.ring(this.x, this.y - 10, v.rad, '#7a1e1c', '#120c14'); if (tier >= 2) combat.ring(this.x, this.y - 10, v.rad * 0.6, '#ff5a3a', '#120c14');
+    combat.flash(0.15 + tier * 0.05, '120,20,20'); combat.shake(4 + tier); sfx('roar', 1.1);
+  }
+  pounce(r, combat, world, aimAt) { this.leap(r, combat, world, aimAt); this.leapV = V.pounce(r); this.leapHeal = V.hunt(this.rank('hunt')); }
+
+  /* ---------------- the Yeti ---------------- */
+  boulder(r, combat, world, aimAt) {
+    const v = V.boulder(r), ang = this.aimAngle(combat, 220, aimAt), extra = V.rolling(this.rank('rolling'));
+    const dmg = this.power * v.dmg * (1 + V.packed(this.rank('packed')));
+    this.dir = dirOf(ang); this.castT = 0.3; sfx('swing', 0.7);
+    combat.shoot({ x: this.x + Math.cos(ang) * 12, y: this.y - 18, ang, speed: 210, dmg, team: 'player', kind: 'snowball', size: 9, pierce: true, life: 1.3, stunBonus: this.stunBonus() });
+    for (let i = 1; i <= extra; i++) for (const sd of [-1, 1]) {
+      if (i * 2 - (sd < 0 ? 1 : 0) > extra) continue;
+      combat.shoot({ x: this.x, y: this.y - 18, ang: ang + sd * 0.22 * i, speed: 190, dmg: dmg * 0.6, team: 'player', kind: 'snowball', size: 6, pierce: true, life: 1.1 });
+    }
+  }
+  roar(r, combat) {
+    const v = V.roar(r), tier = this.vt('roar');
+    combat.hitCircle(this.x, this.y - 8, v.rad, this.power * v.dmg, 340, { stun: v.stun });
+    combat.ring(this.x, this.y - 10, v.rad, '#e3f3ff', '#5b94cd'); if (tier >= 2) combat.ring(this.x, this.y - 10, v.rad * 1.25, '#ffffff', '#9fdcff');
+    combat.burst(this.x, this.y - 20, ['#ffffff', '#d8eeff'], 16 + tier * 6, 160); combat.shake(5 + tier); sfx('roar', 1.3);
+  }
+  pound(r, combat) {
+    const v = V.pound(r), tier = this.vt('pound');
+    this.attackT = 0.3; this.z = 0; this.vz = 140; this.sqx = 1.3; this.sqy = 0.75;
+    combat.hitCircle(this.x, this.y - 6, 54, this.power * this.meleeMult() * v.dmg, 220, this.mOpts({ stun: 0.3 }));
+    combat.ring(this.x, this.y - 2, 54, '#ffffff', '#9fdcff'); combat.cracks(this.x, this.y, 44, 6 + tier * 2);
+    for (let k = 0; k < v.n; k++) combat.shoot({ x: this.x, y: this.y - 10, ang: (k / v.n) * Math.PI * 2, speed: 230, dmg: this.power * 0.5, team: 'player', kind: 'bolt', life: 0.6, pierce: true, slow: 1.2 });
+    combat.shake(4 + tier); sfx('boom', 1);
+  }
+  yetileap(r, combat, world, aimAt) { this.leap(r, combat, world, aimAt); this.leapV = V.yetileap(r); }
+
+  /* ---------------- the Evil Snowman ---------------- */
+  coalShot(combat, ang, dmg, opts = {}) {
+    combat.shoot({ x: this.x + Math.cos(ang) * 8, y: this.y - 20, ang, speed: 250, dmg, team: 'player', kind: 'ember', life: 1.1, ...opts,
+      draw: opts.draw || ((ctx, x, y) => { ctx.fillStyle = '#ff5a2a'; ctx.fillRect(x - 2, y - 2, 5, 5); ctx.fillStyle = '#2a2a30'; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillStyle = '#ffb04a'; ctx.fillRect(x, y - 1, 1, 1); }) });
+  }
+  carrots(r, combat, world, aimAt) {
+    const v = V.carrots(r), ang = this.aimAngle(combat, 220, aimAt), dmg = this.power * v.dmg * (1 + V.coalfire(this.rank('coalfire')));
+    this.dir = dirOf(ang); this.castT = 0.3; sfx('swing', 1.1);
+    const carrot = (ctx, x, y, p) => { const a = Math.atan2(p.vy, p.vx), c = Math.cos(a), s2 = Math.sin(a);
+      ctx.fillStyle = '#e8862a'; for (let i = -4; i <= 3; i++) ctx.fillRect(Math.round(x + c * i), Math.round(y + s2 * i), 2, 2);
+      ctx.fillStyle = '#3f7a4a'; ctx.fillRect(Math.round(x - c * 6), Math.round(y - s2 * 6), 2, 2); };
+    for (let i = 0; i < v.n; i++) this.coalShot(combat, ang + (i - (v.n - 1) / 2) * 0.13, dmg, { pierce: true, speed: 280, life: 1.0, kind: 'arrow', draw: carrot });
+  }
+  snowlings(r, combat) {
+    const v = V.snowlings(r), a = ANG[this.dir];
+    sfx('freeze', 0.8); sfx('magic', 0.5);
+    combat.addSentry(this.x + Math.cos(a) * 18, this.y + Math.sin(a) * 10 + 4, Math.round(v.hp + this.maxHp * 0.2), this.power * v.dmg * (1 + V.tinker(this.rank('tinker'))), this.stunBonus(), this.vt('snowlings'), 'snowman');
+  }
+  crown(r, combat) {
+    const v = V.crown(r), tier = this.vt('crown'), freeze = v.freeze + V.deepcold(this.rank('deepcold'));
+    combat.hitCircle(this.x, this.y - 8, v.rad, this.power * v.dmg, 60, { stun: freeze, frost: true });
+    combat.ring(this.x, this.y - 10, v.rad, '#bfe9ff', '#ffffff'); if (tier >= 2) combat.ring(this.x, this.y - 10, v.rad * 0.6, '#ffffff', '#5b94cd');
+    for (let k = 0; k < v.n; k++) combat.shoot({ x: this.x, y: this.y - 14, ang: (k / v.n) * Math.PI * 2 + Math.random() * 0.2, speed: 200, dmg: this.power * 0.4, team: 'player', kind: 'bolt', life: 0.8, slow: 1.6 });
+    combat.burst(this.x, this.y - 24, ['#ffffff', '#bfe9ff'], 20 + tier * 6, 120); combat.shake(3 + tier); sfx('freeze', 1.2);
+  }
+  melt(r, combat) {
+    const a = this.moveDir ?? ANG[this.dir];
+    combat.hitLine(this.x, this.y - 6, a, 120, 22, this.power * V.melt(r).dmg, 60, { slow: 1.6, frost: true });
+    this.dashT = 0.26; this.vx = Math.cos(a) * 460; this.vy = Math.sin(a) * 460; this.invuln = Math.max(this.invuln, 0.36); this.meltT = 0.34;
+    const rf = this.rank('refreeze'); if (rf) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * V.refreeze(rf));
+    combat.burst(this.x, this.y - 6, ['#bfe9ff', '#ffffff'], 14, 70); sfx('freeze', 0.7); sfx('dash', 1.1);
   }
   charge(r) {
     const a = this.moveDir ?? ANG[this.dir];
@@ -663,6 +795,7 @@ export class Player {
     // Jolly Grit: melee Santa is tougher (and tougher still mid-twirl)
     if (this.path === 'crunch') d = Math.max(1, Math.round(d * (this.twirlT > 0 ? 0.375 : 0.75)));
     if (this.char === 'reindeer') d = Math.max(1, Math.round(d * 0.85)); // Thick Hide
+    if (this.char === 'yeti') d = Math.max(1, Math.round(d * 0.8)); // the Yeti's Thick Fur
     // gear: shrugging damage off, glancing blows, and thorns for whoever struck up close
     const g = this.gs();
     if (g.resist) d = Math.max(1, Math.round(d * (1 - g.resist)));
@@ -696,6 +829,13 @@ export class Player {
     const suit = hero || (this.art.suits && this.art.suits[this.path || 'classic']) || null;
     const art = suit ? { ...this.art, santa: suit.set, santaFlash: suit.flash } : this.art;
     const hw = (art.santa.down[1].width >> 1); // half the sprite's width (the Reindeer is wider)
+    if (this.meltT > 0) {
+      // the Evil Snowman's Melt: just a puddle with a hat sliding along
+      const x = Math.round(this.x - cx), y = Math.round(this.y - cy);
+      for (let k = -4; k <= 4; k++) { const w = Math.round(14 * Math.sqrt(1 - (k / 4.5) ** 2)); ctx.fillStyle = k < -2 ? '#e3f3ff' : '#bfd8ee'; ctx.fillRect(x - w, y + k - 1, w * 2, 1); }
+      ctx.fillStyle = '#2a2a30'; ctx.fillRect(x - 3, y - 7, 6, 5); ctx.fillRect(x - 5, y - 3, 10, 2); ctx.fillStyle = '#ff3a2a'; ctx.fillRect(x - 4, y + 1, 1, 1); ctx.fillRect(x + 3, y + 1, 1, 1);
+      return;
+    }
     if (this.avalancheT > 0) {
       // the Yeti's Mantle: a swirl of heavy snow while the avalanche is ready
       ctx.fillStyle = '#ffffff';
@@ -791,10 +931,10 @@ export class Player {
     for (let i = 0; i < 10; i++) {
       const aa = this.attackAng - half + 2 * half * p * (i / 9);
       const x = Math.round(sx + Math.cos(aa) * 20), y = Math.round(sy + Math.sin(aa) * 16);
-      ctx.fillStyle = this.char === 'reindeer' ? (i % 2 ? 'rgba(216,192,138,0.85)' : 'rgba(255,255,255,0.85)') : i % 2 ? 'rgba(216,67,59,0.8)' : 'rgba(255,255,255,0.85)';
+      ctx.fillStyle = this.char === 'reindeer' ? (i % 2 ? 'rgba(216,192,138,0.85)' : 'rgba(255,255,255,0.85)') : this.char === 'krampus' ? (i % 2 ? 'rgba(138,144,156,0.9)' : 'rgba(92,98,112,0.9)') : this.char === 'yeti' ? 'rgba(255,255,255,0.85)' : i % 2 ? 'rgba(216,67,59,0.8)' : 'rgba(255,255,255,0.85)';
       ctx.fillRect(x - 1, y - 1, 2, 2);
     }
-    if (this.char === 'reindeer') return; // antlers, not a candy cane
+    if (this.char === 'reindeer' || this.char === 'krampus' || this.char === 'yeti') return; // antlers, chains or paws: not a candy cane
     ctx.save();
     ctx.translate(sx + Math.cos(a) * 6, sy + Math.sin(a) * 4);
     ctx.rotate(a + Math.PI / 2);

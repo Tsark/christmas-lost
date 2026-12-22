@@ -531,17 +531,29 @@ export function makeBridge(len, vertical) {
 }
 
 // A broad wooden deck where several crossings meet: planks all over, posts around the edge.
-export function makeDeck(W, H) {
+export function makeDeck(W, H, parts) {
+  // only where the crossings actually run: normal bridge-width arms, joined where they meet
   const pb = new PixBuf(W, H);
   const p1 = K('#8a5a3a'), p2 = K('#7a4c30'), gap = K('#3e2618'), post = K('#5c3a27');
+  const partAt = (x, y) => parts.find((q) => x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const row = Math.floor(y / 30), xo = x + (row % 2) * 3;
-    pb.set(x, y, xo % 6 === 5 || y % 30 === 29 ? gap : Math.floor(xo / 6) % 2 ? p1 : p2);
+    const q = partAt(x, y);
+    if (!q) continue;
+    pb.set(x, y, q.vertical ? (y % 6 === 5 ? gap : Math.floor(y / 6) % 2 ? p1 : p2) : (x % 6 === 5 ? gap : Math.floor(x / 6) % 2 ? p1 : p2));
   }
-  // posts every so often around the rim, capped with snow
-  for (let x = 4; x < W - 4; x += 22) for (const y of [0, H - 7]) { pb.rect(x, y, 5, 7, post); pb.rect(x, y, 5, 2, SN); }
-  for (let y = 26; y < H - 26; y += 26) for (const x of [0, W - 5]) { pb.rect(x, y, 5, 7, post); pb.rect(x, y, 5, 2, SN); }
-  for (let k = 0; k < (W * H) / 36; k++) { const x = Math.floor(hash2(k, 5) * W), y = Math.floor(hash2(k, 9) * H); if (pb.get(x, y) === p1 || pb.get(x, y) === p2) pb.set(x, y, SN); }
+  // a rail along every open edge, with snow-capped posts
+  const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !!partAt(x, y);
+  const rail = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!inside(x, y)) continue;
+    const q = partAt(x, y);
+    // rails run along the long sides only, so both ends stay open to walk on
+    const edge = q.vertical ? (!inside(x - 3, y) || !inside(x + 3, y)) : (!inside(x, y - 3) || !inside(x, y + 3));
+    if (edge) rail.push([x, y]);
+  }
+  for (const [x, y] of rail) pb.set(x, y, post);
+  for (const [x, y] of rail) if ((x + y) % 16 === 0) { pb.rect(x - 2, y - 3, 5, 6, WOOD.d); pb.rect(x - 2, y - 3, 5, 2, SN); }
+  for (let k = 0; k < (W * H) / 40; k++) { const x = Math.floor(hash2(k, 5) * W), y = Math.floor(hash2(k, 9) * H); if (pb.get(x, y) === p1 || pb.get(x, y) === p2) pb.set(x, y, SN); }
   pb.outline(INK);
   return pb.toCanvas();
 }

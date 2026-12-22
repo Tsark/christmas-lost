@@ -8,7 +8,7 @@ import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
 import { settings, ACTIONS, keyName, shortKey } from './settings.js';
 import { MapView } from './mapview.js';
-import { partyScale } from './difficulty.js';
+import { partyScale, MODE } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
@@ -130,7 +130,7 @@ function applySave(s) {
   Object.assign(player, { ...(s.p || {}), gear: undefined });
   player.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
   if (!Array.isArray(player.bag)) player.bag = [];
-  if (!HEROES[player.char] || HEROES[player.char].locked) player.char = 'santa';
+  if (!HEROES[player.char] || (HEROES[player.char].locked && !profile[HEROES[player.char].locked])) player.char = 'santa';
   player.cookies = player.cookies || 0;
   // guardian rewards are personal now (each player in a party earns their own)
   if (!player.rewarded) player.rewarded = { ...(s.flags?.rewarded || {}) };
@@ -318,7 +318,7 @@ function refreshSkillUi() {
       el.title = name;
     }
   };
-  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.path === 'magic' ? '\u2726' : '\u2694', false, player.path ? TREES[player.path].basic : 'Candy Cane');
+  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.char === 'krampus' ? '\u26D3' : player.char === 'yeti' ? '\u{1F43E}' : player.char === 'snowman' ? '\u2B24' : player.path === 'magic' ? '\u2726' : '\u2694', false, player.path ? TREES[player.path].basic : 'Candy Cane');
   SLOTS.forEach((s, i) => {
     const a = activeForSlot(player.path, player.ranks, s);
     set('a' + (i + 1), a ? a.node.icon : '\u{1F512}', !(a && a.rank), a ? a.node.name : 'Locked');
@@ -351,6 +351,9 @@ function startGame(cont, hero = 'santa') {
     screen.orientation?.lock?.('landscape').catch(() => {});
   }
   if (s) applySave(s);
+  // Krampus is the harder replay: his world is a Hard Winter
+  else game.flags = { ...(game.flags || {}), hard: player.char === 'krampus' };
+  MODE.hard = !!game.flags.hard;
   refreshSkillUi();
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
   if (!s) startIntro();
@@ -411,11 +414,12 @@ function openCharSelect() {
   const grid = $('charGrid'); grid.innerHTML = '';
   for (const id of HERO_ORDER) {
     const h = HEROES[id], b = document.createElement('div');
-    const locked = !!h.locked;
+    const locked = !!h.locked && !profile[h.locked];
     b.className = 'char-card' + (locked ? ' locked' : '') + (id === charPick ? ' sel' : '');
     b.appendChild(portrait(id));
     const n = document.createElement('div'); n.textContent = h.name; b.appendChild(n);
-    if (locked) { const l = document.createElement('div'); l.className = 'lock'; l.textContent = profile[h.locked] ? 'Unlocked! Playable in a future update.' : h.lock; b.appendChild(l); }
+    if (locked) { const l = document.createElement('div'); l.className = 'lock'; l.textContent = h.lock; b.appendChild(l); }
+    else if (h.locked) { const l = document.createElement('div'); l.className = 'lock new'; l.textContent = id === 'krampus' ? 'Unlocked: Hard Winter' : 'Unlocked!'; b.appendChild(l); }
     else b.addEventListener('click', () => { charPick = id; openCharSelect(); });
     grid.appendChild(b);
   }
@@ -1415,7 +1419,7 @@ function onSecretSpot(it) {
     combat.burst(z.x, z.y, ['#ffe9a0', '#ffffff', '#bfe9ff'], 24, 70); sfx('magic', 0.8);
     if (first) {
       player.rewarded.pond = true;
-      const id = player.path === 'crunch' || player.char === 'reindeer' ? 'wishblade' : 'wishwand';
+      const id = ['crunch', 'reindeer', 'krampus', 'yeti'].includes(player.path) ? 'wishblade' : 'wishwand';
       combat.dropItem(z.x, z.y + 20, id);
       sfx('level', 0.8);
       dialog.show(['Santa tosses a cookie onto the ice. It slides to the very middle, right above the sleeping star...', 'The ice glows from underneath. When the light fades, something lies on the ice that was not there before.']);
@@ -1533,6 +1537,7 @@ function updateSmoke(dt, cx, cy) {
 
 function update(dt) {
   game.t += dt;
+  MODE.hard = !!game.flags?.hard; // (in multiplayer the host's world decides)
   if (game.state === 'title') {
     const a = game.t * 0.05;
     game.cam.x = world.hub.x + Math.cos(a) * 380 - VW / 2;

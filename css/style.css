@@ -305,6 +305,7 @@ body.has-active .gear-slot { display: flex !important; }
 .char-card.locked { cursor: default; opacity: 0.55; }
 .char-card.locked canvas { filter: brightness(0) opacity(0.6); }
 .char-card .lock { font-size: 7px; color: #9fb0c8; line-height: 1.5; padding: 0 4px; }
+.char-card .lock.new { color: #ffd36b; }
 .char-info { min-height: 3.2em; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; color: #cfe8c8; margin: 4px 8px 10px; }
 .col-btns.row { flex-direction: row; justify-content: center; }
 @media (max-width: 600px) { .char-grid { grid-template-columns: repeat(3, 1fr); } .char-card canvas { width: 40px; height: 60px; } }

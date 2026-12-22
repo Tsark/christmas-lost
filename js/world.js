@@ -381,7 +381,7 @@ export function buildWorld() {
       for (let i = 0; i < bridges.length && !merged; i++) for (let j = i + 1; j < bridges.length && !merged; j++) {
         const a = bridges[i], b = bridges[j];
         if (!touch(a, b)) continue;
-        bridges[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), deck: true, trail: a.trail, vertical: false };
+        bridges[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), deck: true, trail: a.trail, vertical: false, parts: [...(a.parts || [a]), ...(b.parts || [b])] };
         bridges.splice(j, 1); merged = true;
       }
     }
@@ -469,7 +469,7 @@ export function buildWorld() {
   };
 
   for (const b of bridges) {
-    const img = b.deck ? P.makeDeck(b.x1 - b.x0, b.y1 - b.y0) : P.makeBridge(b.vertical ? b.y1 - b.y0 : b.x1 - b.x0, b.vertical);
+    const img = b.deck ? P.makeDeck(b.x1 - b.x0, b.y1 - b.y0, b.parts.map((q) => ({ x0: q.x0 - b.x0, y0: q.y0 - b.y0, x1: q.x1 - b.x0, y1: q.y1 - b.y0, vertical: q.vertical }))) : P.makeBridge(b.vertical ? b.y1 - b.y0 : b.x1 - b.x0, b.vertical);
     props.push({ img, x: b.x0, y: b.y0, ox: 0, oy: 0, w: img.width, h: img.height, kind: 'bridge', flat: true });
   }
   for (const b of spans) {
@@ -1306,8 +1306,8 @@ export function buildWorld() {
     // the edge of the world is a wall of old, close-grown forest
     if (x < EDGE || y < EDGE || x > WW - EDGE || y > WH - EDGE) return true;
     for (const r of dyn) if (x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) return true;
-    for (const b of bridges) {
-      if (b.deck) { if (x >= b.x0 - 14 && x <= b.x1 + 14 && y >= b.y0 - 14 && y <= b.y1 + 14) return false; continue; }
+    for (const b0 of bridges) for (const b of b0.deck ? b0.parts : [b0]) {
+      // (where crossings meet, the deck is just the crossings joined up: each one walks like its own bridge)
       // on the deck only the rails block; around both ends a generous landing is always walkable
       // the whole deck is walkable (rails are just for looks; the water beside it still blocks)
       if (b.vertical) {
@@ -1361,7 +1361,7 @@ export function buildWorld() {
       if (F.open.sample(x, y) <= 0) return 0;
       return F.high.sample(x, y) > 0 ? 5 : 1;
     },
-    debug: { trails, bridges, isHigh, faceDepth, trailV, riverV, isOpen, blockedPoint: (x, y) => blockedPoint(x, y), hitCircle: (x, y, p) => hitCircle(x, y, p) },
+    debug: { trails, bridges, spans, isHigh, faceDepth, trailV, riverV, isOpen, blockedPoint: (x, y) => blockedPoint(x, y), hitCircle: (x, y, p) => hitCircle(x, y, p) },
     encounters,
     trails,
     isIce: (x, y) => (lakeV(x, y) > 0 || riverV(x, y) > 0) && !bridgeAt(x, y),

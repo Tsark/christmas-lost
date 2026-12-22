@@ -1,6 +1,6 @@
 // The heroes you can play. Santa has two ability paths; the Elf and the Reindeer have one each.
-// Krampus, the Yeti and the Evil Snowman are locked: Krampus after winning the game, the other two
-// after beating them in their secret lairs (coming later).
+// Krampus, the Yeti and the Evil Snowman are locked: Krampus after winning the game (he is the harder
+// replay), the other two after beating them in their secret lairs.
 import { PixBuf, col } from './util.js';
 import { mirror, whiteOf } from './chars.js';
 
@@ -8,9 +8,9 @@ export const HEROES = {
   santa: { name: 'Santa', blurb: 'Two paths to choose from at level 2: Christmas Crunch (swords, up close) or Arctic Magic (wands, from afar).', stats: { maxHp: 100, power: 10, armor: 0, speed: 104 } },
   elf: { name: 'Elf', path: 'elf', blurb: 'Quick and clever. Shoots a toy bow, sets traps and builds wind-up helpers. Uses wands. Light-Footed: dash and roll recharge 20% faster.', stats: { maxHp: 88, power: 10, armor: 0, speed: 116 } },
   reindeer: { name: 'Reindeer', path: 'reindeer', blurb: 'Big, tough and fast to charge. Fights with its antlers and hooves. Uses swords. Thick Hide: takes 15% less damage.', stats: { maxHp: 125, power: 11, armor: 2, speed: 108 } },
-  krampus: { name: 'Krampus', locked: 'krampus', lock: 'Win the game to unlock (for a harder replay).' },
-  yeti: { name: 'Yeti', locked: 'yeti', lock: 'Find and defeat the Yeti in its secret lair.' },
-  snowman: { name: 'Evil Snowman', locked: 'snowman', lock: 'Find and defeat the Evil Snowman in its secret lair.' },
+  krampus: { name: 'Krampus', path: 'krampus', locked: 'krampus', lock: 'Win the game to unlock (for a harder replay).', blurb: 'The harder replay: a Hard Winter, where every foe and guardian is tougher (and drops more cookies). Lashes with long chains, drags foes in and pounces from the dark. Uses swords.', stats: { maxHp: 120, power: 12, armor: 1, speed: 104 } },
+  yeti: { name: 'Yeti', path: 'yeti', locked: 'yeti', lock: 'Find and defeat the Yeti in its secret lair.', blurb: 'Slow, huge and hard to stop. Swats with big paws, hurls boulders of snow and shakes the ground. Uses swords. Thick Fur: takes 20% less damage.', stats: { maxHp: 150, power: 12, armor: 2, speed: 96 } },
+  snowman: { name: 'Evil Snowman', path: 'snowman', locked: 'snowman', lock: 'Find and defeat the Evil Snowman in its secret lair.', blurb: 'Throws burning coal and carrots from afar, builds snowlings to fight beside it and melts away from danger. Uses wands. Made of Snow: heals while standing still.', stats: { maxHp: 95, power: 11, armor: 0, speed: 100 } },
 };
 export const HERO_ORDER = ['santa', 'elf', 'reindeer', 'krampus', 'yeti', 'snowman'];
 
@@ -147,6 +147,90 @@ function deerFront(phase, back) {
   return pb.toCanvas();
 }
 
+/* ------------------------------------------------------------------ Krampus (30x38) */
+const KR = {
+  f: K('#3a2a26'), fd: K('#241a18'), fl: K('#56403a'), hn: K('#d8cdb8'), hd: K('#9a8e7a'), s: K('#7a3a34'), t: K('#c4342e'),
+  e: K('#ffcf4a'), ch: K('#8a909c'), cd: K('#5c6270'), hf: K('#1a1210'),
+};
+function krHorns(pb, cx, top, side) {
+  for (const s of side ? [1] : [-1, 1]) {
+    const x0 = cx + s * 3;
+    pb.thick(x0, top + 6, x0 + s * 4, top + 2, 2, KR.hn); pb.thick(x0 + s * 4, top + 2, x0 + s * 5, top - 2, 1.6, KR.hn); pb.set(x0 + s * 5, top - 3, KR.hd);
+  }
+}
+function krFront(phase, back) {
+  const pb = new PixBuf(30, 38), cx = 15, lift = [[1, 0], [0, 0], [0, 1], [0, 0]][phase], sw = [1, 0, -1, 0][phase];
+  // goat legs and hooves
+  for (const [sd, up] of [[-1, lift[0]], [1, lift[1]]]) { const x = cx + sd * 4; pb.thick(x, 26, x + sd, 31 - up, 3, KR.f); pb.thick(x + sd, 31 - up, x, 34 - up, 2.4, KR.fd); pb.rect(x - 1, 34 - up, 3, 2, KR.hf); }
+  // shaggy body, hunched
+  pb.ellipse(cx, 21, 8, 7.5, KR.f); for (let i = 0; i < 18; i++) pb.set(cx - 7 + ((i * 5) % 14), 15 + ((i * 7) % 13), i % 2 ? KR.fd : KR.fl);
+  // long arms with claws, a chain wound round one
+  for (const sd of [-1, 1]) { const y2 = 28 + (sd === 1 ? sw : -sw); pb.thick(cx + sd * 7, 16, cx + sd * 10, y2, 2.4, KR.f); pb.set(cx + sd * 10, y2 + 1, KR.hn); pb.set(cx + sd * 11, y2 + 1, KR.hn); }
+  for (let y = 18; y < 28; y += 2) pb.set(cx + 8 + (y % 4 ? 1 : 0), y, KR.ch);
+  if (!back) {
+    pb.ellipse(cx, 10, 5, 5, KR.f); pb.ellipse(cx, 12, 3.5, 3, KR.s);
+    pb.set(cx - 2, 9, KR.e); pb.set(cx + 2, 9, KR.e);
+    pb.rect(cx - 1, 14, 2, 4, KR.t); pb.set(cx, 18, KR.t); // the long tongue
+    for (let x = cx - 2; x <= cx + 2; x += 2) pb.set(x, 13, KR.hn);
+  } else pb.ellipse(cx, 10, 5, 5, KR.fd);
+  krHorns(pb, cx, 3, false);
+  pb.outline(O);
+  return pb.toCanvas();
+}
+function krSide(phase) {
+  const pb = new PixBuf(30, 38), sw = [1, 0, -1, 0][phase];
+  for (const [x, s, far] of [[12, -sw, true], [17, sw, false]]) { const c = far ? KR.fd : KR.f; pb.thick(x, 26, x + s * 2, 31, 3, c); pb.thick(x + s * 2, 31, x + s, 34, 2.2, c); pb.rect(x + s - 1, 34, 3, 2, KR.hf); }
+  pb.ellipse(14, 21, 7.5, 7.5, KR.f); for (let i = 0; i < 14; i++) pb.set(8 + ((i * 5) % 12), 15 + ((i * 7) % 13), i % 2 ? KR.fd : KR.fl);
+  pb.thick(16, 17, 20 + sw * 2, 28, 2.4, KR.f); pb.set(20 + sw * 2, 29, KR.hn); pb.set(21 + sw * 2, 29, KR.hn);
+  // the head juts forward, tongue lolling
+  pb.ellipse(19, 11, 5, 4.5, KR.f); pb.ellipse(23, 12.5, 3, 2.4, KR.s); pb.set(20, 10, KR.e);
+  pb.rect(24, 14, 1, 4, KR.t); pb.set(25, 17, KR.t);
+  krHorns(pb, 18, 3, true); pb.thick(15, 7, 12, 3, 1.6, KR.hn);
+  for (let x = 6; x < 12; x += 2) pb.set(x, 25 + (x % 4 ? 1 : 0), KR.ch);
+  pb.outline(O);
+  return pb.toCanvas();
+}
+/* ------------------------------------------------------------------ the Yeti (30x38) */
+const YT = { f: K('#eef3f8'), fd: K('#c9d6e6'), fs: K('#a9b8cc'), s: K('#5a6a8a'), sd: K('#3a4868'), e: K('#1a1a2a') };
+function ytFront(phase, back) {
+  const pb = new PixBuf(30, 38), cx = 15, lift = [[1, 0], [0, 0], [0, 1], [0, 0]][phase], sw = [1, 0, -1, 0][phase];
+  for (const [sd, up] of [[-1, lift[0]], [1, lift[1]]]) { const x = cx + sd * 5; pb.ellipse(x, 31 - up, 3.5, 4, YT.f); pb.rect(x - 3, 34 - up, 6, 2, YT.s); }
+  pb.ellipse(cx, 21, 10, 9, YT.f);
+  for (let i = 0; i < 26; i++) { const x = cx - 9 + ((i * 7) % 18), y = 13 + ((i * 5) % 16); pb.set(x, y, i % 3 ? YT.fd : YT.fs); }
+  for (const sd of [-1, 1]) { const y2 = 31 + (sd === 1 ? sw : -sw); pb.thick(cx + sd * 9, 16, cx + sd * 12, y2, 3.4, YT.f); pb.ellipse(cx + sd * 12, y2 + 1, 2.4, 2, YT.s); }
+  pb.ellipse(cx, 8, 6.5, 6, YT.f); pb.poly([[cx - 5, 4], [cx - 2, -1], [cx, 3], [cx + 3, -1], [cx + 5, 4]], YT.f);
+  if (!back) { pb.ellipse(cx, 10, 4.5, 3.6, YT.s); pb.set(cx - 2, 9, YT.e); pb.set(cx + 2, 9, YT.e); pb.rect(cx - 1, 12, 3, 1, YT.sd); }
+  pb.outline(O);
+  return pb.toCanvas();
+}
+function ytSide(phase) {
+  const pb = new PixBuf(30, 38), sw = [1, 0, -1, 0][phase];
+  for (const [x, s, far] of [[11, -sw, true], [18, sw, false]]) { pb.ellipse(x + s, 31, 3.5, 4, far ? YT.fd : YT.f); pb.rect(x + s - 3, 34, 6, 2, YT.s); }
+  pb.ellipse(14, 21, 10, 9, YT.f);
+  for (let i = 0; i < 22; i++) { const x = 5 + ((i * 7) % 18), y = 13 + ((i * 5) % 16); pb.set(x, y, i % 3 ? YT.fd : YT.fs); }
+  pb.thick(17, 16, 21 + sw * 3, 31, 3.4, YT.f); pb.ellipse(21 + sw * 3, 32, 2.4, 2, YT.s);
+  pb.ellipse(19, 9, 6, 6, YT.f); pb.poly([[14, 5], [16, 0], [19, 4], [22, 1], [24, 6]], YT.f);
+  pb.ellipse(22, 11, 3.6, 3.2, YT.s); pb.set(23, 9, YT.e); pb.rect(23, 13, 2, 1, YT.sd);
+  pb.outline(O);
+  return pb.toCanvas();
+}
+/* ------------------------------------------------------------- the Evil Snowman (24x36) */
+const SM = { s: K('#f5f8fc'), sd: K('#c9d6e6'), ss: K('#a9b8cc'), c: K('#2a2a30'), g: K('#ff3a2a'), n: K('#e8862a'), sc: K('#3f7a4a'), hb: K('#7a1e1c'), st: K('#6a4028') };
+function smBody(pb, cx, bob, back, side) {
+  const ball = (x, y, r) => { pb.circle(x, y, r, SM.s); for (let a = 0.4; a < 2.8; a += 0.2) pb.set(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), SM.sd); };
+  ball(cx, 28, 7); ball(cx, 18 - bob, 5.5); ball(cx, 10 - bob, 4.5);
+  // stick arms, waving with the hop
+  pb.thick(cx - 5, 17 - bob, cx - 10, 13 - bob * 2, 1, SM.st); pb.thick(cx + 5, 17 - bob, cx + 10, 13 + bob, 1, SM.st);
+  // battered top hat and a tattered scarf
+  pb.rect(cx - 5, 6 - bob, 10, 2, SM.c); pb.rect(cx - 3, 0 - bob, 6, 6, SM.c); pb.rect(cx - 3, 4 - bob, 6, 1, SM.hb);
+  pb.rect(cx - 4, 14 - bob, 8, 2, SM.sc); if (!side) pb.rect(cx + 1, 15 - bob, 2, 4, SM.sc);
+  if (back) return;
+  if (side) { pb.set(cx + 1, 9 - bob, SM.c); pb.set(cx + 1, 9 - bob, SM.g); pb.thick(cx + 3, 10 - bob, cx + 8, 11 - bob, 1, SM.n); }
+  else { pb.set(cx - 2, 9 - bob, SM.g); pb.set(cx + 2, 9 - bob, SM.g); pb.set(cx, 11 - bob, SM.n); pb.set(cx + 1, 11 - bob, SM.n); for (const x of [cx - 2, cx, cx + 2]) pb.set(x, 13 - bob, SM.c); for (const y of [18, 21, 26, 29]) pb.set(cx, y - (y < 24 ? bob : 0), SM.c); }
+}
+function smFront(phase, back) { const pb = new PixBuf(24, 36); smBody(pb, 12, [0, 1, 2, 1][phase], back, false); pb.outline(O); return pb.toCanvas(); }
+function smSide(phase) { const pb = new PixBuf(24, 36); smBody(pb, 11, [0, 1, 2, 1][phase], false, true); pb.outline(O); return pb.toCanvas(); }
+
 // same layout as Santa: { down, up, right, left } x 4 walk frames, plus white flash copies
 function pack(down, up, right) {
   const set = { down, up, right, left: right.map(mirror) }, flash = {};
@@ -158,6 +242,9 @@ export function buildHeroArt() {
   return {
     elf: pack(P.map((p) => elfFront(p, false)), P.map((p) => elfFront(p, true)), P.map(elfSide)),
     reindeer: pack(P.map((p) => deerFront(p, false)), P.map((p) => deerFront(p, true)), P.map(deerSide)),
+    krampus: pack(P.map((p) => krFront(p, false)), P.map((p) => krFront(p, true)), P.map(krSide)),
+    yeti: pack(P.map((p) => ytFront(p, false)), P.map((p) => ytFront(p, true)), P.map(ytSide)),
+    snowman: pack(P.map((p) => smFront(p, false)), P.map((p) => smFront(p, true)), P.map(smSide)),
   };
 }
 
