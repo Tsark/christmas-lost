@@ -794,6 +794,11 @@ export function buildWorld() {
       add(art.keepsakes[ks.kind], ...s); reserve(...s, 14);
       interact.push({ x: s[0], y: s[1] + 4, r: 20, label: 'Look', text: ks.text });
     }
+    // Tinsel's trading post, beside the campfire in the clearing
+    {
+      const s = spotR(hub.x, hub.y, 110, 230, 36);
+      if (s) { add(art.stall, ...s); rect(s[0] - 31, s[1] - 10, s[0] + 31, s[1]); reserve(...s, 44); interact.push({ x: s[0], y: s[1] + 12, r: 30, label: 'Trade', shop: true }); }
+    }
   }
 
   props.sort((a, b) => a.y - b.y);
@@ -1254,7 +1259,7 @@ function makeArt() {
     sleigh: P.makeSleighWreck(R),
     mine: P.makeMine(R),
     sign: P.makeSign(R),
-    board: P.makeNoticeboard(), post: P.makeCarvedPost(),
+    board: P.makeNoticeboard(), post: P.makeCarvedPost(), stall: P.makeStall(),
     keepsakes: Object.fromEntries(['mitten', 'reindeer', 'tin', 'runner', 'drawing', 'skate'].map((k) => [k, P.makeKeepsake(k)])),
     campfire: P.makeCampfire(),
     workshop: P.makeWorkshop(R),

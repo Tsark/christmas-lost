@@ -46,6 +46,8 @@ ORDER = [
     ('Caches and presents', 'Breakable caches beside the guardian roads, and presents hidden in the woods.'),
     ('Creatures on the roads (names)', 'Not shown as text yet, but these are their names.'),
     ('Items', None),
+    ('Weapons and armor', 'Rarity names, slot names, special effects, legendary abilities, then every item name in order: swords, wands, hats, robes, boots.'),
+    ("Tinsel's trading post", 'The shop at the clearing. Prices are in cookies.'),
     ('Objectives (top of the screen)', None),
     ('Banners and prompts during play', 'Short messages. Interaction words shown in prompts: Rest, Read, Inspect, Knock, Admire.'),
     ('Resting at a fire', None),

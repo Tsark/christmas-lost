@@ -905,3 +905,28 @@ export function makeKeepsake(kind) {
   pb.outline(INK);
   return done(pb, 8, 15, 'keepsake');
 }
+
+// Tinsel's trading post: a market stall with a striped awning, cookie jars, and Tinsel behind the counter.
+export function makeStall() {
+  const W = 64, H = 58, pb = new PixBuf(W, H);
+  const R = K('#c4342e'), Wt = K('#f5f1ea');
+  // posts
+  pb.rect(4, 16, 3, 40, WOOD.d); pb.rect(57, 16, 3, 40, WOOD.d);
+  // Tinsel the elf, behind the counter
+  pb.rect(28, 28, 9, 10, K('#3f7a4a')); pb.circle(32, 25, 4, K('#f2c6a0')); pb.set(31, 25, INK); pb.set(34, 25, INK); pb.set(32, 27, K('#c4342e'));
+  pb.poly([[27, 22], [38, 22], [41, 15], [33, 18]], K('#3f7a4a')); pb.circle(41, 15, 1.5, Wt); pb.set(27, 24, K('#f2c6a0')); pb.set(37, 24, K('#f2c6a0'));
+  // counter
+  pb.rect(2, 38, 60, 6, WOOD.m); pb.rect(2, 38, 60, 1, WOOD.hl); pb.rect(4, 44, 56, 12, WOOD.board);
+  for (let x = 6; x < 58; x += 8) pb.rect(x, 45, 1, 11, WOOD.boardD);
+  // cookie jars and a little pile of gifts on the counter
+  for (const x of [8, 18]) { pb.rect(x, 31, 7, 7, K('#bfe9ff')); pb.rect(x + 1, 29, 5, 2, K('#d4a84a')); pb.circle(x + 3.5, 35, 1.6, K('#b8743a')); }
+  pb.rect(44, 33, 7, 5, K('#2d5fc0')); pb.rect(47, 33, 1, 5, K('#f0c94e')); pb.rect(50, 30, 6, 8, K('#3f7a4a')); pb.rect(52, 30, 1, 8, K('#f5f1ea'));
+  // striped awning with a scalloped edge, snow on top
+  for (let x = 0; x < W; x++) for (let y = 6; y < 16; y++) pb.set(x, y, Math.floor(x / 6) % 2 ? Wt : R);
+  for (let x = 0; x < W; x += 6) pb.circle(x + 3, 16, 3, Math.floor(x / 6) % 2 ? Wt : R);
+  pb.rect(0, 4, W, 3, SN); pb.rect(3, 3, W - 8, 1, SN);
+  // a hanging sign
+  pb.rect(22, 0, 20, 5, WOOD.board); pb.rect(26, 1, 12, 1, K('#ffd36b')); pb.rect(28, 3, 8, 1, K('#ffd36b'));
+  pb.outline(INK);
+  return done(pb, 32, 57, 'building', { light: { x: 32, y: 30 } });
+}

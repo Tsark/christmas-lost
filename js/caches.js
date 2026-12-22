@@ -5,6 +5,7 @@
 // Each one is found once; the save remembers which (flags.broken / flags.presents).
 import { PixBuf, col, hash2 } from './util.js';
 import { sfx } from './audio.js';
+import { rollItem } from './gear.js';
 
 const K = (h) => col(h);
 const O = K('#0e0d10'), ICE = K('#a9d4f0'), ICEL = K('#e3f3ff'), ICED = K('#5b94cd'), SNOW = K('#f1f5fa');
@@ -116,10 +117,12 @@ export class Cache {
     c.burst(this.x, this.y - 14, ['#e3f3ff', '#a9d4f0', '#8a5a3a', '#c4342e', '#ffffff'], 36, 120, 200, 1);
     // the loot: a healing potion, a handful of cookies, and sometimes a skill point
     const drop = (kind, k, n) => { const a = (k / n) * Math.PI * 2 + Math.random(); c.pickups.push({ kind, x: this.x + Math.cos(a) * 18, y: this.y + 6 + Math.sin(a) * 8, z: 14, vz: 90 + Math.random() * 60, t: 0 }); };
-    const cookies = 3 + Math.floor(Math.random() * 3);
+    const cookies = 6 + Math.floor(Math.random() * 5);
     const loot = ['potion', ...Array(cookies).fill('cookie')];
     if (Math.random() < 0.35) loot.push('star');
     loot.forEach((k, i) => drop(k === 'cookie' ? undefined : k, i, loot.length));
+    // and always a piece of gear
+    c.dropItem(this.x, this.y + 10, rollItem(2, 3));
     c.events.push({ type: 'cache', id: this.id });
   }
   draw(ctx, cx, cy) {

@@ -2,6 +2,7 @@
 import { activeForSlot, SLOTS, V, visualTier } from './skills.js';
 import { sfx } from './audio.js';
 import { ITEMS, START_INVENTORY } from './items.js';
+import { gearStats, GEAR, ACTIVES } from './gear.js';
 
 const ANG = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 const dirOf = (a) => {
@@ -9,17 +10,21 @@ const dirOf = (a) => {
   return Math.abs(c) > Math.abs(s) * 0.9 ? (c > 0 ? 'right' : 'left') : s > 0 ? 'down' : 'up';
 };
 export const DASH_CD = 2.0, ROLL_CD = 1.5, ROLL_T = 0.28;
-const BUFFERED = ['roll', 'dash', 'attack', 'a1', 'a2', 'a3', 'a4', 'potion'];
+const BUFFERED = ['roll', 'dash', 'attack', 'a1', 'a2', 'a3', 'a4', 'potion', 'gear'];
 
 export class Player {
   constructor(x, y, art) {
     this.x = x; this.y = y; this.vx = 0; this.vy = 0;
     this.dir = 'down'; this.anim = 0; this.art = art;
     this.level = 1; this.xp = 0; this.points = 0; this.ranks = {};
-    this.maxHp = 100; this.hp = 100; this.power = 10; this.armor = 0; this.speed = 104;
+    // Santa's own stats; worn gear is added on top (see the getters below), so saves keep them apart
+    this._b = { power: 10, maxHp: 100, armor: 0, speed: 104 };
+    this.gear = { weapon: null, hat: null, robe: null, boots: null };
+    this.bag = []; this.cookies = 0;
+    this.hp = 100;
     this.path = null;
-    this.cd = { basic: 0, Q: 0, R: 0, T: 0, F: 0, dash: 0, roll: 0, potion: 0 };
-    this.cdMax = { basic: 0.4, Q: 1, R: 1, T: 1, F: 1, dash: DASH_CD, roll: ROLL_CD, potion: 1 };
+    this.cd = { basic: 0, Q: 0, R: 0, T: 0, F: 0, dash: 0, roll: 0, potion: 0, gear: 0 };
+    this.cdMax = { basic: 0.4, Q: 1, R: 1, T: 1, F: 1, dash: DASH_CD, roll: ROLL_CD, potion: 1, gear: 1 };
     this.inv = START_INVENTORY();
     this.attackT = 0; this.attackAng = 0; this.combo = 0; this.comboT = 0; this.castT = 0;
     this.invuln = 0; this.flash = 0; this.dead = false;
@@ -29,13 +34,54 @@ export class Player {
     this.shield = 0; this.shieldT = 0; this.warmCd = 0;
   }
 
+  // ---- gear: stats from what Santa is wearing (recomputed when the gear changes)
+  gs() {
+    if (this._gref !== this.gear || this._gdirty || !this._gs) { this._gref = this.gear; this._gdirty = false; this._gs = gearStats(this.gear); }
+    return this._gs;
+  }
+  has(special) { return this.gs().specials.has(special); }
+  get power() { return this._b.power + this.gs().power; }
+  set power(v) { this._b.power = v - this.gs().power; }
+  get maxHp() { return this._b.maxHp + this.gs().hp; }
+  set maxHp(v) { this._b.maxHp = v - this.gs().hp; }
+  get armor() { return this._b.armor + this.gs().armor; }
+  set armor(v) { this._b.armor = v - this.gs().armor; }
+  get speed() { return this._b.speed + this.gs().speed; }
+  set speed(v) { this._b.speed = v - this.gs().speed; }
+  // put an item on (it leaves the bag; whatever was worn there goes back into the bag)
+  equip(id) {
+    const g = GEAR[id];
+    if (!g) return false;
+    const i = this.bag.indexOf(id);
+    if (i < 0) return false;
+    const old = this.gear[g.slot], frac = this.hp / this.maxHp;
+    this.bag.splice(i, 1);
+    if (old) this.bag.push(old);
+    this.gear = { ...this.gear, [g.slot]: id };
+    this.hp = Math.max(1, Math.min(this.maxHp, Math.round(frac * this.maxHp)));
+    return true;
+  }
+  unequip(slot) {
+    const id = this.gear[slot];
+    if (!id) return false;
+    const frac = this.hp / this.maxHp;
+    this.bag.push(id);
+    this.gear = { ...this.gear, [slot]: null };
+    this.hp = Math.max(1, Math.min(this.maxHp, Math.round(frac * this.maxHp)));
+    return true;
+  }
+
   rank(id) { return this.ranks[id] || 0; }
   armorTotal() { return this.armor + V.coat(this.rank('coat')) + V.icearmor(this.rank('icearmor')); }
   meleeMult() { return 1 + V.ironjaw(this.rank('ironjaw')); }
   // Christmas Crunch's Jolly Grit: melee hits heal Santa a little
-  mOpts(o) { return this.path === 'crunch' ? { ...o, leech: 0.02 } : o; }
+  mOpts(o) {
+    const leech = (this.path === 'crunch' ? 0.02 : 0) + (this.has('leech') ? 0.03 : 0);
+    if (this.has('chill')) o = { ...o, slow: Math.max(o.slow || 0, 0.9) };
+    return leech ? { ...o, leech } : o;
+  }
   stunBonus() { return 1 + V.crack(this.rank('crack')) + V.shatter(this.rank('shatter')); }
-  mobilityMult() { return (1 - V.bells(this.rank('bells'))) * (this.boons?.sportscar ? 0.75 : 1); }
+  mobilityMult() { return (1 - V.bells(this.rank('bells'))) * (this.boons?.sportscar ? 0.75 : 1) * (this.has('sprint') ? 0.75 : 1); }
   vt(id) { return visualTier(this.path, id, this.rank(id)); } // 0..3: how grand the ability looks
 
   xpNeeded() { return 20 + (this.level - 1) * 22; }
@@ -76,6 +122,7 @@ export class Player {
       else if (this.buf[a] > 0) this.buf[a] -= dt;
     }
     if (this.rank('glow')) this.hp = Math.min(this.maxHp, this.hp + V.glow(this.rank('glow')) * dt);
+    if (this.gs().regen && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.gs().regen * dt);
     if (this.rank('frostbite')) {
       const rad = V.frostbite(this.rank('frostbite'));
       for (const e of combat.enemies) if (Math.hypot(e.x - this.x, e.y - this.y) < rad) e.slowT = Math.max(e.slowT, 0.3);
@@ -186,6 +233,7 @@ export class Player {
     if (want('roll') && this.cd.roll <= 0) { use('roll'); return this.roll(); }
     if (want('dash') && this.cd.dash <= 0) { use('dash'); return this.dash(); }
     if (want('potion')) { use('potion'); this.useItem('potion', combat); }
+    if (want('gear')) { use('gear'); this.useGear(combat, input.aimAt); }
     if (input.aimAt) this.dir = dirOf(Math.atan2(input.aimAt.y - (this.y - 14), input.aimAt.x - this.x));
     SLOTS.forEach((s, i) => {
       const a = 'a' + (i + 1);
@@ -207,12 +255,50 @@ export class Player {
     this.inv[id]--;
     if (id === 'potion') this.cd.potion = this.cdMax.potion;
   }
+  // a legendary weapon's own ability (the gear key)
+  useGear(combat, aimAt) {
+    const act = this.gs().active;
+    if (!act) { this.itemMsg = 'Only legendary weapons have an ability to use'; return; }
+    if (this.cd.gear > 0 || this.dead) return;
+    const A = ACTIVES[act];
+    this.cd.gear = this.cdMax.gear = A.cd * (1 - this.gs().cdr);
+    const P = this.power, x = this.x, y = this.y;
+    const aim = aimAt ? Math.atan2(aimAt.y - (y - 14), aimAt.x - x) : ANG[this.dir];
+    this.castT = 0.3;
+    if (act === 'bells') {
+      sfx('coin', 1.2); sfx('boom', 0.9); combat.shake(6);
+      for (const r of [40, 70, 95]) combat.ring(x, y - 4, r, '#ffe066', '#ffffff');
+      combat.hitCircle(x, y - 6, 95, P * 2.6, 220, this.mOpts({ stun: 1.4 }));
+    } else if (act === 'stampede') {
+      this.charge(8); this.dashT += 0.22; this.vx *= 1.25; this.vy *= 1.25; sfx('roar', 0.5);
+      combat.burst(x, y - 8, ['#fff1b0', '#c4342e', '#ffffff'], 24, 120);
+    } else if (act === 'hearth') {
+      combat.ring(x, y - 4, 72, '#ff8a2a', '#ffd36b'); combat.burst(x, y - 10, ['#ff8a2a', '#ffd36b', '#d8432b'], 40, 140, -40, 1);
+      combat.hitCircle(x, y - 6, 72, P * 2.2, 160, this.mOpts({}));
+      const heal = Math.round(this.maxHp * 0.25); this.hp = Math.min(this.maxHp, this.hp + heal); combat.number(x, y - 44, heal, '#7dff9a');
+      sfx('boom', 0.7);
+    } else if (act === 'starfall') {
+      const tx = aimAt ? aimAt.x : x + Math.cos(aim) * 90, ty = aimAt ? aimAt.y + 12 : y + Math.sin(aim) * 70;
+      for (let k = 0; k < 9; k++) combat.later(0.12 * k, () => {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 50, sx = tx + Math.cos(a) * r, sy = ty + Math.sin(a) * r * 0.7;
+        combat.ring(sx, sy, 26, '#ffe066', '#ffffff'); combat.burst(sx, sy - 6, ['#ffe066', '#ffffff', '#6ab0ff'], 10, 80);
+        combat.hitCircle(sx, sy - 6, 28, P * 1.4, 80, { frost: true }); sfx('magic', 0.4);
+      });
+    } else if (act === 'nova') {
+      combat.ring(x, y - 4, 92, '#e3f3ff', '#5b94cd'); combat.ring(x, y - 4, 60, '#ffffff', '#9fdcff');
+      combat.burst(x, y - 10, ['#e3f3ff', '#9fdcff', '#ffffff'], 40, 150);
+      combat.hitCircle(x, y - 6, 92, P * 1.9, 120, { stun: 2.0, frost: true }); sfx('freeze', 1.2); combat.shake(4);
+    } else if (act === 'comet') {
+      combat.shoot({ x: x + Math.cos(aim) * 12, y: y - 16 + Math.sin(aim) * 8, ang: aim, speed: 300, dmg: P * 4, team: 'player', kind: 'snowball', size: 9, pierce: true, life: 1.6, slow: 1.5 });
+      sfx('magic', 1.2); combat.shake(3);
+    }
+  }
   // returns a message when the slot can't be used, so the HUD can explain why
   useSlot(slot, combat, world, aimAt) {
     const a = activeForSlot(this.path, this.ranks, slot);
     if (!a || !a.rank) { this.lastBlocked = slot; return 'locked'; }
     if (this.cd[slot] > 0 || this.beamT > 0 || this.twirlT > 0) return 'cooldown';
-    this.cd[slot] = this.cdMax[slot] = a.node.cd * (this.boons?.laptop ? 0.9 : 1);
+    this.cd[slot] = this.cdMax[slot] = a.node.cd * (this.boons?.laptop ? 0.9 : 1) * (1 - this.gs().cdr);
     this[a.node.id](a.rank, combat, world, aimAt);
     return 'ok';
   }
@@ -270,12 +356,12 @@ export class Player {
   }
   roll(boost = 0) {
     this.cd.roll = this.cdMax.roll = ROLL_CD * this.mobilityMult();
-    this.rollT = this.rollMax = ROLL_T; this.rollAng = this.moveDir ?? ANG[this.dir];
+    this.rollT = this.rollMax = ROLL_T + (this.has('featherfall') ? 0.07 : 0); this.rollAng = this.moveDir ?? ANG[this.dir];
     this.rollBoost = Math.max(0, boost); this.rollLong = false;
     this.z = 0; this.vz = 150;
     this.sqx = 0.8; this.sqy = 1.25;
     sfx('roll');
-    this.invuln = Math.max(this.invuln, ROLL_T + 0.04);
+    this.invuln = Math.max(this.invuln, this.rollT + 0.04);
     // late dodge: rolling a split second after a hit lands takes the hit back
     if (this.lastHit && this.lastHit.age < 0.12) {
       this.hp = Math.min(this.maxHp, this.hp + this.lastHit.d);
@@ -308,7 +394,8 @@ export class Player {
       const n = 1 + sp.extra;
       for (let i = 0; i < n; i++) {
         const a = ang + (i - (n - 1) / 2) * 0.2;
-        combat.shoot({ x: this.x + Math.cos(a) * 10, y: this.y - 16 + Math.sin(a) * 6, ang: a, speed: 240, dmg: this.power * 0.95 * (1 + V.chill(this.rank('chill')) + sp.dmg), team: 'player', kind: 'bolt', slow: 1.6, stunBonus: this.stunBonus() });
+        combat.shoot({ x: this.x + Math.cos(a) * 10, y: this.y - 16 + Math.sin(a) * 6, ang: a, speed: 240, dmg: this.power * 0.95 * (1 + V.chill(this.rank('chill')) + sp.dmg), team: 'player', kind: 'bolt', slow: this.has('frost') ? 2.8 : 1.6, stunBonus: this.stunBonus(),
+          pierce: this.has('pierce'), chain: this.has('chain'), freeze: this.has('frost') ? 0.15 : 0 });
       }
       return;
     }
@@ -322,8 +409,15 @@ export class Player {
     sfx('swing', big ? 1.3 : 0.8);
     const speed = 1 - V.sugar(this.rank('sugar'));
     this.cd.basic = this.cdMax.basic = (crunch ? (big ? 0.48 : 0.3) : 0.38) * speed;
-    const mult = this.meleeMult() * (big ? 1.7 + V.hook(this.rank('hook')) : 1) * (crunch ? 1.5 : 1);
-    combat.hitArc(this.x, this.y - 12, ang, crunch ? (big ? 46 : 38) : (big ? 36 : 30), big ? 1.4 : 1.1, this.power * mult, big ? 230 : 110, this.mOpts({ slow: V.sticky(this.rank('sticky')), stunBonus: this.stunBonus() }));
+    const mult = this.meleeMult() * (big ? 1.7 + V.hook(this.rank('hook')) : 1) * (crunch ? 1.5 : 1) * (this.has('ember') ? 1.15 : 1);
+    const cleave = this.has('cleave');
+    combat.hitArc(this.x, this.y - 12, ang, (crunch ? (big ? 46 : 38) : (big ? 36 : 30)) + (cleave ? 6 : 0), (big ? 1.4 : 1.1) + (cleave ? 0.5 : 0), this.power * mult, big ? 230 : 110, this.mOpts({ slow: V.sticky(this.rank('sticky')), stunBonus: this.stunBonus() }));
+    if (this.has('ember')) combat.burst(this.x + Math.cos(ang) * 22, this.y - 12 + Math.sin(ang) * 14, ['#ff8a2a', '#ffd36b'], 5, 50);
+    // Bellhollow Hammer: the third blow sends out a shockwave
+    if (big && this.has('quake')) {
+      combat.hitCircle(this.x, this.y - 6, 48, this.power * this.meleeMult() * 0.7, 120, this.mOpts({ stun: 0.3 }));
+      combat.ring(this.x, this.y - 2, 48, '#d4a84a', '#ffffff'); combat.shake(3); sfx('boom', 0.5);
+    }
     if (big) combat.shake(2);
   }
 
@@ -422,6 +516,14 @@ export class Player {
     let d = Math.max(1, Math.round(dmg - this.armorTotal()));
     // Jolly Grit: melee Santa is tougher (and tougher still mid-twirl)
     if (this.path === 'crunch') d = Math.max(1, Math.round(d * (this.twirlT > 0 ? 0.375 : 0.75)));
+    // gear: shrugging damage off, glancing blows, and thorns for whoever struck up close
+    const g = this.gs();
+    if (g.resist) d = Math.max(1, Math.round(d * (1 - g.resist)));
+    if (g.specials.has('iceguard') && Math.random() < 1 / 7) { combat.ring(this.x, this.y - 14, 20, '#e3f3ff', '#9fdcff'); combat.number(this.x, this.y - 40, 0, '#bfe9ff'); this.invuln = 0.35; sfx('freeze', 0.5); return true; }
+    if (g.specials.has('thorns')) {
+      const foe = combat.enemies.find((e) => !e.dead && !e.object && Math.hypot(e.x - sx, e.y - sy) < 30 && Math.hypot(e.x - this.x, e.y - this.y) < 70);
+      if (foe) combat.damage(foe, d * 0.5, Math.atan2(foe.y - this.y, foe.x - this.x), 60, {});
+    }
     if (this.shield > 0) {
       const ab = Math.min(this.shield, d);
       this.shield -= ab; d -= ab;

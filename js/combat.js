@@ -3,6 +3,7 @@ import { drawNumber } from './chars.js';
 import { sfx } from './audio.js';
 import { MOB_TYPES, familyType } from './mobs.js';
 import { LOOK } from './shots.js';
+import { rollItem, RARITY, GEAR } from './gear.js';
 
 // Distance from a point to an enemy's body. Bosses use a box that matches their sprite;
 // everyone else is a circle around the middle of their body.
@@ -98,6 +99,7 @@ export class Combat {
     if (e.hp <= 0) this.kill(e);
   }
 
+  dropItem(x, y, id) { this.pickups.push({ kind: 'item', id, x, y: y + 4, z: 16, vz: 120, t: 0 }); }
   kill(e) {
     e.dead = true;
     sfx(e.boss ? 'boom' : 'shatter', e.boss ? 1.5 : 0.5);
@@ -108,7 +110,12 @@ export class Combat {
     if (e.onDeath) e.onDeath(this);
     this.burst(e.x, e.y - 10, ['#2e2c33', '#1c1a20', '#4a4652', '#ff8a2a', '#ffd36b'], e.T.big ? 36 : 22, e.T.big ? 120 : 90, 200, 0.9);
     this.burst(e.x, e.y - 8, ['rgba(150,150,160,0.6)'], 8, 20, -20, 1.2);
-    if (!e.boss && Math.random() < (e.T.big ? 0.6 : 0.2)) this.pickups.push({ x: e.x, y: e.y, z: 10, vz: 60, t: 0 });
+    if (!e.boss && !e.object) {
+      const n = e.T.big ? 2 + Math.floor(Math.random() * 2) : Math.random() < 0.55 ? (Math.random() < 0.3 ? 2 : 1) : 0;
+      for (let i = 0; i < n; i++) this.pickups.push({ x: e.x + (i - (n - 1) / 2) * 10, y: e.y + 2, z: 10, vz: 60 + i * 15, t: 0 });
+      // now and then a foe was carrying something worth having
+      if (!e.minion && Math.random() < (e.T.big ? 0.1 : 0.03)) this.dropItem(e.x, e.y, rollItem(1, (e.enc && e.enc.fam && e.enc.fam !== 'coal' ? 3 : 2) + (e.T.big ? 1 : 0)));
+    }
     this.events.push({ type: 'kill', e });
   }
 
@@ -422,8 +429,20 @@ export class Combat {
               this.burst(p.x, p.y, ['#ffffff', '#d8eeff'], 8, 50);
               break;
             }
-            this.damage(e, p.dmg, Math.atan2(p.vy, p.vx), 70, { slow: p.slow, frost: true, stunBonus: p.stunBonus });
-            p.life = 0;
+            if (p.hitSet && p.hitSet.has(e)) continue; // already struck by this bolt (piercing or chained)
+            if (p.pierce) { p.hitSet = p.hitSet || new Set(); p.hitSet.add(e); }
+            const freeze = p.freeze && Math.random() < p.freeze ? 1.0 : 0;
+            this.damage(e, p.dmg, Math.atan2(p.vy, p.vx), 70, { slow: p.slow, frost: true, stunBonus: p.stunBonus, stun: freeze });
+            // Starlight bolts: leap once to another foe nearby
+            if (p.chain && !p.chained) {
+              const next = this.enemies.filter((o) => o !== e && !o.dead && !o.object && Math.hypot(o.x - e.x, o.y - e.y) < 130).sort((u, v) => Math.hypot(u.x - e.x, u.y - e.y) - Math.hypot(v.x - e.x, v.y - e.y))[0];
+              if (next) {
+                const ca = Math.atan2(bodyY(next) - p.y, next.x - p.x);
+                this.shoot({ ...p, x: p.x + Math.cos(ca) * 8, y: p.y + Math.sin(ca) * 8, ang: ca, chained: true, hitSet: new Set([e]), life: 0.8, age: 0.07, dmg: p.dmg * 0.7 });
+                this.burst(p.x, p.y, ['#ffe066', '#ffffff'], 6, 50);
+              }
+            }
+            if (!p.pierce) p.life = 0;
             break;
           }
         }
@@ -451,13 +470,18 @@ export class Combat {
         if (k.kind === 'key') { sfx('key'); this.events.push({ type: 'key', id: k.id }); this.burst(k.x, k.y - 8, ['#f0c94e', '#ffffff'], 24, 80); continue; }
         if (k.kind === 'potion') { sfx('pickup'); this.events.push({ type: 'item', id: 'potion' }); this.burst(k.x, k.y - 8, ['#d8433b', '#ffffff'], 12, 60); continue; }
         if (k.kind === 'star') { sfx('level', 0.7); this.events.push({ type: 'point' }); this.burst(k.x, k.y - 8, ['#ffe066', '#ffffff'], 20, 80); continue; }
-        const heal = Math.min(player.maxHp - player.hp, 20);
+        if (k.kind === 'item') { this.events.push({ type: 'gear', id: k.id, k }); continue; }
+        // a cookie: a bite of health, and one more cookie for the wallet (to spend at the clearing)
+        const heal = Math.min(player.maxHp - player.hp, 12);
         player.hp += heal;
-        this.number(player.x, player.y - 42, heal, '#7dff9a');
+        const got = player.has && player.has('luck') && Math.random() < 0.5 ? 2 : 1;
+        player.cookies = (player.cookies || 0) + got;
+        if (heal > 0) this.number(player.x, player.y - 42, heal, '#7dff9a');
+        this.number(player.x + 10, player.y - 30, got, '#ffd36b');
         this.burst(k.x, k.y - 4, ['#cf8c4a', '#ffffff'], 8, 40);
       }
     }
-    this.pickups = this.pickups.filter((k) => !k.taken && (k.kind === 'key' || k.kind === 'potion' || k.kind === 'star' || k.t < 40));
+    this.pickups = this.pickups.filter((k) => !k.taken && (k.kind === 'key' || k.kind === 'potion' || k.kind === 'star' || k.kind === 'item' || k.t < 40));
   }
 
   drawables() {
@@ -469,6 +493,13 @@ export class Combat {
       if (k.kind === 'key') { ctx.drawImage(this.art.key, sx - 7, sy - 30 + Math.round(Math.sin(k.t * 3) * 2), 14, 24); return; }
       if (k.kind === 'potion') { ctx.drawImage(this.art.potion, sx - 6, sy - 18 - Math.round(k.z) + Math.round(Math.sin(k.t * 3 + k.x) * 1.5)); return; }
       if (k.kind === 'star') { ctx.drawImage(this.art.caches.star, sx - 5, sy - 16 - Math.round(k.z) + Math.round(Math.sin(k.t * 3 + k.x) * 2)); return; }
+      if (k.kind === 'item') {
+        const g = GEAR[k.id], bob = Math.round(Math.sin(k.t * 3 + k.x) * 2), iy = sy - 20 - Math.round(k.z) + bob;
+        ctx.fillStyle = RARITY[g.tier].color; ctx.globalAlpha = 0.35 + 0.15 * Math.sin(k.t * 5);
+        ctx.fillRect(sx - 1, iy - 30, 2, 30); ctx.globalAlpha = 1; // a beam of the item's rarity colour
+        ctx.drawImage(this.art.gear[k.id], sx - 8, iy);
+        return;
+      }
       if (k.t < 35 || Math.floor(k.t * 8) % 2) ctx.drawImage(this.art.cookie, sx - 5, sy - 11 - Math.round(k.z) + Math.round(Math.sin(k.t * 4)));
     } });
     for (const a of this.arenaProps) out.push({ y: a.y, draw: (ctx, cx, cy, t) => a.draw(ctx, cx, cy, t, this) });
@@ -634,7 +665,7 @@ export class Combat {
     const out = this.proj.filter((p) => p.kind !== 'snowball').map((p) => ({ x: p.x, y: p.y, r: p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
     for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold });
     for (const k of this.pickups) if (k.kind === 'key') out.push({ x: k.x, y: k.y - 20, r: 50 });
-    for (const k of this.pickups) if (k.kind === 'potion' || k.kind === 'star') out.push({ x: k.x, y: k.y - 10, r: 22, cold: k.kind === 'star' });
+    for (const k of this.pickups) if (k.kind === 'potion' || k.kind === 'star' || k.kind === 'item') out.push({ x: k.x, y: k.y - 10, r: 22, cold: k.kind !== 'potion' });
     return out;
   }
 }

@@ -143,6 +143,8 @@ data += strings(J('main.js'), [
     (r'^function finishGame', '-'),
     (r'^function rest\(', 'Resting at a fire'),
     (r'^function resetEncounters', '-'),
+    (r'^/\* -+ Tinsel', "Tinsel's trading post"),
+    (r'^for \(const b of document\.querySelectorAll\(.\[data-shop', '-'),
     (r'^/\* -+ Caches and presents', 'Caches and presents'),
     (r'^function drawPresent', '-'),
     (r'^/\* -+ Bosses', '-'),
@@ -172,6 +174,7 @@ data += strings(J('world.js'), [
 data += strings(J('intro.js'), [(r'^export const INTRO_LINES', 'Opening cutscene: captions'), (r'^const END', '-')])
 data += strings(J('mobs.js'), [(r'^export const MOB_TYPES', 'Creatures on the roads (names)'), (r'^// which creature', '-')])
 data += strings(J('caches.js'), [(r'^export const CACHE_KINDS', 'Caches and presents'), (r'^// three looks', '-')])
+data += strings(J('gear.js'), [(r'^export const RARITY', 'Weapons and armor'), (r'^// \[id, name', 'Weapons and armor'), (r'^export const GEAR', '-')])
 data += strings(J('items.js'), [(r'^export const ITEMS', 'Items'), (r'^export function buildItemArt', '-')])
 data += strings(J('player.js'), [(r'useItem\(id, combat\)', 'Items'), (r'// returns a message when the slot', '-')])
 data += strings(J('skills.js'), [(r'^export const TREES', 'Ability trees (names, branch blurbs, descriptions)')])

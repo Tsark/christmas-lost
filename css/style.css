@@ -211,8 +211,9 @@ body.cine #objective, body.cine #lvl, body.cine #skillbar, body.cine #touch, bod
 .inv-panel { width: min(640px, 96vw); text-align: left; }
 .inv-body { display: flex; gap: 16px; flex-wrap: wrap; }
 .inv-label { font-size: clamp(7px, 1vw, 9px); color: #9fb0c8; margin: 8px 0 6px; }
-.inv-gear, .inv-grid { display: grid; grid-template-columns: repeat(5, 52px); gap: 6px; }
-.inv-gear { grid-template-columns: repeat(2, 52px); }
+.inv-gear, .inv-grid { display: grid; grid-template-columns: repeat(6, 44px); gap: 5px; }
+.inv-gear { grid-template-columns: repeat(4, 52px); }
+.inv-grid .inv-cell { width: 44px; height: 44px; }
 .inv-cell { position: relative; width: 52px; height: 52px; border: 3px solid #5a6680; background: rgba(5,8,20,0.7); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
 .inv-cell.sel { border-color: #e7c14a; }
 .inv-cell.empty { cursor: default; opacity: 0.55; }
@@ -265,3 +266,32 @@ body.mp #pause .mp-off { display: none; }
 .mp-big { font: 22px "Press Start 2P", monospace; color: #ffd36b; text-align: center; letter-spacing: 3px; margin: 12px 0; text-shadow: 2px 2px 0 #000; user-select: all; }
 .mp-big:empty { display: none; }
 #mpMsg { min-height: 1em; }
+
+/* gear */
+.inv-cell .gear-ico { width: 32px; height: 32px; image-rendering: pixelated; }
+.inv-cell.r1 { border-color: #8a8478; } .inv-cell.r2 { border-color: #4a9a4a; } .inv-cell.r3 { border-color: #3a7ad0; } .inv-cell.r4 { border-color: #9a5ad0; } .inv-cell.r5 { border-color: #d4a84a; box-shadow: 0 0 8px rgba(255,211,107,0.45); }
+.inv-cell.sel { outline: 3px solid #f5f1ea; outline-offset: -1px; }
+.inv-cell .slot-name { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 6px; color: #9fb0c8; }
+.inv-cell.misfit::after { content: ''; position: absolute; inset: 0; background: rgba(120,20,20,0.35); }
+.inv-wallet, #wallet { display: flex; align-items: center; gap: 6px; font-size: clamp(7px, 1vw, 10px); color: #ffd36b; }
+.inv-wallet { margin-top: 8px; }
+.inv-wallet canvas, #wallet canvas { width: 16px; height: 16px; image-rendering: pixelated; }
+#wallet { position: absolute; left: calc(var(--gp) * 6); top: calc(var(--gp) * 21 + 16px); display: none; text-shadow: 1px 1px 0 #000; }
+body.playing #wallet { display: flex; }
+body.cine #wallet, body.intro #wallet { visibility: hidden; }
+.inv-info .stat, .shop-info .stat { color: #cfe8c8; } .inv-info .worse, .shop-info .worse { color: #ff8a7a; } .inv-info .better, .shop-info .better { color: #7dff9a; } .inv-info .spec, .shop-info .spec { color: #9fdcff; } .inv-info .act, .shop-info .act { color: #ffd36b; }
+.shop-info h3 { margin: 6px 0; font-size: clamp(9px, 1.3vw, 12px); }
+.inv-info .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.gear-slot { display: none !important; }
+body.has-active .gear-slot { display: flex !important; }
+/* the shop */
+.shop-panel { width: min(700px, 96vw); text-align: left; }
+.shop-cols { display: flex; gap: 14px; flex-wrap: wrap; }
+.shop-list { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 5px; max-height: 52vh; overflow: auto; }
+.shop-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 2px solid #3a4358; background: rgba(5,8,20,0.6); cursor: pointer; font-size: clamp(7px, 1vw, 9px); }
+.shop-row.sel { border-color: #f5f1ea; }
+.shop-row canvas { width: 24px; height: 24px; image-rendering: pixelated; }
+.shop-row .nm { flex: 1; } .shop-row .pr { color: #ffd36b; white-space: nowrap; }
+.shop-info { flex: 1; min-width: 220px; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; }
+.shop-tabs { display: flex; gap: 8px; margin: 6px 0 8px; }
+.shop-tabs .pbtn.on { background: #e7c14a; color: #2b1d1d; }

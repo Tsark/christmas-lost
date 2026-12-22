@@ -20,6 +20,7 @@ import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
 import { createMultiplayer } from './mp.js';
+import { GEAR, RARITY, SLOT_NAMES, SPECIALS, ACTIVES, buildGearArt, rollItem, statLines, fits, priceOf, sellPrice, gearStats } from './gear.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -69,13 +70,14 @@ function init() {
   const santa = buildSanta();
   const santaFlash = {};
   for (const d in santa) santaFlash[d] = santa[d].map(whiteOf);
-  art = { santa, santaFlash, elf: buildElf(), mobs: buildMobArt(), caches: buildCacheArt(), ...buildCombatArt(), ...buildHudArt(), snowman: makeSnowman().img };
+  art = { santa, santaFlash, elf: buildElf(), mobs: buildMobArt(), caches: buildCacheArt(), gear: buildGearArt(), ...buildCombatArt(), ...buildHudArt(), snowman: makeSnowman().img };
   // a suit for each ability path
   art.suits = { classic: { set: santa, flash: santaFlash } };
   for (const k of ['crunch', 'magic']) { const st = buildSanta(k), fl = {}; for (const d in st) fl[d] = st[d].map(whiteOf); art.suits[k] = { set: st, flash: fl }; }
   art.boss = buildBossArt(santa);
   Object.assign(art, buildItemArt());
   for (const c of document.querySelectorAll('.item-ico')) c.getContext('2d').drawImage(art.potion, 0, 0);
+  $('walletIco').getContext('2d').drawImage(art.cookie, 0, 0);
   world = overworld = buildWorld();
   // presents open: the game draws them, shut or opened, from the save
   for (const p of world.props) if (p.present) p.draw = (g, cx, cy, t) => drawPresent(g, p.present, cx, cy, t);
@@ -111,7 +113,7 @@ function loadSave() {
 function save() {
   const s = {
     worldVer: WORLD_VER, checkpoint: game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
-    p: { rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player.maxHp, power: player.power, armor: player.armor, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, ranks: player.ranks,
+    p: { shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, ranks: player.ranks,
       inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length } },
   };
   const out = mp ? mp.saveFor(s) : s;
@@ -122,7 +124,12 @@ function applySave(s) {
   // a save from the smaller, older world: everything carries over except where Santa stood and the map
   const oldWorld = s.worldVer !== WORLD_VER;
   if (oldWorld) { game.checkpoint = { ...world.start }; s.explored = null; }
-  Object.assign(player, s.p || {});
+  // own stats first (gear is put on afterwards, on top of them)
+  player.gear = { weapon: null, hat: null, robe: null, boots: null };
+  Object.assign(player, { ...(s.p || {}), gear: undefined });
+  player.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
+  if (!Array.isArray(player.bag)) player.bag = [];
+  player.cookies = player.cookies || 0;
   // guardian rewards are personal now (each player in a party earns their own)
   if (!player.rewarded) player.rewarded = { ...(s.flags?.rewarded || {}) };
   if (!player.inv || typeof player.inv !== 'object') player.inv = START_INVENTORY(); // saves from before the inventory existed
@@ -314,7 +321,9 @@ function refreshSkillUi() {
     const a = activeForSlot(player.path, player.ranks, s);
     set('a' + (i + 1), a ? a.node.icon : '\u{1F512}', !(a && a.rank), a ? a.node.name : 'Locked');
   });
-  const keyOf = { attack: 'attack', a1: 'a1', a2: 'a2', a3: 'a3', a4: 'a4', dash: 'dash', roll: 'roll', potion: 'potion' };
+  const keyOf = { attack: 'attack', a1: 'a1', a2: 'a2', a3: 'a3', a4: 'a4', dash: 'dash', roll: 'roll', potion: 'potion', gear: 'gear' };
+  const act = player.gs().active;
+  for (const el of document.querySelectorAll('[data-slot="gear"], [data-act="gear"]')) el.title = act ? ACTIVES[act].name : 'Weapon ability';
   for (const k in keyOf) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) el.textContent = shortKey(keyOf[k]); }
   $('menuBtn').classList.toggle('glow', player.level >= 2 && (player.points > 0 || !player.path));
 }
@@ -378,8 +387,8 @@ $('btnLoad').addEventListener('click', () => startGame(true));
 $('btnOptions').addEventListener('click', () => openOptions());
 
 /* ---------------------------------------------------------------- Pause, options, map */
-const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false };
-const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov' };
+const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false };
+const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov' };
 function syncPause() {
   game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv);
 }
@@ -527,38 +536,165 @@ function openInventory() {
   renderInventory();
   showOverlay('inv', true);
 }
+// The inventory: four things worn (weapon, hat, robe, boots), the bag (gear, plus potions first),
+// and a panel describing whatever is picked, compared with what is worn now.
+function gearIcon(id, cls = 'gear-ico') { const c = document.createElement('canvas'); c.width = 16; c.height = 16; c.className = cls; c.getContext('2d').drawImage(art.gear[id], 0, 0); return c; }
+function describeGear(g, worn) {
+  const lines = [];
+  const kind = g.slot === 'weapon' ? (g.kind === 'sword' ? 'Sword' : 'Wand') : SLOT_NAMES[g.slot];
+  lines.push(`<h3 style="color:${RARITY[g.tier].color}">${g.name}</h3><p>${RARITY[g.tier].name} ${kind.toLowerCase()}</p>`);
+  // each stat, and (for something in the bag) how it compares with what's worn in that slot now
+  const compare = !!(worn && worn !== g), mine = g.stats, cur = compare ? worn.stats : {};
+  const NAMES = { power: 'damage', hp: 'max health', armor: 'armor', speed: 'speed', cdr: 'ability recharge', resist: 'damage resistance', regen: 'health regeneration' };
+  const fmt = (k, v) => (k === 'cdr' || k === 'resist' ? Math.round(v * 100) + '%' : Math.round(v * 10) / 10);
+  for (const k of Object.keys(NAMES)) {
+    const a = mine[k] || 0, b = cur[k] || 0;
+    if (!a && !b) continue;
+    const diff = a - b, cls = compare && diff ? (diff > 0 ? 'better' : 'worse') : 'stat';
+    const text = a ? statLines({ stats: { [k]: a } })[0] : `No ${NAMES[k]} bonus`;
+    lines.push(`<div class="${cls}">${text}${compare && diff ? ` (${diff > 0 ? '+' : ''}${fmt(k, diff)})` : ''}</div>`);
+  }
+  if (g.special) lines.push(`<div class="spec">${SPECIALS[g.special]}</div>`);
+  if (g.active) lines.push(`<div class="act">Ability (${input.touchMode ? 'the star button' : shortKey('gear')}): ${ACTIVES[g.active].name}. ${ACTIVES[g.active].desc}</div>`);
+  if (!fits(g, player.path)) lines.push(`<div class="worse">${player.path === 'crunch' ? 'Christmas Crunch Santa fights with swords.' : 'Arctic Magic Santa casts with wands.'}</div>`);
+  return lines.join('');
+}
+let invPick = null; // { from: 'bag'|'worn'|'potion', id, slot }
 function renderInventory() {
-  const grid = $('invGrid');
-  grid.innerHTML = '';
-  const ids = Object.keys(player.inv).filter((id) => player.inv[id] > 0 && ITEMS[id]);
-  if (!ids.includes(invSel)) invSel = ids[0] || null;
-  for (let i = 0; i < 10; i++) {
-    const id = ids[i], b = document.createElement('button');
-    b.className = 'inv-cell' + (id ? '' : ' empty') + (id && id === invSel ? ' sel' : '');
-    if (id) {
-      const c = document.createElement('canvas'); c.width = 12; c.height = 16;
-      c.getContext('2d').drawImage(ITEMS[id].art, 0, 0);
-      b.appendChild(c);
-      const n = document.createElement('span'); n.className = 'count'; n.textContent = player.inv[id]; b.appendChild(n);
-      b.addEventListener('click', () => { invSel = id; renderInventory(); });
+  const gearBox = $('invGear'); gearBox.innerHTML = '';
+  for (const slot of ['weapon', 'hat', 'robe', 'boots']) {
+    const id = player.gear[slot], b = document.createElement('button');
+    b.className = 'inv-cell' + (id ? ' r' + GEAR[id].tier : ' empty') + (invPick && invPick.from === 'worn' && invPick.slot === slot ? ' sel' : '');
+    if (id) b.appendChild(gearIcon(id));
+    const n = document.createElement('span'); n.className = 'slot-name'; n.textContent = SLOT_NAMES[slot]; b.appendChild(n);
+    if (id) b.addEventListener('click', () => { invPick = { from: 'worn', id, slot }; renderInventory(); });
+    gearBox.appendChild(b);
+  }
+  const grid = $('invGrid'); grid.innerHTML = '';
+  const cells = [];
+  if (player.inv.potion > 0) cells.push({ potion: true });
+  player.bag.forEach((id, i) => cells.push({ id, i }));
+  for (let k = 0; k < BAG_SIZE + 1; k++) {
+    const c = cells[k], b = document.createElement('button');
+    if (!c) { b.className = 'inv-cell empty'; grid.appendChild(b); continue; }
+    if (c.potion) {
+      b.className = 'inv-cell' + (invPick && invPick.from === 'potion' ? ' sel' : '');
+      const cv = document.createElement('canvas'); cv.width = 12; cv.height = 16; cv.getContext('2d').drawImage(ITEMS.potion.art, 0, 0); b.appendChild(cv);
+      const n = document.createElement('span'); n.className = 'count'; n.textContent = player.inv.potion; b.appendChild(n);
+      b.addEventListener('click', () => { invPick = { from: 'potion' }; renderInventory(); });
+    } else {
+      const g = GEAR[c.id];
+      b.className = 'inv-cell r' + g.tier + (fits(g, player.path) ? '' : ' misfit') + (invPick && invPick.from === 'bag' && invPick.i === c.i ? ' sel' : '');
+      b.appendChild(gearIcon(c.id));
+      b.addEventListener('click', () => { invPick = { from: 'bag', id: c.id, i: c.i }; renderInventory(); });
     }
     grid.appendChild(b);
   }
+  $('invWallet').innerHTML = ''; { const cv = document.createElement('canvas'); cv.width = 11; cv.height = 11; cv.getContext('2d').drawImage(art.cookie, 0, 0); $('invWallet').append(cv, `${player.cookies || 0} cookies  ·  bag ${player.bag.length}/${BAG_SIZE}`); }
   const info = $('invInfo');
-  if (!invSel) { info.innerHTML = '<h3>Empty</h3><p>Santa\'s bag is empty. Guardians leave healing potions behind when they fall.</p>'; return; }
-  const it = ITEMS[invSel];
-  const key = input.touchMode ? 'the potion button' : shortKey('potion');
-  info.innerHTML = `<h3>${it.name}  x${player.inv[invSel]}</h3><p>${it.desc}</p><p style="color:#9fb0c8">Quick-drink in battle: ${key}</p>`;
-  const use = document.createElement('button');
-  use.className = 'pbtn'; use.textContent = 'Use';
-  use.addEventListener('click', () => {
-    player.useItem(invSel, combat);
-    if (player.itemMsg) { info.querySelector('p').textContent = player.itemMsg; player.itemMsg = null; return; }
-    renderInventory(); save();
-  });
-  info.appendChild(use);
+  if (invPick && invPick.from === 'bag' && player.bag[invPick.i] !== invPick.id) invPick = null;
+  if (invPick && invPick.from === 'worn' && player.gear[invPick.slot] !== invPick.id) invPick = null;
+  if (!invPick) {
+    info.innerHTML = '<h3>Santa\'s bag</h3><p>Pick something to see what it does. Gear turns up on foes, in caches and presents, from the guardians, and at the trading post in the clearing.</p>';
+    return;
+  }
+  if (invPick.from === 'potion') {
+    const key = input.touchMode ? 'the potion button' : shortKey('potion');
+    info.innerHTML = `<h3>${ITEMS.potion.name}  x${player.inv.potion}</h3><p>${ITEMS.potion.desc}</p><p style="color:#9fb0c8">Quick-drink in battle: ${key}</p>`;
+    const use = document.createElement('button'); use.className = 'pbtn'; use.textContent = 'Use';
+    use.addEventListener('click', () => { player.useItem('potion', combat); if (player.itemMsg) { info.querySelector('p').textContent = player.itemMsg; player.itemMsg = null; return; } renderInventory(); save(); });
+    info.appendChild(use);
+    return;
+  }
+  const g = GEAR[invPick.id], wornId = player.gear[g.slot];
+  info.innerHTML = describeGear(g, invPick.from === 'bag' && wornId ? GEAR[wornId] : null);
+  const row = document.createElement('div'); row.className = 'btnrow';
+  const btn = (txt, fn, ghost) => { const b = document.createElement('button'); b.className = 'pbtn' + (ghost ? ' ghost' : ''); b.textContent = txt; b.addEventListener('click', fn); row.appendChild(b); };
+  if (invPick.from === 'bag') {
+    if (fits(g, player.path)) btn('Wear', () => { player.equip(g.id); invPick = { from: 'worn', id: g.id, slot: g.slot }; sfx('pickup'); refreshSkillUi(); renderInventory(); save(); });
+  } else {
+    btn('Take off', () => { if (player.bag.length >= BAG_SIZE) { info.querySelector('p').textContent = 'The bag is full.'; return; } player.unequip(g.slot); invPick = null; refreshSkillUi(); renderInventory(); save(); }, true);
+  }
+  info.appendChild(row);
 }
 $('invClose').addEventListener('click', () => showOverlay('inv', false));
+
+/* ---------------------------------------------------------------- Tinsel's trading post */
+// Prices are in cookies. The stock changes whenever Santa rests at a fire (or every few minutes),
+// and grows finer as Santa grows stronger. Each player has their own stock and their own cookies.
+const SHOP_GREETS = [
+  '"Prices in cookies, same as always. Directions are free. Company\'s free too."',
+  '"Everything here was traded fair. Mostly for gingersnaps."',
+  '"Back from the roads? Sit a minute. Then buy something."',
+  '"I don\'t take gold. Never have. You can\'t eat it."',
+];
+const POTION_PRICE = 20;
+let shopTab = 'buy', shopPick = null;
+function restockShop() {
+  const lv = player.level, maxT = lv < 4 ? 2 : lv < 7 ? 3 : lv < 11 ? 4 : 5, minT = lv < 7 ? 1 : 2;
+  const items = [];
+  // always something for Santa's own hand, then a spread of everything else
+  items.push(rollItem(minT, maxT, Math.random, 'weapon'));
+  for (let k = 0; items.length < 7 && k < 40; k++) {
+    const id = rollItem(minT, maxT);
+    if (!items.includes(id)) items.push(id);
+  }
+  player.shop = { items, at: game.playT || 0 };
+}
+function openShop() {
+  if (!player.shop || (game.playT || 0) - player.shop.at > 480) restockShop();
+  shopPick = null;
+  $('shopGreet').textContent = 'Tinsel looks up from the counter. ' + SHOP_GREETS[Math.floor(Math.random() * SHOP_GREETS.length)];
+  renderShop();
+  showOverlay('shop', true);
+}
+function renderShop() {
+  for (const b of document.querySelectorAll('[data-shop]')) b.classList.toggle('on', b.dataset.shop === shopTab);
+  $('shopWallet').textContent = `${player.cookies || 0} cookies`;
+  const list = $('shopList'), info = $('shopInfo');
+  list.innerHTML = ''; info.innerHTML = '';
+  const row = (iconCv, name, color, price, pick, sel) => {
+    const r = document.createElement('div'); r.className = 'shop-row' + (sel ? ' sel' : '');
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name; if (color) nm.style.color = color;
+    const pr = document.createElement('span'); pr.className = 'pr'; pr.textContent = price;
+    r.append(iconCv, nm, pr); r.addEventListener('click', () => { shopPick = pick; renderShop(); });
+    list.appendChild(r);
+  };
+  const potionIco = () => { const c = document.createElement('canvas'); c.width = 12; c.height = 16; c.getContext('2d').drawImage(ITEMS.potion.art, 0, 0); return c; };
+  if (shopTab === 'buy') {
+    row(potionIco(), 'Healing Potion', null, `${POTION_PRICE} cookies`, { potion: true }, shopPick && shopPick.potion);
+    player.shop.items.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `${priceOf(g)} cookies`, { id, i }, shopPick && shopPick.i === i && !shopPick.potion); });
+    if (!player.shop.items.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Sold out! Tinsel restocks whenever you rest at a fire.</p>');
+  } else {
+    player.bag.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `+${sellPrice(g)}`, { id, i, sell: true }, shopPick && shopPick.sell && shopPick.i === i); });
+    if (!player.bag.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Nothing in the bag to sell. (Worn gear has to be taken off first.)</p>');
+  }
+  if (!shopPick) { info.innerHTML = '<p class="sub2">Pick something to see more.</p>'; return; }
+  const btn = (txt, fn, ok = true) => { const b = document.createElement('button'); b.className = 'pbtn'; b.textContent = txt; b.disabled = !ok; b.addEventListener('click', fn); info.appendChild(b); };
+  const note = (t) => { const p = document.createElement('p'); p.className = 'sub2'; p.textContent = t; info.appendChild(p); };
+  if (shopPick.potion) {
+    info.innerHTML = `<h3>Healing Potion</h3><p>${ITEMS.potion.desc}</p><p>You have ${player.inv.potion || 0}.</p>`;
+    btn(`Buy for ${POTION_PRICE}`, () => { if (player.cookies < POTION_PRICE) return; player.cookies -= POTION_PRICE; player.inv.potion = (player.inv.potion || 0) + 1; sfx('coin'); save(); renderShop(); }, player.cookies >= POTION_PRICE);
+    return;
+  }
+  const g = GEAR[shopPick.id];
+  info.innerHTML = describeGear(g, player.gear[g.slot] ? GEAR[player.gear[g.slot]] : null);
+  if (shopPick.sell) {
+    btn(`Sell for ${sellPrice(g)}`, () => { const i = player.bag.indexOf(g.id); if (i < 0) return; player.bag.splice(i, 1); player.cookies += sellPrice(g); sfx('coin'); shopPick = null; save(); renderShop(); });
+  } else {
+    const price = priceOf(g), full = player.bag.length >= BAG_SIZE;
+    btn(`Buy for ${price}`, () => {
+      if (player.cookies < price || player.bag.length >= BAG_SIZE) return;
+      player.cookies -= price; player.bag.push(g.id); player.shop.items.splice(shopPick.i, 1);
+      sfx('coin'); sfx('pickup'); shopPick = null; save(); renderShop();
+      ui.banner(`Bought: ${g.name}. Wear it from the inventory (${input.touchMode ? 'the bag button' : shortKey('inv')}).`);
+    }, player.cookies >= price && !full);
+    if (player.cookies < price) note(`You need ${price - player.cookies} more cookies.`);
+    if (full) note('Your bag is full.');
+  }
+}
+for (const b of document.querySelectorAll('[data-shop]')) b.addEventListener('click', () => { shopTab = b.dataset.shop; shopPick = null; renderShop(); });
+$('shopClose').addEventListener('click', () => showOverlay('shop', false));
 
 let confirmCb = null;
 function confirmBox(text, yes) { $('confirmText').textContent = text; confirmCb = yes; showOverlay('confirm', true); $('confirmNo').focus(); }
@@ -598,6 +734,7 @@ const COMMANDS = {
   respawn: ['/respawn', 'bring every defeated elf back now'],
   reveal: ['/reveal', 'uncover the whole map'],
   cave: ['/cave', 'go inside the ice cave (the finale)'],
+  give: ['/give <item|tier 1-5|cookies n>', 'put an item (or a random one of a tier, or cookies) in your bag'],
   caches: ['/caches [reset]', 'how many caches and presents are left (reset: put them all back)'],
   weather: ['/weather [calm|flurries|steady|heavy|blizzard]', 'show or set the weather (holds for 4 minutes)'],
   pos: ['/pos', 'show where you are'],
@@ -779,6 +916,15 @@ function runCommand(line) {
       save();
       return 'All six keys in hand. Walk up to the door and press interact to enter.';
     }
+    case 'give': {
+      if (a0 === 'cookies') { const n = Math.max(0, Math.round(Number(args[1]) || 100)); player.cookies = (player.cookies || 0) + n; save(); return `+${n} cookies (${player.cookies}).`; }
+      if (!a0 || a0 === 'list') return ['Items: ' + Object.keys(GEAR).join(', '), 'Or /give 1-5 for a random item of that tier, or /give cookies 100.'];
+      const t = Number(a0), id = t >= 1 && t <= 5 ? rollItem(t, t) : GEAR[a0] ? a0 : Object.keys(GEAR).find((k) => GEAR[k].name.toLowerCase().includes(args.join(' ').toLowerCase()));
+      if (!id) return `No item called "${args.join(' ')}". Try /give list`;
+      if (player.bag.length >= BAG_SIZE) return 'The bag is full.';
+      player.bag.push(id); save();
+      return `${GEAR[id].name} (${RARITY[GEAR[id].tier].name}) is in your bag.`;
+    }
     case 'caches': case 'presents': {
       if (a0 === 'reset') { game.flags.broken = {}; game.flags.presents = {}; save(); return 'Every cache and present is back.'; }
       const cl = world.caches.filter((q) => !game.flags.broken?.[q.id]), pl = world.presents.filter((q) => !game.flags.presents?.[q.id]);
@@ -807,6 +953,7 @@ function handleMenuKeys() {
   if (input.pressed('pause') || input.pressed('back')) {
     if (overlays.confirm) showOverlay('confirm', false);
     else if (overlays.mp) showOverlay('mp', false);
+    else if (overlays.shop) showOverlay('shop', false);
     else if (overlays.options) closeOptions();
     else if (overlays.map) showOverlay('map', false);
     else if (overlays.inv) showOverlay('inv', false);
@@ -830,7 +977,7 @@ function onKill(e) {
   const enc = e.enc;
   const first = !!(enc && enc.first && !game.flags.firstDone);
   // the very first foe always lifts Santa to level 2, so the ability menu opens up right away
-  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * XP_RATE));
+  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * XP_RATE * (player.has('starlight') ? 1.1 : 1)));
   player.addXp(xp, (lvl) => {
     ui.banner(`Level ${lvl}!  +2 ability points`);
     sfx('level');
@@ -1037,6 +1184,7 @@ function updateFinale(dt) {
 
 function rest(it) {
   player.hp = player.maxHp;
+  restockShop(); // Tinsel has new things in
   game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
   resetEncounters();
   save();
@@ -1051,6 +1199,7 @@ function resetEncounters() {
 }
 
 const RESPAWN_SECONDS = 120;
+const BAG_SIZE = 24;
 function manageEncounters() {
   const scale = 1 + 0.15 * (player.level - 1) + 0.3 * game.keys;
   const party = partyScale(game.partySize);
@@ -1102,8 +1251,9 @@ function openPresent(id) {
   game.flags.presents[id] = true;
   sfx('key', 0.8); sfx('coin', 0.6);
   combat.burst(pr.x, pr.y - 10, ['#f0c94e', '#ffffff', '#e8a0a8', '#7fe9ff'], 30, 90, 120, 1);
-  const loot = Array(5 + Math.floor(Math.random() * 4)).fill(undefined);
+  const loot = Array(8 + Math.floor(Math.random() * 6)).fill(undefined);
   const got = [`${loot.length} cookies`];
+  const gift = rollItem(2, 4); combat.dropItem(pr.x, pr.y + 12, gift); got.push(GEAR[gift].name);
   if (Math.random() < 0.5) { loot.push('potion'); got.push('a healing potion'); }
   if (Math.random() < 0.2) { loot.push('star'); got.push('a skill point'); }
   loot.forEach((kind, k) => { const a = (k / loot.length) * Math.PI * 2; combat.pickups.push({ kind, x: pr.x + Math.cos(a) * 16, y: pr.y + 8 + Math.sin(a) * 7, z: 12, vz: 80 + Math.random() * 50, t: 0 }); });
@@ -1168,6 +1318,9 @@ function onBossDefeated(boss) {
     const a = -Math.PI / 2 + (i - 1) * 0.9;
     combat.pickups.push({ kind: 'potion', x: boss.x + Math.cos(a + Math.PI) * -34, y: boss.y + 14 + Math.sin(a) * -10, z: 20, vz: 110 + i * 20, t: 0 });
   }
+  // a guardian's hoard: a fine piece of gear and a heap of cookies
+  combat.dropItem(boss.x + 30, boss.y + 10, rollItem(game.keys >= 2 ? 4 : 3, 5));
+  for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; combat.pickups.push({ x: boss.x + Math.cos(a) * 40, y: boss.y + 12 + Math.sin(a) * 18, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
   ui.banner(`${boss.T.name} is defeated!`);
   game.victoryT = 4.5;
   // Santa's parting words to the guardian
@@ -1316,6 +1469,11 @@ function update(dt) {
       else if (ev.type === 'key') onKey(ev.id);
       else if (ev.type === 'krampusDown') krampusDown();
       else if (ev.type === 'cache') { game.flags.broken = game.flags.broken || {}; game.flags.broken[ev.id] = true; ui.banner('The cache breaks open!'); save(); }
+      else if (ev.type === 'gear') {
+        const g = GEAR[ev.id];
+        if (player.bag.length >= BAG_SIZE) { ev.k.taken = false; ev.k.t = -1.5; ui.banner('Your bag is full! Sell or wear something first.'); }
+        else { player.bag.push(ev.id); sfx('pickup'); ui.banner(`Found: ${g.name} (${RARITY[g.tier].name})`); chat.add(`Found ${g.name}.`, 'sys'); save(); }
+      }
       else if (ev.type === 'point') { player.points++; refreshSkillUi(); ui.banner(`+1 skill point  (${player.points} to spend)`); save(); }
       else if (ev.type === 'item') { player.inv[ev.id] = (player.inv[ev.id] || 0) + 1; ui.banner(`+1 ${ITEMS[ev.id].name}  (${player.inv[ev.id]})`); save(); }
 
@@ -1387,6 +1545,7 @@ function update(dt) {
     if (near.rest) { if (!fighting) rest(near); }
     else if (near.door) onDoor(near);
     else if (near.present) openPresent(near.present);
+    else if (near.shop) openShop();
     else dialog.show(near.text);
   }
   updateHudDom();
@@ -1659,7 +1818,10 @@ function updateHudDom() {
     const c = el.querySelector('.count');
     if (c.textContent !== pc) { c.textContent = pc; el.classList.toggle('empty', pc === '0'); }
   }
-  const map = { attack: 'basic', a1: 'Q', a2: 'R', a3: 'T', a4: 'F', dash: 'dash', roll: 'roll', potion: 'potion' };
+  const wn = String(player.cookies || 0);
+  if ($('walletN').textContent !== wn) $('walletN').textContent = wn;
+  document.body.classList.toggle('has-active', !!player.gs().active);
+  const map = { attack: 'basic', a1: 'Q', a2: 'R', a3: 'T', a4: 'F', dash: 'dash', roll: 'roll', potion: 'potion', gear: 'gear' };
   for (const k in map) {
     const f = Math.min(1, player.cd[map[k]] / (player.cdMax[map[k]] || 1));
     for (const el of document.querySelectorAll(`[data-act="${k}"], [data-slot="${k}"]`)) el.style.setProperty('--cd', f.toFixed(3));

@@ -29,6 +29,7 @@
     </div>
     <div id="objective"></div>
     <div id="lvl"></div>
+    <div id="wallet"><canvas id="walletIco" width="11" height="11"></canvas><span id="walletN">0</span></div>
     <div id="bossbar"><div id="bossName"></div><div class="btrack"><div id="bossFill"></div></div></div>
     <div id="banner"></div>
     <div id="prompt"></div>
@@ -42,6 +43,7 @@
       <div class="slot cdwrap" data-slot="a4"><span class="ico">?</span><span class="key">F</span></div>
       <div class="slot cdwrap small" data-slot="dash"><span class="ico">&#187;</span><span class="key">Shift</span></div>
       <div class="slot cdwrap small" data-slot="roll"><span class="ico">&#10227;</span><span class="key">Space</span></div>
+      <div class="slot cdwrap gear-slot" data-slot="gear" title="Weapon ability"><span class="ico">&#9733;</span><span class="key">V</span></div>
       <div class="slot cdwrap item-slot" data-slot="potion"><canvas class="item-ico" width="12" height="16"></canvas><span class="count">3</span><span class="key">1</span></div>
     </div>
     <button id="menuBtn" data-act="menu" aria-label="Ability menu">i</button>
@@ -65,6 +67,7 @@
         <button data-act="a3" class="b-a3 cdwrap" aria-label="Ability T"><span class="ico">?</span></button>
         <button data-act="a4" class="b-a4 cdwrap" aria-label="Ability F"><span class="ico">?</span></button>
         <button data-act="act" class="b-act" aria-label="Interact">&#9995;</button>
+        <button data-act="gear" class="b-gear cdwrap gear-slot" aria-label="Weapon ability"><span class="ico">&#9733;</span></button>
         <button data-act="potion" class="b-potion cdwrap item-slot" aria-label="Drink healing potion"><canvas class="item-ico" width="12" height="16"></canvas><span class="count">3</span></button>
       </div>
     </div>
@@ -131,6 +134,15 @@
       </div>
     </div>
 
+    <div id="shopov" class="overlay">
+      <div class="panel shop-panel">
+        <div class="map-head"><h2>Tinsel's Trading Post</h2><span class="sub2" id="shopWallet"></span><button id="shopClose" class="pbtn ghost">Close</button></div>
+        <p class="sub2" id="shopGreet"></p>
+        <div class="shop-tabs"><button class="pbtn ghost on" data-shop="buy">Buy</button><button class="pbtn ghost" data-shop="sell">Sell</button></div>
+        <div class="shop-cols"><div id="shopList" class="shop-list"></div><div id="shopInfo" class="shop-info"></div></div>
+      </div>
+    </div>
+
     <div id="mpov" class="overlay">
       <div class="panel mp-panel">
         <h2 id="mpTitle">Multiplayer</h2>
@@ -167,7 +179,8 @@
         <div class="inv-body">
           <div>
             <div class="inv-label">Equipped</div>
-            <div class="inv-gear"><div class="inv-cell empty" data-gear="weapon"><span>Weapon</span></div><div class="inv-cell empty" data-gear="armor"><span>Armor</span></div></div>
+            <div id="invGear" class="inv-gear"></div>
+            <div id="invWallet" class="inv-wallet"></div>
             <div class="inv-label">Bag</div>
             <div id="invGrid" class="inv-grid"></div>
           </div>

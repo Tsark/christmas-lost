@@ -6,7 +6,7 @@ export const ACTIONS = [
   ['attack', 'Attack (left-click also works)'],
   ['a1', 'Ability 1'], ['a2', 'Ability 2'], ['a3', 'Ability 3'], ['a4', 'Ability 4'],
   ['dash', 'Dash'], ['roll', 'Roll'], ['act', 'Interact / talk'],
-  ['potion', 'Drink healing potion'], ['inv', 'Inventory'],
+  ['potion', 'Drink healing potion'], ['gear', 'Weapon ability (legendary weapons)'], ['inv', 'Inventory'],
   ['menu', 'Ability menu'], ['map', 'Map'], ['pause', 'Pause menu'], ['chat', 'Chat (/ opens commands)'],
 ];
 
@@ -15,7 +15,7 @@ export const DEFAULT_BINDS = {
   attack: ['KeyJ', null],
   a1: ['KeyQ', null], a2: ['KeyR', null], a3: ['KeyT', null], a4: ['KeyF', null],
   dash: ['ShiftLeft', 'KeyC'], roll: ['Space', 'KeyX'], act: ['KeyE', 'Enter'],
-  potion: ['Digit1', 'KeyG'], inv: ['KeyB', null],
+  potion: ['Digit1', 'KeyG'], gear: ['KeyV', null], inv: ['KeyB', null],
   menu: ['KeyI', 'Tab'], map: ['KeyM', null], pause: ['Escape', 'KeyP'], chat: ['KeyY', 'Slash'],
 };
 
