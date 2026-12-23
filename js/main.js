@@ -404,7 +404,7 @@ function openCharSelect() {
     const n = document.createElement('div'); n.textContent = h.name; b.appendChild(n);
     if (locked) { const l = document.createElement('div'); l.className = 'lock'; l.textContent = h.lock; b.appendChild(l); }
     else if (h.locked) { const l = document.createElement('div'); l.className = 'lock new'; l.textContent = id === 'krampus' ? 'Unlocked: Hard Winter' : 'Unlocked!'; b.appendChild(l); }
-    else b.addEventListener('click', () => { charPick = id; openCharSelect(); });
+    if (!locked) b.addEventListener('click', () => { charPick = id; openCharSelect(); });
     grid.appendChild(b);
   }
   $('charInfo').textContent = HEROES[charPick].blurb;
