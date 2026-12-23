@@ -13,7 +13,9 @@ const diff = (a, b) => atan2(sin(a - b), cos(a - b));
 export class Cast {
   constructor(P, C, world, id, mask, aimAt, slot = null, ghost = null) {
     const ab = AB[id], S = build(ab, mask);
-    Object.assign(this, { P, C, world, ab, S, mask, slot, ghost: !!ghost, fx: C.fx, pal: ab.pal, p: S.p, tier: S.tier });
+    Object.assign(this, { P, C, world, ab, S, mask, slot, ghost: !!ghost, fx: ghost ? C.fx.quiet() : C.fx, pal: ab.pal, p: S.p, tier: S.tier });
+    // a friend's spell never shakes your screen, flashes it or makes time catch
+    if (ghost) this.C = Object.assign(Object.create(C), { shake() {}, flash() {}, stop() {} });
     this.x = P.x; this.y = P.y;
     this.base = ghost ? 0 : P.power * P.kindMult(ab.kind);
     const reach = S.len || S.r || 120;
@@ -269,7 +271,7 @@ CAST.beam = (X) => {
   fx.add({ max: S.dur, draw: (ctx, cx, cy, u, e) => {
     if (!X.ghost && !(P.beamT > 0)) { e.t = e.max; return; }
     const a0 = X.ghost ? X.ang : P.beamAng, f = min(1, u * 10, (1 - u) * 7), x0 = P.x - cx + cos(a0) * 9, y0 = P.y - 16 - cy + sin(a0) * 5;
-    rays.forEach((o, k) => { const a = a0 + o, L = (k ? 0.65 : 1) * S.len * (k && sg ? sg.wide : 1), W = (k ? 0.5 : 1) * S.w * (0.8 + X.p * 0.5), c = cos(a), s = sin(a);
+    rays.forEach((o, k) => { const a = a0 + o, L = (k ? 0.65 : 1) * S.len * (k && sg ? sg.wide : 1), W = (k ? 0.5 : 1) * S.w * (0.6 + X.p * 0.2), c = cos(a), s = sin(a);
       for (let i = 0; i < L; i += 2) { const h = i / L, wob = sin(i * 0.07 - e.t * 16) * W * 0.4, w = W * (0.55 + 0.45 * sin(i * 0.11 + e.t * 21)) + 2, x = x0 + c * i, y = y0 + s * i;
         for (let b = 0; b < 3; b++) { ctx.globalAlpha = f * (rays.length > 1 ? 0.34 : 0.42) * (1 - h * 0.5); ctx.fillStyle = cols[b]; const q = wob + (b - 1) * W * 0.55; ctx.fillRect(round(x - s * q - w / 2), round(y + c * q - w / 2), round(w), round(w)); }
         ctx.globalAlpha = f * (1 - h * 0.3); ctx.fillStyle = '#ffffff'; const q = max(1, round(W * (k ? 0.1 : 0.17))); ctx.fillRect(round(x - q / 2), round(y - q / 2), q, q); } });
@@ -299,7 +301,7 @@ CAST.hail = (X) => {
 const helper = (X, look, trick) => {
   const { P, S, fx, pal, C } = X; sfx('spell', 0.7); sfx('magic', 0.6);
   const a = DIR[P.dir], x = X.x + cos(a) * 20, y = X.y + sin(a) * 12 + 4;
-  fx.sigil(x, y, 30 + X.tier * 6, X.ab, X.mask, 1.1); fx.pillar(x, y, 12 + X.tier * 3, 110, pal, 0.7); fx.motes(x, y, 16 + X.tier * 8, 20, pal.x); X.blast(x, y, 24, { small: true });
+  fx.sigil(x, y, 18 + X.tier * 3, X.ab, X.mask, 1.1); fx.pillar(x, y, 12 + X.tier * 3, 110, pal, 0.7); fx.motes(x, y, 16 + X.tier * 8, 20, pal.x); X.blast(x, y, 24, { small: true });
   if (!X.ghost) C.addHelper({ look, trick, X, x, y });
 };
 CAST.sentry = (X) => helper(X, 'snowman', (h, X) => X.sig((m, w) => { const r = 58 * w; X.circle(h.x, h.y, r, X.S.dmg * 1.2 * m, { hold: 0.8, frost: true, kb: 30 }); X.blast(h.x, h.y, r, { small: true }); X.fx.spikes(spikeRing(h.x, h.y, r, 12, 16), X.pal, 0.7); sfx('freeze', 0.6); }));

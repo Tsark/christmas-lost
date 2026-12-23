@@ -254,5 +254,5 @@ CAST.carol = (X) => {
   const { P, S, fx, pal, C } = X; P.castT = 0.4;
   const verse = (m, w, k) => { sfx('carol', 1); const r = S.r * w; X.circle(P.x, P.y, r, S.dmg * m, { kb: 160 }); for (let q = 0; q < 3 + (X.tier > 1); q++) C.later(q * 0.12, () => fx.wave(P.x, P.y, r * (0.7 + q * 0.15), pal, { w: 5, max: 0.6 })); X.blast(P.x, P.y, r * 0.6, { cold: false }); ring(5 + X.tier * 2, (a, i) => fx.spirit(X.ab.icon, P.x + cos(a) * 24, P.y - 16 + sin(a) * 14, { ...pal, c: PALS.toy.x[i % 4] }, 1.3, (u) => [cos(a) * r * 0.6 * u, sin(a) * r * 0.3 * u - 40 * u + sin(u * 12 + i) * 5, 1.2 + X.tier * 0.15, sin(u * 8) * 0.3])); if (S.heal) X.heal(S.heal); };
   X.after(0.1, () => verse(1, 1)); if (S.sig) { const s = S.sig; for (let i = 1; i <= (s.twice ? 4 : 2); i++) X.after((S.dur * i) / (s.twice ? 5 : 3), () => verse(0.8 * s.mul, s.wide)); }
-  if (!X.ghost) { P.songT = max(P.songT || 0, S.dur); X.aid(S.r * 1.5, { song: S.dur }); } fx.orbit(P, 3 + X.tier, 24, pal, S.dur, { sp: 2.6 }); fx.sigil(P.x, P.y, 34 + X.tier * 7, X.ab, X.mask, S.dur, { follow: P, spin: 3 });
+  if (!X.ghost) { P.songT = max(P.songT || 0, S.dur); X.aid(S.r * 1.5, { song: S.dur }); } fx.orbit(P, 3 + X.tier, 24, pal, S.dur, { sp: 2.6 }); fx.sigil(P.x, P.y, 22 + X.tier * 3, X.ab, X.mask, S.dur, { follow: P, spin: 3 });
 };

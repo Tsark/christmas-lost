@@ -6,7 +6,7 @@ import { LOOK } from './shots.js';
 import { rollItem, RARITY, GEAR } from './gear.js';
 import { hash2 } from './util.js';
 import { lootBand } from './difficulty.js';
-import { Fx, glow } from './fx.js';
+import { Fx, glow, pure } from './fx.js';
 
 const orb = (ctx, x, y, p) => { const s = p.size; ctx.fillStyle = '#9fdcff'; ctx.fillRect(x - s / 2 - 1, y - s / 2, s + 2, s); ctx.fillRect(x - s / 2, y - s / 2 - 1, s, s + 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - s / 2 + 1, y - s / 2 + 1, s - 2, s - 2); };
 
@@ -436,7 +436,7 @@ export class Combat {
         let best = null, bd = 130; for (const o of this.enemies) if (!o.dead && !o.object && !o.untargetable && !(p.hitSet && p.hitSet.has(o))) { const d = Math.hypot(o.x - p.x, bodyY(o) - p.y); if (d < bd) { bd = d; best = o; } }
         if (best) { const s = Math.hypot(p.vx, p.vy), cur = Math.atan2(p.vy, p.vx), na = cur + Math.max(-p.seek * dt, Math.min(p.seek * dt, angDiff(Math.atan2(bodyY(best) - p.y, best.x - p.x), cur))); p.vx = Math.cos(na) * s; p.vy = Math.sin(na) * s; }
       }
-      if (p.trail && Math.random() < p.trail) this.fx.sparks(p.x, p.y, 1 + (p.trail > 0.9), 22, p.pal.x, { g: 10, life: 0.45, flake: 0.12, trail: 0 });
+      if (p.trail && Math.random() < p.trail * 0.6) (p.team === 'fx' ? this.fx.quiet() : this.fx).sparks(p.x, p.y, 1 + (p.trail > 0.9), 22, p.pal.x, { g: 10, life: 0.45, flake: 0.12, trail: 0 });
       if (this.walls.length) for (const w of this.walls) {
         if (p.team === 'enemy' && (w.dome ? Math.abs(Math.hypot(p.x - w.dome[0], (p.y + 14 - w.dome[1]) / 0.8) - w.dome[2]) < 9 : w.pts.some((q) => Math.hypot(q[0] - p.x, q[1] - 12 - p.y) < w.r + 5))) { p.life = 0; this.fx.sparks(p.x, p.y, 7, 70, ['#ffffff', '#9fdcff'], { flake: 0.4 }); }
         else if (w.split && p.team === 'player' && !p.split && !w.split.ghost && w.pts.some((q) => Math.hypot(q[0] - p.x, q[1] - 14 - p.y) < 13)) { p.split = true; const a = Math.atan2(p.vy, p.vx), s = Math.hypot(p.vx, p.vy), k = w.split.S.sig; for (const o of k.twice ? [-0.36, -0.18, 0.18, 0.36] : [-0.22, 0.22]) this.proj.push({ ...p, vx: Math.cos(a + o) * s, vy: Math.sin(a + o) * s, dmg: p.dmg * 0.6 * k.mul, dmgM: (p.dmgM || 0) * 0.6 * k.mul, hitSet: null }); w.split.fx.sparks(p.x, p.y, 10, 90, w.split.pal.x, { flake: 0.6 }); }
@@ -631,7 +631,7 @@ export class Combat {
         ctx.globalAlpha = 1;
         continue;
       }
-      if (p.draw) { p.draw(ctx, Math.round(p.x - cx), Math.round(p.y - cy), p); continue; }
+      if (p.draw) { if (p.team === 'fx') ctx.globalAlpha = 0.5; p.draw(ctx, Math.round(p.x - cx), Math.round(p.y - cy), p); ctx.globalAlpha = 1; continue; }
       if (p.kind === 'spell') { orb(ctx, Math.round(p.x - cx), Math.round(p.y - cy), p); continue; }
       if (p.kind === 'snowball') {
         const z = p.size || 4, x = Math.round(p.x - cx), y = Math.round(p.y - cy);
@@ -654,7 +654,7 @@ export class Combat {
   drawOver(ctx, cx, cy, t) {
     // shots made of light glow in the dark
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const p of this.proj) if (p.glowR && !(p.delay > 0)) { glow(ctx, p.x - cx, p.y - cy, p.glowR * 1.6, p.pal.c, 0.75); glow(ctx, p.x - cx, p.y - cy, p.glowR * 0.6, p.pal.hi, 0.9); }
+    for (const p of this.proj) if (p.glowR && !(p.delay > 0)) { const q = p.team === 'fx' ? 0.4 : 1; glow(ctx, p.x - cx, p.y - cy, p.glowR * 0.9, p.pal.c, 0.7 * q); glow(ctx, p.x - cx, p.y - cy, p.glowR * 0.4, p.pal.hi, 0.9 * q); }
     ctx.restore();
     this.fx.drawOver(ctx, cx, cy);
     for (const e of this.enemies) if (e.drawOver && !e.dead) e.drawOver(ctx, cx, cy, t);
@@ -669,7 +669,7 @@ export class Combat {
   }
 
   lights() {
-    const out = this.proj.filter((p) => p.kind !== 'snowball').slice(0, 26).map((p) => ({ x: p.x, y: p.y, r: p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
+    const out = this.proj.filter((p) => p.kind !== 'snowball').slice(0, 26).map((p) => ({ x: p.x, y: p.y, c: p.pal && pure(p.pal.c), r: p.team === 'fx' ? 9 : p.pal ? 18 : p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
     out.push(...this.fx.lights());
     for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold });
     for (const k of this.pickups) if (k.kind === 'key') out.push({ x: k.x, y: k.y - 20, r: 50 });

@@ -113,6 +113,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   snowflake burns on the ground, and effects grow with how much of the flake is lit (`X.tier` 0-4, `X.p` 0-1). A
   finished flake also hangs in the sky. Halos use `pure()` colors and 'screen' blending: plain additive white washes
   out over snow. Sparks thin out by themselves on slow devices (`fx.quality`).
+- The owner found the first version too busy with several players, so: `SIZE` in fx.js halves the show (blasts, columns,
+  figures, sparks) but never the rings and fields that show how far a spell truly reaches, and a friend's spell goes
+  through `fx.quiet()`: faint (`SOFT`), few sparks, no darkened night, nothing in the sky, no shake, flash or hit-stop.
 - A finished ability does about 2-3x the hero's power a second to one foe and 10-16x to a crowd of five. `SK` in
   abilities.js scales each one's special branch to keep it so; measure before changing numbers.
 - No single blow takes more than 85% of a hero's health (`hurt` in player.js).

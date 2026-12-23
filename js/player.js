@@ -379,10 +379,10 @@ export class Player {
       if (ab.kind === 'r') this.dir = dirOf(X.ang);
     }
     // the snowflake they built blazes under their feet, and light runs in to meet the spell
-    fx.sigil(this.x, this.y, 24 + X.tier * 9, ab, mask, 0.8 + X.p * 0.7, { follow: this });
+    fx.sigil(this.x, this.y, 18 + X.tier * 4, ab, mask, 0.8 + X.p * 0.7, { follow: this });
     fx.gather(this, 8 + X.p * 30, 40 + X.p * 34, ab.pal.x); fx.light(this.x, this.y - 12, 60 + X.tier * 16, 0.5, true, ab.pal.c);
-    fx.hush(this.x, this.y - 10, 210 + X.tier * 32, (0.4 + X.tier * 0.075) * (ghost ? 0.6 : 1), ab.pal.deep, 0.35 + X.tier * 0.17);
-    if (X.tier === 4) { fx.finale(this.x, this.y, ab, 74); sfx('finale', 1); }
+    fx.hush(this.x, this.y - 10, 210 + X.tier * 32, 0.4 + X.tier * 0.075, ab.pal.deep, 0.35 + X.tier * 0.17);
+    if (X.tier === 4) { fx.finale(this.x, this.y, ab, 74); sfx('finale', ghost ? 0.35 : 1); }
     CAST[id](X);
     if (!ghost && combat.onCast) combat.onCast(X);
   }
