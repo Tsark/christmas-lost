@@ -27,9 +27,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   name), `christmas-lost-profile-v1` (unlocked heroes).
 - Admin commands in the chat box (Y or /): `/help` lists them. Useful: `/tp <place>`, `/boss <id>`,
   `/phase <n>` (Krampus has 2–5), `/god`, `/level <n>`, `/give <item|1-5|cookies n>`, `/spawn`, `/cave`,
-  `/keys`, `/unbeat`, `/weather`. Only the host can use them in multiplayer.
-- `tools/balance-sim.js`: a bot that plays Santa against roadside groups at every stage and reports time
-  and health lost. Load it in the console with `import('/tools/balance-sim.js')`, then `setupSim()`.
+  `/keys`, `/unbeat`, `/weather`, `/points <n>`, `/flake <ability|all>` (completes snowflakes), `/path <crunch|magic|reset>`. Only the host can use them in multiplayer.
+- `tools/balance-sim.js`: a bot that plays any hero (path) against roadside groups at every stage and reports time
+  and health lost. `LOADOUT` in it holds each path's build. Load it in the console with `import('/tools/balance-sim.js')`, then `setupSim()`.
   Long runs get cut off: run one stage per call.
 - `tools/boss-sim.js`: a bot that fights the real guardians, secret bosses and Krampus, and reports how long it took
   and how many health bars it cost. In the console: `S = await (await import('/tools/boss-sim.js')).setupBossSim()`,
@@ -50,7 +50,10 @@ Christmas Eve 2026 is the deadline for the family to play it.
   does change, raise `WORLD_VER` in main.js: older saves are then moved to the nearest free spot. Order of
   building: roads, crossings, rivers through the crossings, bridges, wider stairs. `F.road` marks each road's
   shoulder: nothing that blocks the way may stand on it.
-- `player.js` (heroes' moves and abilities), `skills.js` (skill trees, one per path), `heroes.js`
+- `player.js` (heroes' moves and abilities), `abilities.js` (all 96 abilities as data: names, words, numbers,
+  branches), `flake.js` (snowflake shapes and icons), `skymenu.js` (the night-sky ability menu), `stats.js` (the stats
+  panel, shared by the menu and the inventory), `casts.js` + `casts2.js` (what each spell does), `fx.js` (the light:
+  runes, blasts, pillars, auroras), `heroes.js`
   (hero stats and sprites), `combat.js` (foes, elites, projectiles, damage), `bosses.js` + `bossart.js`
   (six guardians and two secret bosses), `finale.js` (Krampus, his drawing, Peter's father, flashbacks),
   `intro.js` (opening cutscene and the epilogue), `cine.js` (the animated scenes at the cave: the vision in the
@@ -99,6 +102,20 @@ Christmas Eve 2026 is the deadline for the family to play it.
   quicken by `TELL_PACE`, and openings last as long as before. `Boss.rally` calls creatures from the boss's own road
   (marks glow on the ground first, capped); Krampus draws on all six roads, the secret bosses on coal elves and
   snowlings. No single hit should kill a hero at full health, so boss damage only rises 10% per extra player.
+- Abilities: each path has 12 (6 cast, 6 passive) and 12 more are shared. Each is a snowflake of 25 parts (center, 6
+  stems, 3 forks on each), one point a part, 3 points a level, saved as one bitmask per ability (`player.flakes`).
+  Only what sits in `player.slots` counts, passives included. Slots: 3, a 4th at level 10, a 5th at level 20 (the owner
+  wants the 5th to stay hard to reach). Swapping is free except during a boss fight. Saves from before this
+  (`ranks`) get every point back at the new rate.
+- Spells must look mighty: the night hushes around a cast (`fx.hush`) so its color can glow, the hero's own
+  snowflake burns on the ground, and effects grow with how much of the flake is lit (`X.tier` 0-4, `X.p` 0-1). A
+  finished flake also hangs in the sky. Halos use `pure()` colors and 'screen' blending: plain additive white washes
+  out over snow. Sparks thin out by themselves on slow devices (`fx.quality`).
+- A finished ability does about 2-3x the hero's power a second to one foe and 10-16x to a crowd of five. `SK` in
+  abilities.js scales each one's special branch to keep it so; measure before changing numbers.
+- No single blow takes more than 85% of a hero's health (`hurt` in player.js).
+- In multiplayer a spell is sent as `cast` and played on friends' screens as a ghost: all of the light, no damage.
+  `aid` carries healing and songs to friends close by.
 - Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
   chapter foes stay fixed so the player feels each level-up. Catch-up keeps foes two levels behind an
   out-levelled player. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
@@ -125,4 +142,5 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - The owner reviews the script PDF and sends edits by line number or by quoting the text.
 - Nothing has been play-tested by hand end to end; fights were tested by simulation. Multiplayer was tested with
   four browsers on one computer, not across real networks.
-- Both bots only play Santa; the other heroes haven't been measured, except for how much one boss hit takes off them.
+- The bots use one fixed build per path; other builds haven't been measured. Helpers (snowmen, soldiers) are only
+  seen by the player who made them.

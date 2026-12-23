@@ -2,7 +2,10 @@ import { Input } from './input.js';
 import { buildSanta, buildElf, buildHudArt, buildCombatArt, whiteOf } from './chars.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
-import { TREES, SLOTS, TIER_NEED, branchPoints, blockReason, activeForSlot, canRefund } from './skills.js';
+import { AB, SLOT_KEYS, POINTS_PER_LEVEL, POOL_NAMES, slotsAt, poolOf } from './abilities.js';
+import { iconArt, FULL } from './flake.js';
+import { createSkyMenu } from './skymenu.js';
+import { statsHtml } from './stats.js';
 import { makeSnowman } from './props.js';
 import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
@@ -95,7 +98,7 @@ function init() {
   combat = new Combat(world, art);
   mapView = new MapView(world);
   weather = new Weather(1225, input.touchMode);
-  player = new Player(world.start.x, world.start.y, art);
+  player = new Player(world.start.x, world.start.y, art); combat.hero = player; dressPlayer();
   game.checkpoint = { ...world.start };
   mp = createMultiplayer({
     game, get player() { return player; }, get world() { return world; }, combat, art, chat, ui, Player,
@@ -123,7 +126,7 @@ function loadSave() {
 function save() {
   const s = {
     worldVer: WORLD_VER, checkpoint: game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
-    p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, ranks: player.ranks,
+    p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, flakes: player.flakes, slots: player.slots,
       inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length } },
   };
   const out = mp ? mp.saveFor(s) : s;
@@ -141,7 +144,16 @@ function applySave(s) {
   }
   // own stats first (gear is put on afterwards, on top of them)
   player.gear = { weapon: null, hat: null, robe: null, boots: null };
-  Object.assign(player, { ...(s.p || {}), gear: undefined });
+  player.slots = [null, null, null, null, null]; player.flakes = {};
+  const sp = { ...(s.p || {}) };
+  if (!sp.flakes) { // from before the snowflakes: every point comes back, at the new rate
+    const had = (sp.points || 0) + Object.values(sp.ranks || {}).reduce((n, r) => n + r, 0), lv = sp.level || 1;
+    sp.points = POINTS_PER_LEVEL * (lv - 1) + Math.max(0, had - 2 * (lv - 1)); sp.flakes = {}; sp.slots = [null, null, null, null, null];
+    game.refunded = lv > 1;
+  }
+  delete sp.ranks; const { flakes, slots, ...rest } = sp;
+  Object.assign(player, { ...rest, gear: undefined });
+  player.flakes = Object.fromEntries(Object.entries(flakes).filter(([id]) => AB[id])); player.slots = [0, 1, 2, 3, 4].map((i) => (slots && AB[slots[i]] ? slots[i] : null)); player.uses = {}; player.touchKit();
   player.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
   if (!Array.isArray(player.bag)) player.bag = [];
   if (!HEROES[player.char] || (HEROES[player.char].locked && !profile[HEROES[player.char].locked])) player.char = 'santa';
@@ -238,115 +250,60 @@ const menu = {
   show() {
     if (dialog.open || game.state !== 'play') return;
     if (player.level < 2) {
-      dialog.show(['You must level up to level 2 before you can select your ability path.']);
+      dialog.show(['You must level up to level 2 before you can learn abilities.']);
       return;
     }
-    this.open = true; syncPause();
-    this.snap = { ranks: { ...player.ranks }, points: player.points };
-    if (!player.path) $('choice').classList.add('on');
-    else { renderTree(); $('tree').classList.add('on'); }
+    this.open = true; syncPause(); this.hp0 = player.hp;
+    if (!player.path) $('choice').classList.add('on'); else sky.show();
   },
+  back() { if (!sky.on || !sky.stepBack()) this.close(); },
   close() {
     this.open = false; syncPause();
-    $('choice').classList.remove('on'); $('tree').classList.remove('on');
+    $('choice').classList.remove('on'); sky.hide();
     refreshSkillUi(); save();
   },
 };
+const slotAct = (i) => 'a' + (i + 1);
+const sky = createSkyMenu({
+  player: () => player, touch: () => input.touchMode, sfx, keyName: (i) => (input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))),
+  swapWhy: () => (game.bossFight ? 'Not during a guardian fight: your choices are set until it is over.' : null),
+  changed: () => { refreshSkillUi(); save(); }, close: () => menu.close(), confirm: (text, yes) => confirmBox(text, yes),
+  heroSprite: () => { const h = player.char !== 'santa' && art.heroes[player.char]; return (h || art.suits[player.path || 'classic']).set.down[1]; },
+  title: () => HeroName(),
+});
+// what the stats panels call things
+function dressPlayer() { player.slotName = (i) => (input.touchMode ? String(i + 1) : shortKey(slotAct(i))); player.passiveName = (id) => AB[id].name; }
 for (const b of document.querySelectorAll('[data-path]')) {
   b.addEventListener('click', () => {
     if (player.path) return;
-    player.path = b.dataset.path;
-    menu.snap = { ranks: { ...player.ranks }, points: player.points };
+    player.path = b.dataset.path; player.touchKit();
     $('choice').classList.remove('on');
-    renderTree();
-    $('tree').classList.add('on');
+    sky.show();
     refreshSkillUi(); save();
   });
-}
-$('treeClose').addEventListener('click', () => menu.close());
-// undo everything bought since the menu was opened
-$('treeUndo').addEventListener('click', () => {
-  if (!menu.snap) return;
-  player.ranks = { ...menu.snap.ranks }; player.points = menu.snap.points;
-  renderTree(); refreshSkillUi();
-});
-
-function renderTree() {
-  const T = TREES[player.path];
-  $('treeTitle').textContent = T.name;
-  $('treePts').textContent = `Points to spend: ${player.points}    (Level ${player.level})`;
-  const changed = menu.snap && menu.snap.points !== player.points;
-  $('treeUndo').disabled = !changed;
-  const cols = $('treeCols');
-  cols.innerHTML = '';
-  for (const br of T.branches) {
-    const col = document.createElement('div');
-    col.className = 'tcol';
-    col.innerHTML = `<h3>${br.name} <span class="rk">(${branchPoints(player.ranks, br)} pts)</span></h3><div class="blurb">${br.blurb}</div>`;
-    let lastTier = -1;
-    for (const n of [...br.nodes].sort((x, y) => x.tier - y.tier)) {
-      if (n.tier !== lastTier) {
-        lastTier = n.tier;
-        const t = document.createElement('div');
-        t.className = 'tier';
-        t.textContent = n.tier ? `Needs ${TIER_NEED[n.tier]} points in the skills above` : 'Available now';
-        col.appendChild(t);
-      }
-      const r = player.ranks[n.id] || 0;
-      const why = blockReason(player.path, player.ranks, player.points, n.id);
-      const fresh = r - ((menu.snap && menu.snap.ranks[n.id]) || 0); // ranks bought this visit (can be undone)
-      const b = document.createElement('div');
-      b.className = 'node ' + (r >= n.max ? 'maxed' : !why ? 'can' : why === 'No points left' ? '' : 'locked');
-      b.innerHTML = `<span class="nm"><span>${n.icon} ${n.name}${n.slot ? `<span class="slotk">${n.slot}</span>` : ''}</span><span class="rk">${r}/${n.max}</span></span>` +
-        `<span>${n.desc(Math.max(1, r))}</span>` +
-        (r && r < n.max ? `<br><span style="color:#9fb0c8">Next rank: ${n.desc(r + 1)}</span>` : '') +
-        (why && r < n.max ? `<br><span class="why">${why}</span>` : '');
-      b.addEventListener('click', () => {
-        if (blockReason(player.path, player.ranks, player.points, n.id)) return;
-        player.ranks[n.id] = r + 1;
-        player.points--;
-        renderTree(); refreshSkillUi();
-      });
-      if (fresh > 0) {
-        const u = document.createElement('button');
-        u.className = 'undo';
-        const ok = canRefund(player.path, player.ranks, n.id);
-        u.textContent = ok ? 'Undo' : 'Undo (remove skills below first)';
-        u.disabled = !ok;
-        u.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (!canRefund(player.path, player.ranks, n.id)) return;
-          player.ranks[n.id] = r - 1;
-          if (!player.ranks[n.id]) delete player.ranks[n.id];
-          player.points++;
-          renderTree(); refreshSkillUi();
-        });
-        b.appendChild(u);
-      }
-      col.appendChild(b);
-    }
-    cols.appendChild(col);
-  }
 }
 
 function refreshSkillUi() {
   const set = (act, icon, locked, name) => {
     for (const el of document.querySelectorAll(`[data-act="${act}"], [data-slot="${act}"]`)) {
       const ico = el.querySelector('.ico') || el;
-      ico.textContent = icon;
+      if (typeof icon === 'string') ico.textContent = icon;
+      else if (ico.dataset.im !== name) { ico.textContent = ''; const c = document.createElement('canvas'); c.width = c.height = 15; c.getContext('2d').drawImage(icon, 0, 0); ico.appendChild(c); }
+      ico.dataset.im = typeof icon === 'string' ? '' : name;
       el.classList.toggle('locked', locked);
       el.title = name;
     }
   };
-  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.char === 'krampus' ? '\u26D3' : player.char === 'yeti' ? '\u{1F43E}' : player.char === 'snowman' ? '\u2B24' : player.path === 'magic' ? '\u2726' : '\u2694', false, player.path ? TREES[player.path].basic : 'Candy Cane');
-  SLOTS.forEach((s, i) => {
-    const a = activeForSlot(player.path, player.ranks, s);
-    set('a' + (i + 1), a ? a.node.icon : '\u{1F512}', !(a && a.rank), a ? a.node.name : 'Locked');
+  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.char === 'krampus' ? '\u26D3' : player.char === 'yeti' ? '\u{1F43E}' : player.char === 'snowman' ? '\u2B24' : player.path === 'magic' ? '\u2726' : '\u2694', false, 'Attack');
+  const n = slotsAt(player.level);
+  SLOT_KEYS.forEach((s, i) => {
+    const id = i < n && player.slots[i], ab = id && AB[id];
+    set(slotAct(i), ab ? iconArt(ab.icon) : '+', !ab || ab.type === 'p', ab ? ab.name : 'Empty slot');
+    for (const el of document.querySelectorAll(`[data-act="${slotAct(i)}"], [data-slot="${slotAct(i)}"]`)) { el.classList.toggle('shut', i >= n || !player.path); el.classList.toggle('pasv', !!ab && ab.type === 'p'); }
   });
-  const keyOf = { attack: 'attack', a1: 'a1', a2: 'a2', a3: 'a3', a4: 'a4', dash: 'dash', roll: 'roll', potion: 'potion', gear: 'gear' };
   const act = player.gs().active;
   for (const el of document.querySelectorAll('[data-slot="gear"], [data-act="gear"]')) el.title = act ? ACTIVES[act].name : 'Weapon ability';
-  for (const k in keyOf) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) el.textContent = shortKey(keyOf[k]); }
+  for (const k of ['attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'dash', 'roll', 'potion', 'gear']) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) el.textContent = shortKey(k); }
   $('menuBtn').classList.toggle('glow', player.level >= 2 && (player.points > 0 || !player.path));
 }
 
@@ -377,7 +334,7 @@ function startGame(cont, hero = 'santa') {
   refreshSkillUi();
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
   if (!s) startIntro();
-  else ui.banner(`Welcome back, ${heroName()}`);
+  else { ui.banner(`Welcome back, ${heroName()}`); if (game.refunded) { game.refunded = false; setTimeout(() => dialog.show(['The abilities have changed. Every one is a snowflake now, and all of your points are back in your hands.', `${input.touchMode ? 'Tap the glowing i button' : 'Press ' + shortKey('menu')} to look up at the sky and choose.`]), 1500); } }
 }
 // the opening cutscene plays first on a new game; Esc or the Skip button jumps ahead
 let intro = null;
@@ -634,6 +591,7 @@ function describeGear(g, worn) {
 }
 let invPick = null; // { from: 'bag'|'worn'|'potion', id, slot }
 function renderInventory() {
+  $('invStats').innerHTML = statsHtml(player);
   const gearBox = $('invGear'); gearBox.innerHTML = '';
   for (const slot of ['weapon', 'hat', 'robe', 'boots']) {
     const id = player.gear[slot], b = document.createElement('button');
@@ -800,7 +758,8 @@ const COMMANDS = {
   heal: ['/heal', 'full health'],
   level: ['/level <n>', 'raise Santa to level n'],
   xp: ['/xp <n>', 'gain experience'],
-  points: ['/points <n>', 'gain skill points'],
+  points: ['/points <n>', 'gain ability points'],
+  flake: ['/flake <ability|all> [parts]', 'fill in a snowflake (all: every one you can use)'],
   path: ['/path <crunch|magic|reset>', 'pick or reset the ability path (refunds points)'],
   potions: ['/potions <n>', 'set healing potions'],
   kill: ['/kill [all]', 'defeat nearby foes (all: every foe, bosses too)'],
@@ -948,15 +907,21 @@ function runCommand(line) {
     case 'points': {
       if (!(num > 0)) return 'Usage: /points <n>';
       player.points += Math.round(num); refreshSkillUi(); save();
-      return `${player.points} skill points to spend.`;
+      return `${player.points} ability points to spend.`;
+    }
+    case 'flake': {
+      if (!player.path) return 'Choose a path first.';
+      const all = [...poolOf(player.path), ...poolOf('all')], ids = a0 === 'all' ? all : all.filter((id) => id === a0 || AB[id].name.toLowerCase().replace(/\W/g, '').startsWith((a0 || '?').toLowerCase()));
+      if (!ids.length) return `Usage: /flake <ability|all>. Yours: ${all.join(', ')}`;
+      for (const id of ids) player.flakes = { ...player.flakes, [id]: FULL }; player.touchKit(); refreshSkillUi(); save();
+      return `Complete: ${ids.map((id) => AB[id].name).join(', ')}.`;
     }
     case 'path': {
       if (!['crunch', 'magic', 'reset', 'none'].includes(a0)) return 'Usage: /path <crunch|magic|reset>';
-      const spent = Object.values(player.ranks || {}).reduce((n, r) => n + r, 0);
-      player.points += spent; player.ranks = {};
+      player.points += player.spent(); player.flakes = {}; player.slots = [null, null, null, null, null]; player.touchKit();
       player.path = a0 === 'reset' || a0 === 'none' ? null : a0;
       refreshSkillUi(); save();
-      return player.path ? `Path set to ${TREES[player.path].name}. ${player.points} points to spend.` : `Path cleared. ${player.points} points to spend.`;
+      return player.path ? `Path set to ${POOL_NAMES[player.path]}. ${player.points} points to spend.` : `Path cleared. ${player.points} points to spend.`;
     }
     case 'potions': case 'potion': {
       if (!(num >= 0)) return 'Usage: /potions <n>';
@@ -1039,12 +1004,13 @@ function handleMenuKeys() {
     else if (overlays.options) closeOptions();
     else if (overlays.map) showOverlay('map', false);
     else if (overlays.inv) showOverlay('inv', false);
-    else if (menu.open) menu.close();
+    else if (menu.open) menu.back();
     else if (overlays.pause) pauseMenu.close();
     else if (game.state === 'play' && !dialog.open) pauseMenu.open();
     return;
   }
   if (game.state === 'title' || overlays.options || overlays.pause || overlays.confirm) return;
+  if (menu.open && sky.on && input.pressed('act')) { sky.enter(); return; }
   if (input.pressed('inv')) { if (overlays.inv) showOverlay('inv', false); else if (!menu.open && !overlays.map) openInventory(); return; }
   if (overlays.inv) return;
   if (input.pressed('map')) { if (overlays.map) showOverlay('map', false); else if (!menu.open) openMap(); }
@@ -1059,14 +1025,15 @@ function onKill(e) {
   const enc = e.enc;
   const first = !!(enc && enc.first && !game.flags.firstDone);
   // the very first foe always lifts Santa to level 2, so the ability menu opens up right away
-  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * (player.has('starlight') ? 1.1 : 1)));
+  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * ((player.has('starlight') ? 1.1 : 1) + player.pas('xp'))));
   player.addXp(xp, (lvl) => {
-    ui.banner(`Level ${lvl}!  +2 ability points`);
+    ui.banner(slotsAt(lvl) > slotsAt(lvl - 1) ? `Level ${lvl}!  A new ability slot opens` : `Level ${lvl}!  +${POINTS_PER_LEVEL} ability points`);
     sfx('level');
     combat.ring(player.x, player.y - 10, 40, '#ffe066', '#ffffff');
     refreshSkillUi();
   });
-  if (player.rank('wind')) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.03 * player.rank('wind'));
+  if (player.pas('killHeal')) { player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.pas('killHeal')); combat.fx.motes(player.x, player.y - 6, 5, 12, ['#7dff9a', '#ffffff'], { flake: 0 }); }
+  if (player.pas('chase')) player.burstT = 1.5;
   if (e.boss) { onBossDefeated(e); return; }
   if (first) {
     game.flags.firstDone = true;
@@ -1075,7 +1042,7 @@ function onKill(e) {
     setTimeout(() => dialog.show([
       'The creature crumbles into a pile of smoking coal.',
       { who: 'Santa', text: 'An elf made of coal? That is no work of mine.' },
-      `${HeroName()} feels a surge of Christmas spirit: level 2, and 2 ability points!`,
+      `${HeroName()} feels a surge of Christmas spirit: level 2, and 3 ability points!`,
       player.char === 'santa' || !player.char ? `${how} to open the ability menu, choose Santa's path and spend his points. Then follow the claw tracks to the ice cave.` : `${how} to open the ability menu and spend the points. Then follow the claw tracks to the ice cave.`,
     ]), 600);
   }
@@ -1183,7 +1150,7 @@ function krampusDown() {
   const k = game.krampus;
   game.bossFight = null;
   $('bossbar').classList.remove('on');
-  combat.proj = []; combat.groundFx = []; combat.timers = []; combat.hails = []; k.waves = [];
+  combat.proj = []; combat.groundFx = []; combat.timers = []; k.waves = [];
   combat.enemies = combat.enemies.filter((e) => e === k);
   player.invuln = 1e9;
   // Santa steps up beside the bound creature, facing it
@@ -1346,7 +1313,7 @@ function openPresent(id) {
   const got = [`${loot.length} cookies`];
   const gift = rollItem(...lootBand(guardiansBeaten(), 'present')); combat.dropItem(pr.x, pr.y + 12, gift); got.push(GEAR[gift].name);
   if (Math.random() < 0.5) { loot.push('potion'); got.push('a healing potion'); }
-  if (Math.random() < 0.2) { loot.push('star'); got.push('a skill point'); }
+  if (Math.random() < 0.2) { loot.push('star'); got.push('an ability point'); }
   loot.forEach((kind, k) => { const a = (k / loot.length) * Math.PI * 2; combat.pickups.push({ kind, x: pr.x + Math.cos(a) * 16, y: pr.y + 8 + Math.sin(a) * 7, z: 12, vz: 80 + Math.random() * 50, t: 0 }); });
   ui.banner('A present! Inside: ' + got.join(', ') + '.');
   save();
@@ -1524,7 +1491,7 @@ function onJoined() {
   if (player.level < 2) {
     while (player.level < 2) player.addXp(player.xpNeeded() - player.xp);
     refreshSkillUi();
-    setTimeout(() => ui.banner(`Level 2! Press ${input.touchMode ? 'the i button' : shortKey('menu')} to choose an ability path.`), 1800);
+    setTimeout(() => ui.banner(`Level 2! Press ${input.touchMode ? 'the i button' : shortKey('menu')} to choose your abilities.`), 1800);
   }
   save();
 }
@@ -1604,6 +1571,8 @@ function update(dt) {
   const m = input.click || (input.mouseDown && !input.touchMode ? input.mouse : null);
   input.aimAt = m ? { x: game.view.x + (m.x / innerWidth) * VW, y: game.view.y + (m.y / innerHeight) * VH } : null;
 
+  if (combat.stopT > 0) { combat.stopT -= dt; dt *= 0.12; } // a heavy blow lands
+  if (menu.open && game.multiplayer && player.hp < menu.hp0 - 1) menu.close(); // hurt while choosing: back to the fight
   const busy = dialog.open || game.finale?.stage === 'credits';
   const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
@@ -1612,7 +1581,7 @@ function update(dt) {
   if (player.lastBlocked) {
     player.lastBlocked = null;
     const how = input.touchMode ? 'tap i' : 'press ' + shortKey('menu');
-    ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Learn that skill first (${how})`);
+    ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Nothing is in that slot yet (${how})`);
   }
   if (game.inCave && (game.finale?.stage === 'end' || game.finale?.stage === 'credits')) combat.update(dt, player);
   else if (!busy) {
@@ -1628,7 +1597,7 @@ function update(dt) {
         if (player.bag.length >= BAG_SIZE) { ev.k.taken = false; ev.k.t = -1.5; ui.banner('Your bag is full! Sell or wear something first.'); }
         else { player.bag.push(ev.id); sfx('pickup'); ui.banner(`Found: ${g.name} (${RARITY[g.tier].name})`); chat.add(`Found ${g.name}.`, 'sys'); save(); }
       }
-      else if (ev.type === 'point') { player.points++; refreshSkillUi(); ui.banner(`+1 skill point  (${player.points} to spend)`); save(); }
+      else if (ev.type === 'point') { player.points++; refreshSkillUi(); ui.banner(`+1 ability point  (${player.points} to spend)`); save(); }
       else if (ev.type === 'item') { player.inv[ev.id] = (player.inv[ev.id] || 0) + 1; ui.banner(`+1 ${ITEMS[ev.id].name}  (${player.inv[ev.id]})`); save(); }
 
     }
@@ -1773,7 +1742,8 @@ function render() {
 
   drawLighting(cx, cy);
   if (outside && weather) weather.draw(ctx, cx, cy, VW, VH, lastLights.map((v) => ({ x: v.x, y: v.y, r: v.r, cold: v.L.cold })), playing ? { x: player.x - cx, y: player.y - 18 - cy, r: 105 } : null);
-  if (playing) combat.drawHail(ctx, cx, cy);
+  // while the night hushes around a spell, whoever cast it stays lit
+  if (playing && combat.fx.hushA > 0.12 && !game.scene && !player.dead) player.draw(ctx, cx, cy, game.t);
   if (playing) combat.drawOver(ctx, cx, cy, game.t);
   if (playing && mp && !game.scene) mp.drawOver(ctx, cx, cy);
   if (playing && player.bubble && !game.scene) drawBubble(ctx, player.x - cx, player.y - cy - 40, player.bubble.text, Math.min(1, player.bubble.t * 2));
@@ -1861,7 +1831,7 @@ function drawLighting(cx, cy) {
     const x = L.x - cx, y = L.y - cy;
     if (x < -L.r || y < -L.r || x > VW + L.r || y > VH + L.r) continue;
     const r = L.flicker ? L.r * (0.94 + 0.06 * Math.sin(game.t * 13 + L.x) * Math.sin(game.t * 7.3)) : L.r;
-    hole(x, y, r * 1.15, 1);
+    hole(x, y, r * 1.15, L.c ? 0.45 : 1);
     vis.push({ L, x, y, r });
   }
   if (game.state !== 'title') hole(player.x - cx, player.y - 18 - cy, 105, 0.72);
@@ -1871,11 +1841,12 @@ function drawLighting(cx, cy) {
   ctx.globalCompositeOperation = 'lighter';
   for (const { L, x, y, r } of vis) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, r * 0.8);
-    g.addColorStop(0, L.cold ? 'rgba(110,190,255,0.3)' : 'rgba(255,140,50,0.3)');
+    g.addColorStop(0, L.c ? `rgba(${L.c},0.34)` : L.cold ? 'rgba(110,190,255,0.3)' : 'rgba(255,140,50,0.3)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
   ctx.globalCompositeOperation = 'source-over';
+  if (game.state !== 'title') combat.fx.drawHush(ctx, cx, cy);
 }
 
 // Big, dark trees close to the camera that slide past faster than the ground,
@@ -1941,8 +1912,9 @@ function updateHudDom() {
   const wn = String(player.cookies || 0);
   if ($('walletN').textContent !== wn) $('walletN').textContent = wn;
   document.body.classList.toggle('has-active', !!player.gs().active);
-  const map = { attack: 'basic', a1: 'Q', a2: 'R', a3: 'T', a4: 'F', dash: 'dash', roll: 'roll', potion: 'potion', gear: 'gear' };
+  const map = { attack: 'basic', a1: 'Q', a2: 'R', a3: 'T', a4: 'F', a5: 'Z', dash: 'dash', roll: 'roll', potion: 'potion', gear: 'gear' };
   for (const k in map) {
+    if (k === 'a5' && player.level < 20) continue;
     const f = Math.min(1, player.cd[map[k]] / (player.cdMax[map[k]] || 1));
     for (const el of document.querySelectorAll(`[data-act="${k}"], [data-slot="${k}"]`)) el.style.setProperty('--cd', f.toFixed(3));
   }
@@ -1960,9 +1932,12 @@ function stepCine(dt) {
   cine.draw(ctx, VW, VH);
   if (cine.done) endCine();
 }
+let slowF = 1 / 60;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  // on a slow phone, spells throw fewer sparks (everything else about them stays)
+  if (combat && combat.fx.list.length > 3) { slowF += (dt - slowF) * 0.06; combat.fx.quality = slowF > 0.03 ? 0.35 : slowF > 0.022 ? 0.65 : 1; }
   // whatever goes wrong in one frame, there is always a next one
   try { runFrame(dt); } catch (e) { reportOnce(e); }
   input.endFrame();

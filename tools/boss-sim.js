@@ -2,10 +2,11 @@
 // and how many full health bars it costs (it is healed instead of dying, so every fight runs to the end).
 // In the browser console, in a running game:
 //   const S = await (await import('/tools/boss-sim.js')).setupBossSim();
-//   S.run('phone', { tier: 0 })      tier = guardians already beaten (0-5); 'krampus' is always tier 6
+//   S.run('phone', { tier: 0, path: 'elf' })      tier = guardians already beaten (0-5); 'krampus' is always tier 6
 // It starts fights and moves the hero about: back up the save first, and reload afterwards.
 import { setupSim } from './balance-sim.js';
 // the Santa expected at each stage: level, and gear rarity
+const FAR = new Set(['magic', 'elf', 'snowman']);
 const STAGE = [[4, 1], [6, 2], [8, 2], [10, 3], [12, 3], [13, 4], [15, 4]];
 
 export async function setupBossSim({ blind = true } = {}) {
@@ -57,11 +58,11 @@ export async function setupBossSim({ blind = true } = {}) {
           }
         }
         if (plan && (plan.t -= 1 / 30) > 0) bot.mv = plan; else {
-          const want = path === 'magic' ? 120 : open || tg !== boss ? 22 : 40, ux = (tg.x - P.x) / d, uy = (tg.y - P.y) / d;
+          const want = FAR.has(path) ? 120 : open || tg !== boss ? 22 : 40, ux = (tg.x - P.x) / d, uy = (tg.y - P.y) / d;
           bot.mv = d > want + 8 ? { x: ux, y: uy } : d < want - 12 ? { x: -ux, y: -uy } : { x: -uy * 0.8, y: ux * 0.8 };
         }
         bot.aimAt = { x: tg.x, y: tg.y - (tg.hitRect ? tg.hitRect.h * 0.4 : 10) };
-        if (d < (path === 'magic' ? 200 : 62)) { bot.hold.add('attack'); for (const a of ['a1', 'a2', 'a3', 'a4']) if (Math.random() < 0.06) bot.press.add(a); }
+        if (d < (FAR.has(path) ? 200 : 62)) { bot.hold.add('attack'); for (const a of ['a1', 'a2', 'a3', 'a4', 'a5']) if (Math.random() < 0.06) bot.press.add(a); }
         G.step(1 / 60, 2); t += 1 / 30; if (boss.dead) break; shut();
       }
     } finally { window.__bossOn = false; P.hurt = hurt; }

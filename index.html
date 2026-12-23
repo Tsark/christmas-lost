@@ -46,6 +46,7 @@
       <div class="slot cdwrap" data-slot="a2"><span class="ico">?</span><span class="key">R</span></div>
       <div class="slot cdwrap" data-slot="a3"><span class="ico">?</span><span class="key">T</span></div>
       <div class="slot cdwrap" data-slot="a4"><span class="ico">?</span><span class="key">F</span></div>
+      <div class="slot cdwrap" data-slot="a5"><span class="ico">?</span><span class="key">Z</span></div>
       <div class="slot cdwrap small" data-slot="dash"><span class="ico">&#187;</span><span class="key">Shift</span></div>
       <div class="slot cdwrap small" data-slot="roll"><span class="ico">&#10227;</span><span class="key">Space</span></div>
       <div class="slot cdwrap gear-slot" data-slot="gear" title="Weapon ability"><span class="ico">&#9733;</span><span class="key">V</span></div>
@@ -68,28 +69,18 @@
         <button data-act="attack" class="b-attack cdwrap" aria-label="Attack"><span class="ico">&#9876;</span></button>
         <button data-act="roll" class="b-roll cdwrap" aria-label="Roll"><span class="ico">&#10227;</span></button>
         <button data-act="dash" class="b-dash cdwrap" aria-label="Dash"><span class="ico">&#187;</span></button>
-        <button data-act="a1" class="b-a1 cdwrap" aria-label="Ability Q"><span class="ico">?</span></button>
-        <button data-act="a2" class="b-a2 cdwrap" aria-label="Ability R"><span class="ico">?</span></button>
-        <button data-act="a3" class="b-a3 cdwrap" aria-label="Ability T"><span class="ico">?</span></button>
-        <button data-act="a4" class="b-a4 cdwrap" aria-label="Ability F"><span class="ico">?</span></button>
+        <button data-act="a1" class="b-a1 cdwrap" aria-label="Ability 1"><span class="ico">?</span></button>
+        <button data-act="a2" class="b-a2 cdwrap" aria-label="Ability 2"><span class="ico">?</span></button>
+        <button data-act="a3" class="b-a3 cdwrap" aria-label="Ability 3"><span class="ico">?</span></button>
+        <button data-act="a4" class="b-a4 cdwrap" aria-label="Ability 4"><span class="ico">?</span></button>
+        <button data-act="a5" class="b-a5 cdwrap" aria-label="Ability 5"><span class="ico">?</span></button>
         <button data-act="act" class="b-act" aria-label="Interact">&#9995;</button>
         <button data-act="gear" class="b-gear cdwrap gear-slot" aria-label="Weapon ability"><span class="ico">&#9733;</span></button>
         <button data-act="potion" class="b-potion cdwrap item-slot" aria-label="Drink healing potion"><canvas class="item-ico" width="12" height="16"></canvas><span class="count">3</span></button>
       </div>
     </div>
 
-    <div id="tree">
-      <div class="tree-box">
-        <div class="tree-head">
-          <h2 id="treeTitle"></h2>
-          <span id="treePts"></span>
-          <button id="treeUndo" class="pbtn ghost">Undo changes</button>
-          <button id="treeClose" class="pbtn ghost">Close</button>
-        </div>
-        <div id="treeCols" class="tree-cols"></div>
-        <p class="tree-help">Tap a skill to spend a point. Changed your mind? Points spent this visit can be undone until you close the menu. Deeper skills unlock as you put points into a branch. Active skills go on Q, R, T and F.</p>
-      </div>
-    </div>
+    <div id="tree"><canvas id="skyc"></canvas><div id="skyui"></div></div>
 
     <div id="choice">
       <div class="choice-box">
@@ -101,17 +92,14 @@
             <span class="card-sub">Get up close and personal. Melee.</span>
             <span class="card-li"><b>&#9876; Candy Cane Combo</b> your attack: every third swing hits extra hard</span>
             <span class="card-li"><b>Jolly Grit</b> take 25% less damage; your blows heal you</span>
-            <span class="card-li"><b>Nutcracker</b> ground slams that stun, crushing blows</span>
-            <span class="card-li"><b>Candy Cane</b> spinning Peppermint Twirl, faster swings</span>
-            <span class="card-li"><b>Reindeer</b> bowling-ball charges, thick coat, gingerbread shield</span>
+            <span class="card-li"><b>To cast</b> Snow Grapple, Nutcracker Slam, Peppermint Twirl, Reindeer Charge, Gingerbread Guard, Sleigh Bell Toss</span>
           </button>
           <button class="card magic" data-path="magic">
             <span class="card-title">Arctic Magic</span>
             <span class="card-sub">Keep your distance. Spells.</span>
             <span class="card-li"><b>&#10022; Frost Bolt</b> your attack: icy shots that slow what they hit</span>
-            <span class="card-li"><b>Blizzard</b> freeze whole crowds, call down hailstorms</span>
-            <span class="card-li"><b>Northern Lights</b> the Aurora Beam, healing light</span>
-            <span class="card-li"><b>Snowman</b> a snowman friend who follows you, icy armor</span>
+            <span class="card-li"><b>Stargazer</b> your abilities recharge 10% faster</span>
+            <span class="card-li"><b>To cast</b> Blizzard Burst, Aurora Beam, Hailstorm, Snowman Sentry, Ice Wall, Snow Globe</span>
           </button>
         </div>
       </div>
@@ -202,6 +190,7 @@
             <div id="invGrid" class="inv-grid"></div>
           </div>
           <div id="invInfo" class="inv-info"></div>
+          <div id="invStats" class="inv-stats"></div>
         </div>
       </div>
     </div>

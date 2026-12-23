@@ -21,7 +21,7 @@ export function partyScale(partySize = 1) {
    (foes stay two levels behind), so grinding helps but never makes the game trivial. */
 export const TIER_LEVEL = [1, 4, 6, 8, 10, 12, 14];
 // roadside foes at every stage (tuned by simulated fights, see tools/balance-sim.js)
-export const FOE = { hp: 2.1, dmg: 3.0, xp: 1.8 };
+export const FOE = { hp: 3.2, dmg: 3.3, xp: 1.8 };
 export const hpAt = (L) => Math.pow(1.16, L - 1);   // foe health for a foe of level L
 export const dmgAt = (L) => 1 + 0.19 * (L - 1);     // foe damage
 export function corruption(beaten, playerLevel) {
@@ -31,7 +31,7 @@ export function corruption(beaten, playerLevel) {
   const level = Math.max(base, (playerLevel || 1) - 2);
   return {
     tier, level,
-    hp: FOE.hp * hpAt(level), dmg: FOE.dmg * dmgAt(level), xp: FOE.xp * (1 + 0.15 * (level - 1)), rawHp: hpAt(level),
+    hp: FOE.hp * hpAt(level) * (1 + 0.07 * tier), dmg: FOE.dmg * dmgAt(level) * (1 + 0.04 * tier), xp: FOE.xp * (1 + 0.15 * (level - 1)), rawHp: hpAt(level),
     extra: tier >= 2 ? 1 : 0,                             // bigger groups
     elite: 0.05 * tier,                                   // chance each foe is a corrupted elite
     // a boss tuned for this chapter grows with a Santa who has out-levelled it
@@ -50,11 +50,11 @@ export const TELL_PACE = 1.2;
 export function bossRage(tier, krampus = false) {
   const t = Math.max(0, Math.min(6, tier)), L = TIER_LEVEL[t] + (t ? 1 : 0);
   const r = {
-    tier: t, hp: 1 + 0.08 * t, dmg: 1.4 + 0.28 * t, pace: 1.1 + 0.07 * t, shot: 1.08 + 0.03 * t,
+    tier: t, hp: 1.35 + 0.2 * t, dmg: 1.55 + 0.32 * t, pace: 1.1 + 0.07 * t, shot: 1.08 + 0.03 * t,
     every: 14 - 0.8 * t, count: 2 + Math.floor(t / 2), cap: 3 + t, heavy: t >= 1, elite: t >= 2 ? 0.06 * t : 0,
-    minHp: 1.25 * hpAt(L), minDmg: (0.4 + 0.05 * t) * FOE.dmg * dmgAt(L),
+    minHp: 1.6 * hpAt(L), minDmg: (0.36 + 0.05 * t) * FOE.dmg * dmgAt(L),
   };
-  return krampus ? { ...r, hp: 1.7, dmg: 3.4, pace: 1.45, shot: 1.25, every: 11, count: 4, cap: 8, elite: 0.3 } : r;
+  return krampus ? { ...r, hp: 3.3, dmg: 3.9, pace: 1.45, shot: 1.25, every: 11, count: 4, cap: 8, elite: 0.3 } : r;
 }
 // gear found in a more corrupted world is finer
 export function lootBand(tier, kind = 'foe') {

@@ -17,9 +17,9 @@ drop('End screen', lambda e: e['text'].startswith('rgba'))
 drop('Banners and prompts during play', lambda e: e['text'] in ('tap i',))
 drop('Map and inventory', lambda e: e['text'] in ('the potion button',))
 drop('Title screen, menus and on-screen labels', lambda e: e['text'] in ('Shift', 'Space', 'Christmas', 'Lost'))
-for e in by.get('Ability trees (names, branch blurbs, descriptions)', []):
-    if e['text'].endswith('per stone.[…]'):
-        e['text'] = e['text'][:-3] + ' (From rank 6 it adds: "It ends in a lightning strike.")'
+AB1, AB2 = 'Ability upgrades (shared by many abilities)', 'Abilities (names, descriptions, special branches)'
+for sec in (AB1, AB2):  # (icons and settings sit among the words in the source: keep only the words)
+    drop(sec, lambda e: not re.match(r'^[A-Z].*[a-z]{3}', e['text']))
 for e in by.get('Map and inventory', []):
     if e['text'].startswith('Empty '): e['text'] = 'Empty — ' + e['text'][6:]
 
@@ -55,7 +55,8 @@ ORDER = [
     ('Resting at a fire', None),
     ('Ability menu messages', None),
     ('Heroes (character select)', 'The heroes on the character select screen, with what each one says, and how the locked ones unlock.'),
-    ('Ability trees (names, branch blurbs, descriptions)', 'Names, branch descriptions and skill descriptions. […] is a number that grows with each rank.'),
+    (AB2, 'Every snowflake: name, description, then its own special branch (name and what it does).'),
+    (AB1, 'The branches and forks that many abilities share: name, then what it does.'),
     ('Title screen, menus and on-screen labels', None),
     ('Map and inventory', None),
     ('Controls (Options screen)', None),

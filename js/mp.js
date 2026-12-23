@@ -128,8 +128,13 @@ export function createMultiplayer(H) {
   };
   C.shoot = (q) => {
     origShoot(q);
-    if (talking() && q.team === 'player' && !applying) net.send({ t: 'fx', x: round(q.x), y: round(q.y), ang: round(q.ang), speed: q.speed, kind: q.kind, size: q.size, life: q.life });
+    if (talking() && q.team === 'player' && !applying && !q.noNet) net.send({ t: 'fx', x: round(q.x), y: round(q.y), ang: round(q.ang), speed: q.speed, kind: q.kind, size: q.size, life: q.life });
   };
+  // a spell: friends see it in full (their own game casts it as a ghost, all light and no harm)
+  C.onCast = (X) => { if (talking()) net.send({ t: 'cast', id: X.ab.id, m: X.mask, x: round(X.x), y: round(X.y), a: round(X.ang), tx: round(X.tx), ty: round(X.ty), mv: round(X.moveAng) }); };
+  // warmth and songs reach friends standing close
+  C.aid = (o) => { if (talking()) net.send({ t: 'aid', ...o }); };
+  C.friendsNear = (me) => others().filter((r) => !r.pl.dead && Math.hypot(r.pl.x - me.x, r.pl.y - me.y) < 200).length;
   // the nearest living Santa is every foe's target
   C.pickTarget = (e, me) => {
     if (!remotes.size) return me;
@@ -252,6 +257,19 @@ export function createMultiplayer(H) {
         applying = true;
         origShoot({ x: m.x, y: m.y, ang: m.ang, speed: m.speed, kind: m.kind, size: m.size, life: m.life, team: 'fx', dmg: 0 });
         applying = false;
+        return;
+      }
+      case 'cast': {
+        const id = host ? from : (m.who || 'host'), r = id === net.myId ? null : remotes.get(id);
+        if (host) net.send({ ...m, who: from, except: from });
+        if (r && !!r.cave === !!G.inCave && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.hypot(m.x - P().x, m.y - P().y) < 700) r.pl.spell(String(m.id), m.m | 0, C, H.world, null, null, { ang: +m.a || 0, tx: +m.tx || m.x, ty: +m.ty || m.y, mv: +m.mv || 0 });
+        return;
+      }
+      case 'aid': {
+        if (host) net.send({ ...m, except: from });
+        const me = P(); if (me.dead || Math.hypot(me.x - m.x, me.y - m.y) > (m.r || 100)) return;
+        if (m.heal > 0) { me.hp = Math.min(me.maxHp, me.hp + me.maxHp * Math.min(0.3, m.heal)); C.fx.motes(me.x, me.y - 6, 8, 14, ['#7dff9a', '#ffffff'], { flake: 0 }); }
+        if (m.song > 0) me.songT = Math.max(me.songT || 0, Math.min(20, m.song));
         return;
       }
       case 'say': {

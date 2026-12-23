@@ -1,9 +1,10 @@
 // Balance measurement (paste into the browser console of a running game, or load as a module).
-// A simple bot plays Santa against roadside groups at each stage of the game and reports how long
+// A simple bot plays a hero (any path) against roadside groups at each stage of the game and reports how long
 // each fight takes and how much health it costs. Not part of the game itself.
 export async function setupSim() {
   const G = window.__game, P = G.player, C = G.combat, W = G.world;
-  const S = await import('/js/skills.js'), GE = await import('/js/gear.js'), D = await import('/js/difficulty.js');
+  const S = await import('/js/abilities.js'), GE = await import('/js/gear.js'), D = await import('/js/difficulty.js'), { HEROES } = await import('/js/heroes.js');
+  const FAR = new Set(['magic', 'elf', 'snowman']);
   const BOSS_IDS = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'];
   const closeD = () => { if (G.dialog.open) { G.dialog.open = false; document.getElementById('dialog').classList.remove('on'); } };
 
@@ -12,7 +13,13 @@ export async function setupSim() {
   const fake = { pressed: (a) => bot.press.has(a), held: (a) => bot.hold.has(a), move: () => bot.mv, get aimAt() { return bot.aimAt; } };
   if (!P.__orig) { P.__orig = P.update; P.update = function (dt, inp, w, fr, c) { return P.__orig.call(this, dt, window.__simOn ? fake : inp, w, fr, c); }; }
 
-  // ---- a Santa of a given stage
+  // ---- a hero of a given stage
+  const LOADOUT = {
+    crunch: ['grapple', 'slam', 'jaw', 'coat', 'twirl'], magic: ['beam', 'starlight', 'hail', 'icearmor', 'blizzard'],
+    elf: ['volley', 'fletch', 'windup', 'nimble', 'snare'], reindeer: ['kick', 'gore', 'tines', 'wcoat', 'buckstomp'],
+    krampus: ['sack', 'chainhook', 'claws', 'hide', 'thrash'], yeti: ['boulder', 'pound', 'paws', 'fur', 'roar'],
+    snowman: ['carrots', 'snowlings', 'coal', 'bigsnow', 'melt'],
+  };
   function gearFor(tier, path) {
     const out = { weapon: null, hat: null, robe: null, boots: null };
     for (const slot of Object.keys(out)) {
@@ -22,22 +29,22 @@ export async function setupSim() {
     return out;
   }
   function makeSanta(path, level, gearTier, beaten) {
-    P.char = 'santa'; P.path = path; P.level = level; P.xp = 0;
-    P._b = { maxHp: 100 + 15 * (level - 1), power: 10 + 3 * (level - 1), armor: 0, speed: 104 };
+    P.char = path === 'crunch' || path === 'magic' ? 'santa' : path; P.path = path; P.level = level; P.xp = 0;
+    const st = HEROES[P.char].stats; P._b = { maxHp: st.maxHp + 15 * (level - 1), power: st.power + 3 * (level - 1), armor: st.armor, speed: st.speed };
     // guardian rewards earned so far (mirror +3 armor, chocolate +30 health, money +15% damage)
     const order = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'].slice(0, beaten);
     if (order.includes('mirror')) P._b.armor += 3;
     if (order.includes('chocolate')) P._b.maxHp += 30;
     if (order.includes('money')) P._b.power = Math.round(P._b.power * 1.15);
     P.boons = Object.fromEntries(order.map((k) => [k, true]));
-    // skill points: active abilities first, then everything round-robin
-    P.ranks = {}; let pts = 2 * (level - 1);
-    const nodes = S.TREES[path].branches.flatMap((b) => b.nodes);
-    const actives = nodes.filter((n) => n.slot), passives = nodes.filter((n) => !n.slot);
-    for (const n of actives) if (pts > 0) { P.ranks[n.id] = 1; pts--; }
-    for (let guard = 0; pts > 0 && guard < 400; guard++) for (const n of [...actives, ...passives]) { if (pts > 0 && (P.ranks[n.id] || 0) < n.max) { P.ranks[n.id] = (P.ranks[n.id] || 0) + 1; pts--; } }
+    // a sensible, not perfect, build: a few abilities in the open slots, their snowflakes filled in branch by branch
+    P.flakes = {}; P.slots = [null, null, null, null, null]; P.uses = {}; let pts = S.POINTS_PER_LEVEL * (level - 1);
+    const use = LOADOUT[path].slice(0, S.slotsAt(level));
+    use.forEach((id, i) => { if (pts > 0) { P.slots[i] = id; P.flakes[id] = 1; pts--; } });
+    for (let arm = 0; arm < 6 && pts > 0; arm++) for (const part of [-1, 0, 1, 2]) for (const id of use) if (pts > 0 && P.flakes[id]) { P.flakes[id] |= part < 0 ? 1 << (arm + 1) : 1 << (7 + arm * 3 + part); pts--; }
+    P.points = 0; P.touchKit();
     P.gear = gearFor(gearTier, path); P._gdirty = true; P.bag = [];
-    P.hp = P.maxHp; P.dead = false; P.god = false; P.potions = 0;
+    P.hp = P.maxHp; P.dead = false; P.god = false; P.potions = 0; G.game.bossFight = null; W.setArena(null);
     for (const k in P.cd) P.cd[k] = 0;
     G.game.flags.sawDoor = true; G.game.flags.firstDone = true;
     G.game.flags.defeated = Object.fromEntries(order.map((k) => [k, true]));
@@ -52,7 +59,7 @@ export async function setupSim() {
     P.x = enc.x + 110; P.y = enc.y + 10; P.vx = P.vy = 0; P.hp = P.maxHp;
     let taken = 0, healed = 0, t = 0, dead = false;
     const oh = P.hurt;
-    P.hurt = function (...a) { const h0 = this.hp; const r = oh.apply(this, a); taken += Math.max(0, h0 - this.hp); this.hp = this.maxHp; return r; };
+    P.hurt = function (...a) { const h0 = this.hp; const r = oh.apply(this, a); taken += Math.max(0, h0 - this.hp); this.hp = this.maxHp; this.dead = false; return r; };
     window.__simOn = true;
     const mine = () => C.enemies.filter((e) => !e.dead && (e.enc === enc || e.minion));
     for (let f = 0; f < maxSecs * 15; f++) {
@@ -70,13 +77,13 @@ export async function setupSim() {
           const a = Math.atan2(P.y - threat.y, P.x - threat.x) + (Math.random() - 0.5);
           bot.mv = { x: Math.cos(a), y: Math.sin(a) }; bot.press.add(P.cd.roll <= 0 ? 'roll' : 'dash');
         } else {
-          const want = P.path === 'magic' ? 110 : 26;
+          const want = FAR.has(P.path) ? 110 : 26;
           const dx = tg.x - P.x, dy = tg.y - P.y, d = Math.hypot(dx, dy) || 1;
           if (d > want + 10) bot.mv = { x: dx / d, y: dy / d };
           else if (d < want - 30) bot.mv = { x: -dx / d, y: -dy / d };
           else bot.mv = { x: -dy / d * 0.4, y: dx / d * 0.4 };
-          if (d < (P.path === 'magic' ? 190 : 50)) bot.hold.add('attack');
-          ['a1', 'a2', 'a3', 'a4'].forEach((a) => { if (d < (P.path === 'magic' ? 150 : 60) && Math.random() < 0.08) bot.press.add(a); });
+          if (d < (FAR.has(P.path) ? 190 : 50)) bot.hold.add('attack');
+          ['a1', 'a2', 'a3', 'a4', 'a5'].forEach((a) => { if (d < (FAR.has(P.path) ? 150 : 60) && Math.random() < 0.08) bot.press.add(a); });
         }
       }
       const hp0 = P.hp;

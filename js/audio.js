@@ -76,6 +76,15 @@ export function sfx(name, strength = 1) {
     case 'roar': tone(t, 140, 0.9, 'sawtooth', v * 0.9, b, { slide: 0.45, attack: 0.05 }); tone(t, 147, 0.9, 'square', v * 0.5, b, { slide: 0.42 }); noise(t, 0.8, v * 0.6, b, { lp: 600 }); break;
     case 'shatter': for (let i = 0; i < 6; i++) tone(t + i * 0.025, 1800 + Math.random() * 2400, 0.08, 'triangle', v * 0.35, b); noise(t, 0.25, v * 0.6, b, { hp: 3000 }); break;
     case 'magic': tone(t, 500, 0.18, 'sine', v * 0.6, b, { slide: 2.5 }); break;
+    // the voice of the new magic: a chime that climbs, higher and fuller the more of the snowflake is lit
+    case 'spell': for (let i = 0; i < 5; i++) tone(t + i * 0.035, 523 * vary * [1, 1.26, 1.5, 2, 2.52][i], 0.34, 'triangle', v * (0.34 - i * 0.035), b); tone(t, 110, 0.35, 'sine', v * 0.7, b, { slide: 0.5 }); noise(t, 0.3, v * 0.22, b, { hp: 4000 }); break;
+    case 'finale': for (let i = 0; i < 9; i++) tone(t + i * 0.05, 392 * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6][i], 0.7, 'triangle', v * 0.26, b); tone(t, 65, 1.1, 'sine', v * 1.3, b, { slide: 0.6 }); tone(t + 0.1, 98, 1.0, 'sine', v * 0.7, b); noise(t, 0.9, v * 0.3, b, { hp: 3000 }); break;
+    case 'zing': tone(t, 1500 * vary, 0.16, 'triangle', v * 0.5, b, { slide: 1.7 }); noise(t, 0.08, v * 0.4, b, { hp: 3500 }); break;
+    case 'bell': for (const f of [1, 2.4, 3.8]) tone(t, 700 * vary * f, 0.5 / f + 0.15, 'sine', (v * 0.5) / f, b); break;
+    case 'chain': for (let i = 0; i < 7; i++) { tone(t + i * 0.03, (900 + Math.random() * 900) * vary, 0.05, 'square', v * 0.16, b); noise(t + i * 0.03, 0.03, v * 0.3, b, { hp: 3000 }); } break;
+    case 'whistle': for (const o of [0, 0.22]) { tone(t + o, 740, 0.18, 'triangle', v * 0.45, b); tone(t + o, 932, 0.18, 'triangle', v * 0.4, b); noise(t + o, 0.16, v * 0.2, b, { hp: 2500 }); } break;
+    case 'pop': tone(t, 340 * vary, 0.1, 'square', v * 0.5, b, { slide: 0.4 }); noise(t, 0.09, v * 0.8, b, { lp: 2600 }); break;
+    case 'carol': ['G4', 'B4', 'D5', 'G5'].forEach((n, i) => { tone(t + i * 0.09, hz(midi(n)), 0.5, 'triangle', v * 0.4, b); tone(t + i * 0.09, hz(midi(n)) * 1.005, 0.5, 'sine', v * 0.3, b); }); break;
     case 'freeze': for (let i = 0; i < 4; i++) tone(t + i * 0.05, 1200 + i * 300, 0.2, 'triangle', v * 0.35, b); break;
     case 'hail': noise(t, 0.08, v * 0.7, b, { hp: 2500 }); tone(t, 900 + Math.random() * 600, 0.05, 'triangle', v * 0.3, b); break;
     case 'thunder': noise(t, 1.2, v * 1.3, b, { lp: 400 }); tone(t, 60, 1.0, 'sine', v, b, { slide: 0.6 }); break;

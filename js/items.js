@@ -26,7 +26,7 @@ export const ITEMS = {
     art: null,
     use(player, combat) {
       if (player.hp >= player.maxHp) return 'Santa is already at full health';
-      const heal = Math.round(Math.min(player.maxHp - player.hp, player.maxHp * 0.4));
+      const heal = Math.round(Math.min(player.maxHp - player.hp, player.maxHp * 0.4 * (1 + (player.pas ? player.pas('potion') : 0))));
       player.hp += heal;
       player.castT = 0.3;
       player.sqx = 0.85; player.sqy = 1.15;

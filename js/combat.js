@@ -6,6 +6,9 @@ import { LOOK } from './shots.js';
 import { rollItem, RARITY, GEAR } from './gear.js';
 import { hash2 } from './util.js';
 import { lootBand } from './difficulty.js';
+import { Fx, glow } from './fx.js';
+
+const orb = (ctx, x, y, p) => { const s = p.size; ctx.fillStyle = '#9fdcff'; ctx.fillRect(x - s / 2 - 1, y - s / 2, s + 2, s); ctx.fillRect(x - s / 2, y - s / 2 - 1, s, s + 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - s / 2 + 1, y - s / 2 + 1, s - 2, s - 2); };
 
 // Distance from a point to an enemy's body. Bosses use a box that matches their sprite;
 // everyone else is a circle around the middle of their body.
@@ -64,13 +67,13 @@ export class Combat {
   constructor(world, art) {
     this.world = world; this.art = art;
     this.enemies = []; this.proj = []; this.parts = []; this.nums = []; this.pickups = []; this.rings = [];
-    this.timers = []; this.hails = []; this.stones = []; this.sentries = []; this.groundFx = []; this.arenaProps = [];
+    this.timers = []; this.sentries = []; this.walls = []; this.decoys = []; this.fx = new Fx(this); this.groundFx = []; this.arenaProps = [];
     this.now = 0;
     this.shakeA = 0; this.events = [];
   }
 
   shake(a) { this.shakeA = Math.max(this.shakeA, a); }
-  number(x, y, v, color) { this.nums.push({ x: x + (Math.random() - 0.5) * 6, y, v: Math.round(v), color, t: 0 }); }
+  number(x, y, v, color) { const n = { x: x + (Math.random() - 0.5) * 6, y, v: Math.round(v), color, t: 0 }; this.nums.push(n); return n; }
   later(t, fn) { this.timers.push({ t, fn }); }
   burst(x, y, colors, n, sp, grav = 160, life = 0.6) {
     for (let i = 0; i < n; i++) {
@@ -101,7 +104,8 @@ export class Combat {
   damage(e, dmg, ang, kb, opts = {}) {
     if (e.dead) return;
     let raw = dmg * (0.9 + Math.random() * 0.2);
-    if (e.stunT > 0 && opts.stunBonus) raw *= opts.stunBonus;
+    if (this.hero) { opts = { ...opts }; raw = this.hero.striking(e, raw, opts, this); } // passives, luck and cold
+    if (e.brittleT > 0) raw *= 1 + (e.brittleV || 0.15);
     if (e.onHit) { raw = e.onHit(raw, opts, this); if (raw <= 0) return; }
     if (e.affix === 'shield' && e.state !== 'recover' && !(e.stunT > 0)) {
       // its shield is up: most of the blow glances off (catch it just after it strikes, or stun it)
@@ -111,11 +115,12 @@ export class Combat {
     e.hp -= d; e.flash = 0.1;
     if (opts.leech) this.leeched = (this.leeched || 0) + d * opts.leech; // melee Santa heals from his hits
     sfx(e.vulnerable > 0 || d > 40 ? 'bigHit' : 'hit', 0.8);
-    const k = e.boss || e.object ? 0 : e.T.big ? kb * 0.35 : kb;
+    const k = e.boss || e.object ? 0 : e.T.big ? kb * 0.35 : kb || 0;
     e.kx += Math.cos(ang) * k; e.ky += Math.sin(ang) * k * 0.8;
     if (opts.stun) { e.stunT = Math.max(e.stunT, opts.stun * (e.boss ? 0.25 : e.T.big ? 0.7 : 1) * (!e.boss && e.stunImm > 0 ? 0.4 : 1)); e.frost = !!opts.frost; if (e.state === 'windup' && !e.boss) e.state = 'chase'; }
     if (opts.slow) e.slowT = Math.max(e.slowT, opts.slow);
-    this.number(e.x, (e.hitRect ? e.y - e.hitRect.h - (e.hitRect.lift || 0) : e.y - (e.T.big ? 40 : 30)), d, e.vulnerable > 0 ? '#ffb84d' : opts.frost ? '#bfe9ff' : '#fff1b0');
+    const N = e.num; // blows in quick succession add up to one number
+    if (N && N.t < 0.2 && this.nums.includes(N) && !opts.lucky) { N.v = +N.v + d; N.t = Math.min(N.t, 0.06); } else e.num = this.number(e.x, (e.hitRect ? e.y - e.hitRect.h - (e.hitRect.lift || 0) : e.y - (e.T.big ? 40 : 30)), d, opts.lucky ? '#ffe066' : e.vulnerable > 0 ? '#ffb84d' : opts.frost ? '#bfe9ff' : '#fff1b0');
     this.burst(e.x, e.y - 10, opts.frost ? ['#d8eeff', '#8ec5f0'] : ['#2e2c33', '#4a4652', '#ff8a2a'], 6, 70);
     if (e.enc && (e.state === 'idle' || e.state === 'return')) this.aggro(e.enc);
     if (e.hp <= 0) this.kill(e);
@@ -203,49 +208,26 @@ export class Combat {
 
   shoot(p) { this.proj.push({ ...p, vx: Math.cos(p.ang) * p.speed, vy: Math.sin(p.ang) * p.speed, life: p.life || 1.4, age: 0 }); }
 
-  // Hailstorm: a churning storm cloud rolls in, hail hammers the area, and it ends in a lightning strike.
-  // tier 0: a light flurry from a small grey cloud; tier 3: the full storm with lightning
-  hailstorm(x, y, dur, dmg, stunBonus, onHit, tier = 3, rad = 54) {
-    const puffs = [5, 8, 11, 14][tier];
-    this.hails.push({ x, y, t: dur, max: dur, tick: 0.25, dmg, stunBonus, onHit, bolt: 0, tier, rad,
-      rate: [0.11, 0.08, 0.065, 0.055][tier], bigChance: [0, 0.15, 0.25, 0.3][tier],
-      puffs: Array.from({ length: puffs }, () => ({ a: Math.random() * 6.28, d: Math.random(), r: (8 + Math.random() * 12) * (0.7 + tier * 0.1) })) });
-    if (tier >= 2) sfx('thunder', 0.6 + tier * 0.2); else sfx('freeze', 0.8);
-    this.shake(1 + tier);
-  }
-  // radial cracks in the ground (Nutcracker Slam)
-  cracks(x, y, r, n) {
-    const lines = Array.from({ length: n }, () => { const a = Math.random() * Math.PI * 2; return { a, len: r * (0.6 + Math.random() * 0.5), kink: (Math.random() - 0.5) * 0.6 }; });
-    this.groundFx.push({ t: 1.3, max: 1.3, draw: (ctx, cx, cy, tt, g) => {
-      ctx.fillStyle = `rgba(40,44,60,${Math.min(1, g.t) * 0.8})`;
-      for (const l of lines) for (let i = 0; i < l.len; i += 2) { const aa = l.a + (i > l.len / 2 ? l.kink : 0); ctx.fillRect(Math.round(x - cx + Math.cos(aa) * i), Math.round(y - cy + Math.sin(aa) * i * 0.6), 2, 1); }
-    } });
-  }
-  // ice spikes erupting in a ring (Blizzard Burst)
-  iceSpikes(x, y, r, n) {
-    const spikes = Array.from({ length: n }, (_, i) => ({ a: (i / n) * Math.PI * 2 + Math.random() * 0.3, h: 8 + Math.random() * 10 }));
-    this.groundFx.push({ t: 0.8, max: 0.8, draw: (ctx, cx, cy, tt, g) => {
-      const grow = Math.min(1, (g.max - g.t) * 8), a = Math.min(1, g.t * 3);
-      for (const s of spikes) {
-        const sx = Math.round(x - cx + Math.cos(s.a) * r), sy = Math.round(y - cy + Math.sin(s.a) * r * 0.6), h = Math.round(s.h * grow);
-        for (let k = 0; k < h; k++) { const w = Math.max(1, Math.round((1 - k / h) * 3)); ctx.fillStyle = k > h - 3 ? `rgba(255,255,255,${a})` : `rgba(143,197,240,${a})`; ctx.fillRect(sx - w, sy - k, w * 2, 1); }
-      }
-    } });
-  }
   flash(a, rgb = '255,255,255') { this.flashA = Math.max(this.flashA || 0, a); this.flashRGB = rgb; }
-  // the Snowman Sentry: a companion that follows Santa until it is knocked down.
-  // Casting again while one stands rebuilds it to full strength (only one at a time).
-  addSentry(x, y, hp, dmg, stunBonus, tier = 0, look = 'snowman') {
-    const old = this.sentries[0];
-    if (old) { Object.assign(old, { hp, maxHp: hp, dmg, stunBonus, tier, look }); this.burst(old.x, old.y - 10, ['#ffffff', '#d8eeff'], 16, 60); return; }
-    this.sentries = [{ x, y, hp, maxHp: hp, cd: 0.3, dmg, stunBonus, tier, look, anim: 0, flash: 0, moving: false, t: 1 }];
-    this.burst(x, y - 10, ['#ffffff', '#d8eeff'], 16, 60);
+  // time catches for an instant on a heavy blow (hit-stop)
+  stop(t) { this.stopT = Math.min(0.12, Math.max(this.stopT || 0, t)); }
+  // companions that follow the hero until they are knocked down. Casting again rebuilds them.
+  addHelper({ look, trick, X, x, y }) {
+    const S = X.S, P = X.P, hp = Math.round((S.hhp + P.maxHp * 0.25) * (1 + P.pas('hhp')));
+    this.sentries = this.sentries.filter((s) => s.look !== look);
+    for (let k = 0; k < (S.twin ? 2 : 1); k++) {
+      const f = k ? S.twin : 1;
+      this.sentries.push({ x: x + k * 16, y: y + k * 6, k: this.sentries.length, hp: Math.round(hp * f), maxHp: Math.round(hp * f), cd: 0.3 + k * 0.3, f: f * (1 + P.pas('hdmg')), look, trick, X, tier: X.tier, shots: 0, anim: 0, flash: 0, moving: false });
+    }
   }
   hurtSentry(s, dmg) {
     if (s.hp <= 0) return;
     s.hp -= dmg; s.flash = 0.12;
     this.number(s.x, s.y - 30, Math.round(dmg), '#bfd2e6');
-    if (s.hp <= 0) { this.burst(s.x, s.y - 12, ['#ffffff', '#d8eeff', '#2a4a7a'], 26, 90); sfx('shatter', 0.6); }
+    if (s.hp <= 0) {
+      this.burst(s.x, s.y - 12, ['#ffffff', '#d8eeff', '#2a4a7a'], 26, 90); sfx('shatter', 0.6);
+      if (s.X && s.X.S.hburst) { s.X.blast(s.x, s.y, 50); s.X.circle(s.x, s.y, 54, s.X.S.dmg * 4, { kb: 220 }); this.shake(4); sfx('boom', 0.8); }
+    }
   }
 
   // party = partyScale(...) from difficulty.js: extra elves and tougher stats per extra player
@@ -288,18 +270,40 @@ export class Combat {
     for (const e of this.enemies) if (e.onRemove) e.onRemove(this);
     for (const a of this.arenaProps) if (a.onRemove) a.onRemove(this);
     this.arenaProps = [];
-    this.enemies = []; this.proj = []; this.hails = []; this.stones = []; this.timers = []; this.groundFx = []; // the snowman friend stays
+    this.enemies = []; this.proj = []; this.walls = []; this.decoys = []; this.timers = []; this.groundFx = []; this.fx.clear(); // the snowman friend stays
   }
 
   moveE(e, vx, vy, dt) {
     const w = this.world, hw = e.T.big ? 7 : 4;
     const nx = e.x + vx * dt;
-    if (!w.hitBox(nx, e.y, hw, 3, e.x, e.y)) e.x = nx; else { e.kx = 0; e.t = Math.min(e.t, 0.2); }
+    if (!w.hitBox(nx, e.y, hw, 3, e.x, e.y) && !this.walled(nx, e.y, e)) e.x = nx; else { this.crash(e, vx, vy); e.kx = 0; e.t = Math.min(e.t, 0.2); }
     const ny = e.y + vy * dt;
-    if (!w.hitBox(e.x, ny, hw, 3, e.x, e.y)) e.y = ny; else { e.ky = 0; e.t = Math.min(e.t, 0.2); }
+    if (!w.hitBox(e.x, ny, hw, 3, e.x, e.y) && !this.walled(e.x, ny, e)) e.y = ny; else { this.crash(e, vx, vy); e.ky = 0; e.t = Math.min(e.t, 0.2); }
+  }
+
+  // walls of ice stand in a foe's way (guardians walk straight through)
+  walled(x, y, e) {
+    if (!this.walls.length || e.boss) return false;
+    for (const w of this.walls) if (w.pts) for (const p of w.pts) if (Math.abs(p[0] - x) < w.r && Math.abs(p[1] - y) < w.r * 0.8 && Math.hypot(p[0] - x, p[1] - y) < Math.hypot(p[0] - e.x, p[1] - e.y)) return true;
+    return false;
+  }
+  // thrown into something solid
+  crash(e, vx, vy) {
+    if (!e.wallD || Math.abs(vx) + Math.abs(vy) < 70 || e.dead) return;
+    const d = e.wallD; e.wallD = 0;
+    this.fx.wave(e.x, e.y, 22, { c: '#ffd36b', hi: '#ffffff' }); this.shake(3); this.damage(e, d, 0, 0, { stun: 0.4 }); sfx('crash', 0.4);
+  }
+  // a decoy draws foes to it
+  lure(e) {
+    if (!this.decoys.length || e.boss) return null;
+    const d = this.decoys.find((q) => Math.hypot(q.x - e.x, q.y - e.y) < 230);
+    return d ? (d.me = d.me || { x: d.x, y: d.y, dead: false, slowT: 0, hurt: () => false }) : null;
   }
 
   update(dt, player) {
+    this.fx.update(dt);
+    for (const w of this.walls) w.t -= dt; this.walls = this.walls.filter((w) => w.t > 0);
+    for (const q of this.decoys) q.t -= dt; this.decoys = this.decoys.filter((q) => q.t > 0);
     this.shakeA = Math.max(0, this.shakeA - dt * 12);
     this.flashA = Math.max(0, (this.flashA || 0) - dt * 1.5);
     for (const tm of this.timers) { tm.t -= dt; if (tm.t <= 0) tm.fn(); }
@@ -308,11 +312,14 @@ export class Combat {
     for (const e of this.enemies) {
       if (e.dead) continue;
       // in multiplayer every foe goes after the nearest Santa (remote Santas can't be hurt here: their own game does that)
-      const pl = this.pickTarget ? this.pickTarget(e, player) : player;
+      const pl = this.lure(e) || (this.pickTarget ? this.pickTarget(e, player) : player);
+      if (e.brittleT > 0) e.brittleT -= dt;
       e.flash = Math.max(0, e.flash - dt); e.slowT = Math.max(0, e.slowT - dt); e.alertT = Math.max(0, e.alertT - dt);
       e.cdT = Math.max(0, e.cdT - dt);
       e.fl -= dt; if (e.fl <= 0) { e.fl = 0.08 + Math.random() * 0.25; e.hot = e.hot ? 0 : 1; }
-      if (Math.abs(e.kx) + Math.abs(e.ky) > 2) { this.moveE(e, e.kx, e.ky, dt); const f = Math.exp(-9 * dt); e.kx *= f; e.ky *= f; }
+      if (Math.abs(e.kx) + Math.abs(e.ky) > 2) { this.moveE(e, e.kx, e.ky, dt); const f = Math.exp(-9 * dt); e.kx *= f; e.ky *= f;
+        if (e.domD && Math.abs(e.kx) + Math.abs(e.ky) > 40) for (const o of this.enemies) if (!o.dead && !e.domSet.has(o) && Math.hypot(o.x - e.x, o.y - e.y) < 16 + o.T.r) { e.domSet.add(o); this.damage(o, e.domD, Math.atan2(e.ky, e.kx), 140, { stun: 0.2 }); this.fx.wave(o.x, o.y, 18, { c: '#ffd36b', hi: '#ffffff' }); }
+      } else { e.wallD = 0; e.domD = 0; }
       if (e.stunImm > 0) e.stunImm -= dt;
       // a foe that has just shaken off a stun is only briefly stunned again (no stun-locking whole groups)
       if (e.stunT > 0) { e.stunT -= dt; e.moving = false; if (e.stunT <= 0) { e.frost = false; e.stunImm = 2.5; } continue; }
@@ -392,46 +399,12 @@ export class Combat {
     for (const g of this.groundFx) { g.t -= dt; if (g.update) g.update(dt, player, this, g); }
     this.groundFx = this.groundFx.filter((g) => g.t > 0);
 
-    // hailstorms: stones fall at random spots inside the area
-    for (const h of this.hails) {
-      h.t -= dt; h.tick -= dt; h.bolt = Math.max(0, h.bolt - dt);
-      while (h.tick <= 0 && h.t > 0.35) {
-        h.tick += h.rate;
-        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * h.rad;
-        this.stones.push({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r * 0.7, z: 110 + h.tier * 10 + Math.random() * 40, big: Math.random() < h.bigChance, h });
-      }
-      if (h.tier >= 2 && Math.random() < dt * (h.tier === 3 ? 1.2 : 0.6) && h.t > 0.6) { h.bolt = 0.12; sfx('thunder', 0.4); }
-      // the finale (once mastered enough): a lightning strike in the middle of the storm
-      if (h.tier >= 2 && !h.finale && h.t <= 0.35) {
-        const big = h.tier === 3;
-        h.finale = true; h.bolt = 0.25;
-        sfx('boom', big ? 1.2 : 0.8); this.shake(big ? 6 : 4);
-        const n = this.hitCircle(h.x, h.y, big ? 44 : 32, h.dmg * (big ? 4 : 2.5), 160, { stun: 0.8, stunBonus: h.stunBonus });
-        if (n && h.onHit) h.onHit(n);
-        this.ring(h.x, h.y, big ? 50 : 36, '#ffffff', '#9fdcff');
-        this.burst(h.x, h.y - 6, ['#ffffff', '#d8eeff', '#9fdcff'], big ? 40 : 20, big ? 140 : 100, 120, 0.7);
-        if (big) this.flash(0.3, '200,230,255');
-      }
-    }
-    this.hails = this.hails.filter((h) => h.t > 0);
-    for (const s of this.stones) {
-      s.z -= 340 * dt;
-      if (s.z <= 0) {
-        s.done = true;
-        this.burst(s.x, s.y, ['#ffffff', '#d8eeff', '#9fdcff'], s.big ? 9 : 5, s.big ? 60 : 40, 160, 0.35);
-        if (s.big) { this.rings.push({ x: s.x, y: s.y, r: 12, t: 0, max: 0.25, c: '#d8eeff' }); sfx('hail'); }
-        const n = this.hitCircle(s.x, s.y + 6, s.big ? 14 : 10, s.h.dmg * (s.big ? 1.5 : 1), 30, { slow: 1, stunBonus: s.h.stunBonus });
-        if (n && s.h.onHit) s.h.onHit(n);
-      }
-    }
-    this.stones = this.stones.filter((s) => !s.done);
-
     // snowman sentries throw snowballs at the nearest foe
     for (const s of this.sentries) {
       s.cd -= dt; s.flash = Math.max(0, s.flash - dt);
       // follow a step behind Santa; puff back to his side if it falls far behind
-      const back = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[player.dir] || [0, 1];
-      const gx = player.x + back[0] * 26 + 14, gy = player.y + back[1] * 16 + 6;
+      const back = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[player.dir] || [0, 1], side = (s.k % 2 ? -1 : 1) * (14 + (s.k >> 1) * 14);
+      const gx = player.x + back[0] * 26 + (back[0] ? 0 : side), gy = player.y + back[1] * 16 + (back[0] ? side * 0.6 : 0) + 6;
       const dx = gx - s.x, dy = gy - s.y, L = Math.hypot(dx, dy);
       if (L > 320) { this.burst(s.x, s.y - 10, ['#ffffff'], 10, 50); s.x = gx; s.y = gy; this.burst(s.x, s.y - 10, ['#ffffff'], 10, 50); }
       else if (L > 8) {
@@ -441,12 +414,13 @@ export class Combat {
         s.moving = true; s.anim += dt * 7;
       } else s.moving = false;
       if (s.cd <= 0) {
-        const tg = this.nearest(s.x, s.y - 12, 170);
+        const S = s.X.S, tg = this.nearest(s.x, s.y - 12, S.len);
         if (tg) {
-          s.cd = 0.8 - s.tier * 0.08;
-          const a = Math.atan2(tg.y - 10 - (s.y - 20), tg.x - s.x);
-          if (s.look === 'soldier') this.shoot({ x: s.x + 6, y: s.y - 16, ang: a, speed: 240 + s.tier * 20, dmg: s.dmg, team: 'player', kind: 'cork', stunBonus: s.stunBonus, draw: (ctx, x, y) => { ctx.fillStyle = '#5c3a27'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#c9a54a'; ctx.fillRect(x - 1, y - 1, 2, 2); } });
-          else this.shoot({ x: s.x, y: s.y - 20, ang: a, speed: 210 + s.tier * 20, dmg: s.dmg, team: 'player', kind: 'snowball', slow: 0.8, stunBonus: s.stunBonus, size: 3 + s.tier });
+          s.cd = 0.72 * (S.eager || 1) * (player.songT > 0 ? 0.8 : 1);
+          const a = Math.atan2(tg.y - 10 - (s.y - 18), tg.x - s.x), toy = s.look === 'soldier';
+          for (let i = 0; i < S.n; i++) s.X.shoot({ x: s.x, y: s.y - 18, ang: a + (i - (S.n - 1) / 2) * 0.2, speed: toy ? 300 : 260, m: S.dmg * s.f * (i ? 0.5 : 1), life: S.len / 260, size: 5 + (s.tier > 2), slow: toy ? 0 : 0.8, hold: 0, kb: 60, trail: 0.4 + s.tier * 0.12, look: toy ? undefined : orb });
+          sfx(toy ? 'pop' : 'swing', 0.35);
+          if (++s.shots % 4 === 0 && s.trick) s.trick(s, s.X);
         }
       }
     }
@@ -458,6 +432,15 @@ export class Combat {
       p.age += dt; p.life -= dt;
       if (p.turn) { const a = Math.atan2(p.vy, p.vx) + p.turn * dt, s = Math.hypot(p.vx, p.vy); p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s; }
       if (p.accel) { const s = Math.hypot(p.vx, p.vy), ns = Math.min(p.maxSpeed || 400, Math.max(20, s + p.accel * dt)); p.vx *= ns / s; p.vy *= ns / s; }
+      if (p.seek) { // the hero's own seeking shots
+        let best = null, bd = 130; for (const o of this.enemies) if (!o.dead && !o.object && !o.untargetable && !(p.hitSet && p.hitSet.has(o))) { const d = Math.hypot(o.x - p.x, bodyY(o) - p.y); if (d < bd) { bd = d; best = o; } }
+        if (best) { const s = Math.hypot(p.vx, p.vy), cur = Math.atan2(p.vy, p.vx), na = cur + Math.max(-p.seek * dt, Math.min(p.seek * dt, angDiff(Math.atan2(bodyY(best) - p.y, best.x - p.x), cur))); p.vx = Math.cos(na) * s; p.vy = Math.sin(na) * s; }
+      }
+      if (p.trail && Math.random() < p.trail) this.fx.sparks(p.x, p.y, 1 + (p.trail > 0.9), 22, p.pal.x, { g: 10, life: 0.45, flake: 0.12, trail: 0 });
+      if (this.walls.length) for (const w of this.walls) {
+        if (p.team === 'enemy' && (w.dome ? Math.abs(Math.hypot(p.x - w.dome[0], (p.y + 14 - w.dome[1]) / 0.8) - w.dome[2]) < 9 : w.pts.some((q) => Math.hypot(q[0] - p.x, q[1] - 12 - p.y) < w.r + 5))) { p.life = 0; this.fx.sparks(p.x, p.y, 7, 70, ['#ffffff', '#9fdcff'], { flake: 0.4 }); }
+        else if (w.split && p.team === 'player' && !p.split && !w.split.ghost && w.pts.some((q) => Math.hypot(q[0] - p.x, q[1] - 14 - p.y) < 13)) { p.split = true; const a = Math.atan2(p.vy, p.vx), s = Math.hypot(p.vx, p.vy), k = w.split.S.sig; for (const o of k.twice ? [-0.36, -0.18, 0.18, 0.36] : [-0.22, 0.22]) this.proj.push({ ...p, vx: Math.cos(a + o) * s, vy: Math.sin(a + o) * s, dmg: p.dmg * 0.6 * k.mul, dmgM: (p.dmgM || 0) * 0.6 * k.mul, hitSet: null }); w.split.fx.sparks(p.x, p.y, 10, 90, w.split.pal.x, { flake: 0.6 }); }
+      }
       if (p.wave) { const a = Math.atan2(p.vy, p.vx), w = Math.cos(p.age * p.wave[1] + (p.wave[2] || 0)) * p.wave[0] * p.wave[1] * dt; p.x += -Math.sin(a) * w; p.y += Math.cos(a) * w; }
       if (p.homing && !player.dead) {
         const want = Math.atan2(player.y - 14 - p.y, player.x - p.x), cur = Math.atan2(p.vy, p.vx);
@@ -474,7 +457,7 @@ export class Combat {
       if (p.team === 'fx') continue; // another player's shot, shown for looks: their own game decides what it hits
       if (p.team === 'player') {
         for (const e of this.enemies) {
-          if (!e.untargetable && bodyDist(e, p.x, p.y) < 5) {
+          if (!e.dead && !e.untargetable && bodyDist(e, p.x, p.y) < (p.rad || 5)) {
             if (e.reflecting) {
               // the Mirror bounces spells straight back at Santa
               p.vx = -p.vx; p.vy = -p.vy; p.team = 'enemy'; p.dmg = Math.round(p.dmg * 0.8); p.life = 1.2;
@@ -483,6 +466,7 @@ export class Combat {
             }
             if (p.hitSet && p.hitSet.has(e)) continue; // already struck by this bolt (piercing or chained)
             if (p.pierce) { p.hitSet = p.hitSet || new Set(); p.hitSet.add(e); }
+            if (p.hitFn) { p.hitFn(e, p); if (!p.pierce) p.life = 0; if (!p.pierce || p.life <= 0) break; continue; }
             const freeze = p.freeze && Math.random() < p.freeze ? 1.0 : 0;
             this.damage(e, p.dmg, Math.atan2(p.vy, p.vx), 70, { slow: p.slow, frost: true, stunBonus: p.stunBonus, stun: freeze });
             // Starlight bolts: leap once to another foe nearby
@@ -505,6 +489,7 @@ export class Combat {
         if (player.hurt(p.dmg, p.x, p.y, this)) { p.life = 0; this.burst(p.x, p.y, ['#ff8a2a', '#ffd36b'], 10, 70); }
       }
     }
+    for (const p of this.proj) if (p.life <= 0 && p.onEnd) { const f = p.onEnd; p.onEnd = null; f(p); }
     this.proj = this.proj.filter((p) => p.life > 0);
     this.enemies = this.enemies.filter((e) => !e.dead);
 
@@ -524,7 +509,7 @@ export class Combat {
         if (k.kind === 'star') { sfx('level', 0.7); this.events.push({ type: 'point' }); this.burst(k.x, k.y - 8, ['#ffe066', '#ffffff'], 20, 80); continue; }
         if (k.kind === 'item') { this.events.push({ type: 'gear', id: k.id, k }); continue; }
         // a cookie: a bite of health, and one more cookie for the wallet (to spend at the clearing)
-        const heal = Math.min(player.maxHp - player.hp, 12 - (this.ctier || 0)); // a corrupted world is less kind
+        const heal = Math.min(player.maxHp - player.hp, (12 - (this.ctier || 0)) * (1 + (player.pas ? player.pas('cookie') : 0))); // a corrupted world is less kind
         player.hp += heal;
         const got = player.cookieBonus && Math.random() < player.cookieBonus() ? 2 : 1;
         player.cookies = (player.cookies || 0) + got;
@@ -573,6 +558,7 @@ export class Combat {
 
   drawGround(ctx, cx, cy, t) {
     for (const g of this.groundFx) g.draw(ctx, cx, cy, t, g);
+    this.fx.drawGround(ctx, cx, cy);
   }
 
   drawEnemy(ctx, e, cx, cy, t) {
@@ -646,6 +632,7 @@ export class Combat {
         continue;
       }
       if (p.draw) { p.draw(ctx, Math.round(p.x - cx), Math.round(p.y - cy), p); continue; }
+      if (p.kind === 'spell') { orb(ctx, Math.round(p.x - cx), Math.round(p.y - cy), p); continue; }
       if (p.kind === 'snowball') {
         const z = p.size || 4, x = Math.round(p.x - cx), y = Math.round(p.y - cy);
         if (z >= 5) { ctx.fillStyle = 'rgba(220,235,255,0.5)'; ctx.fillRect(x - Math.round(p.vx * 0.03) - 1, y - Math.round(p.vy * 0.03) - 1, 3, 3); }
@@ -665,53 +652,12 @@ export class Combat {
 
   // boss transformations and other big moments, drawn above the night lighting
   drawOver(ctx, cx, cy, t) {
+    // shots made of light glow in the dark
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const p of this.proj) if (p.glowR && !(p.delay > 0)) { glow(ctx, p.x - cx, p.y - cy, p.glowR * 1.6, p.pal.c, 0.75); glow(ctx, p.x - cx, p.y - cy, p.glowR * 0.6, p.pal.hi, 0.9); }
+    ctx.restore();
+    this.fx.drawOver(ctx, cx, cy);
     for (const e of this.enemies) if (e.drawOver && !e.dead) e.drawOver(ctx, cx, cy, t);
-  }
-
-  // drawn above the night lighting so the storm reads clearly
-  drawHail(ctx, cx, cy) {
-    for (const h of this.hails) {
-      const hx = h.x - cx, hy = h.y - cy, life = Math.min(1, (h.max - h.t) * 3, h.t * 3);
-      const R = h.rad + 2, Ry = R * 0.7, tier = h.tier;
-      ctx.fillStyle = `rgba(159,220,255,${(0.1 + tier * 0.04) * life})`;
-      for (let k = -Ry; k <= Ry; k += 2) { const w = Math.round(R * Math.sqrt(Math.max(0, 1 - (k / (Ry + 1)) ** 2))); ctx.fillRect(Math.round(hx - w), Math.round(hy + k), w * 2, 2); }
-      ctx.fillStyle = `rgba(70,130,200,${(0.45 + tier * 0.15) * life})`;
-      for (let i = 0; i < 40 + tier * 6; i++) { const a = (i / (40 + tier * 6)) * Math.PI * 2 + h.t; ctx.fillRect(Math.round(hx + Math.cos(a) * R), Math.round(hy + Math.sin(a) * Ry), 2, 2); }
-      const cyl = hy - 70 - tier * 9;
-      ctx.fillStyle = `rgba(210,235,255,${0.35 * life})`;
-      for (let k = 0; k < (tier >= 1 ? 8 + tier * 5 : 0); k++) {
-        const sx = hx - 50 + ((k * 37 + (h.max - h.t) * 260) % 100), sy = cyl + 10 + ((k * 53 + (h.max - h.t) * 420) % 90);
-        ctx.fillRect(Math.round(sx), Math.round(sy), 1, 7);
-      }
-      for (const p of h.puffs) {
-        const px = hx + Math.cos(p.a + (h.max - h.t) * 0.6) * h.rad * 0.85 * p.d, py = cyl + Math.sin(p.a) * 12 * p.d;
-        ctx.fillStyle = tier === 0 ? `rgba(120,130,155,${0.75 * life})` : tier === 1 ? `rgba(70,80,108,${0.85 * life})` : `rgba(28,34,56,${0.92 * life})`;
-        for (let k = -p.r * 0.6; k <= p.r * 0.6; k += 2) { const w = Math.round(p.r * Math.sqrt(Math.max(0, 1 - (k / (p.r * 0.6 + 1)) ** 2))); ctx.fillRect(Math.round(px - w), Math.round(py + k), w * 2, 2); }
-        ctx.fillStyle = `rgba(110,128,170,${0.8 * life})`; ctx.fillRect(Math.round(px - p.r * 0.5), Math.round(py - p.r * 0.5), Math.round(p.r * 0.7), 2);
-      }
-      if (h.bolt > 0) {
-        let x = hx + (h.finale ? 0 : (Math.random() - 0.5) * 60), y = cyl + 8;
-        while (y < hy) {
-          const nx = x + (Math.random() - 0.5) * 14, ny = y + 8 + Math.random() * 8;
-          for (let i = 0; i <= 6; i++) {
-            const px = Math.round(x + ((nx - x) * i) / 6), py = Math.round(y + ((ny - y) * i) / 6);
-            ctx.fillStyle = '#9fdcff'; ctx.fillRect(px - 2, py, h.finale ? 6 : 4, 2);
-            ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 1, py, h.finale ? 4 : 2, 2);
-          }
-          x = nx; y = ny;
-        }
-        ctx.fillStyle = 'rgba(200,230,255,0.22)'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      }
-    }
-    for (const s of this.stones) {
-      const x = Math.round(s.x - cx - s.z * 0.25), y = Math.round(s.y - cy - s.z), sz = s.big ? 5 : 3;
-      ctx.fillStyle = 'rgba(20,30,60,0.45)'; ctx.fillRect(Math.round(s.x - cx) - 2, Math.round(s.y - cy), 5, 2);
-      ctx.fillStyle = 'rgba(210,235,255,0.7)';
-      for (let k = 1; k <= 4; k++) ctx.fillRect(x + k * 2, y - k * 4, 1, 3);
-      ctx.fillStyle = '#2a4a7a'; ctx.fillRect(x - 2, y - 2, sz + 2, sz + 2);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, y - 1, sz, sz);
-      ctx.fillStyle = '#9fdcff'; ctx.fillRect(x + sz - 2, y + sz - 2, 1, 1);
-    }
   }
 
   drawNumbers(ctx, cx, cy) {
@@ -723,7 +669,8 @@ export class Combat {
   }
 
   lights() {
-    const out = this.proj.filter((p) => p.kind !== 'snowball').map((p) => ({ x: p.x, y: p.y, r: p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
+    const out = this.proj.filter((p) => p.kind !== 'snowball').slice(0, 26).map((p) => ({ x: p.x, y: p.y, r: p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
+    out.push(...this.fx.lights());
     for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold });
     for (const k of this.pickups) if (k.kind === 'key') out.push({ x: k.x, y: k.y - 20, r: 50 });
     for (const k of this.pickups) if (k.kind === 'potion' || k.kind === 'star' || k.kind === 'item') out.push({ x: k.x, y: k.y - 10, r: 22, cold: k.kind !== 'potion' });
