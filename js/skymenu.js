@@ -1,5 +1,6 @@
 // The ability menu: a winter night, with a snowflake for every ability. Choose one and it fills the sky;
-// buy its center, then its branches, then their forks. Drag flakes into the bar at the bottom to use them.
+// learn it with one tap on its center, then double-tap its branches and their forks to buy them (or tap once and
+// confirm). Undo takes purchases back, newest first. Drag flakes into the bar at the bottom to use them.
 import { AB, poolOf, POOL_NAMES, PERKS, SLOT_KEYS, SLOT_LEVELS, slotsAt, branch, facts, blockWhy } from './abilities.js';
 import { drawFlake, nodes, partBit, has, disc, poly, hexPts, stroke, FULL, countBits, rgba, iconArt } from './flake.js';
 import { statsHtml } from './stats.js';
@@ -13,7 +14,7 @@ export function createSkyMenu(H) {
   // H: { player(), touch(), swapWhy(), changed(), sfx(name, v), keyName(i), heroSprite(), confirm(text, yes), title() }
   const box = $('tree'), cv = $('skyc'), g = cv.getContext('2d'), ui = $('skyui');
   const M = { on: false, view: 'all', tab: 0, cur: null, sel: null, hover: null, drag: null, pick: null, msg: '', msgT: 0, stats: false };
-  let W = 0, HH = 0, K = 2, LW = 0, LH = 0, compact = false, bg = null, raf = 0, last = 0, t = 0, zoom = 1, parts = [], flash = null, cache = new Map(), hits = [], L = {};
+  let W = 0, HH = 0, K = 2, LW = 0, LH = 0, compact = false, bought = [], openT = 0, tapT = 0, tapS = '', bg = null, raf = 0, last = 0, t = 0, zoom = 1, parts = [], flash = null, cache = new Map(), hits = [], L = {};
   const P = () => H.player(), mask = (id) => P().flakes[id] || 0;
 
   function layout() {
@@ -98,7 +99,7 @@ export function createSkyMenu(H) {
     if (!M.on) return;
     const p = P(), pts = p.points, o = [];
     if (M.view === 'all') {
-      o.push(`<div class="sk-head"><h2>Abilities</h2><div class="sk-tabs"><button class="sk-tab ${M.tab ? '' : 'on'}" data-tab="0">${esc(POOL_NAMES[p.path])}</button><button class="sk-tab ${M.tab ? 'on' : ''}" data-tab="1">For Everyone</button></div><span class="sk-pts">${pts} point${pts === 1 ? '' : 's'}</span></div>`);
+      o.push(`<div class="sk-head"><h2>Abilities</h2><div class="sk-tabs"><button class="sk-tab ${M.tab ? '' : 'on'}" data-tab="0">${esc(POOL_NAMES[p.path])}</button><button class="sk-tab ${M.tab ? 'on' : ''}" data-tab="1">For Everyone</button></div><span class="sk-pts">${pts} point${pts === 1 ? '' : 's'}</span>${undoable() ? '<button class="pbtn ghost undo" data-do="undo">Undo</button>' : ''}</div>`);
       list().forEach((id, i) => { const [x, y] = place(i), m = mask(id); o.push(at(x * K - 90, (y + L.r * 1.12) * K + 3, 180, `${esc(AB[id].name)}${m & 1 ? '' : AB[id].type === 'p' ? '<br><i>passive</i>' : ''}`, m & 1 ? 'nm own' : 'nm')); });
       const n = slotsAt(p.level);
       for (let i = 0; i < 5; i++) { const id = p.slots[i], lab = i >= n ? `level ${SLOT_LEVELS[i]}` : id && AB[id].type === 'p' ? 'passive' : H.touch() ? i + 1 : H.keyName(i); o.push(at(L.slotX(i) * K - 45, (L.slotY + L.slot) * K - 3, 90, `<b>${lab}</b>`, 'key')); }
@@ -107,10 +108,10 @@ export function createSkyMenu(H) {
       o.push(`<div class="sk-foot">${M.pick ? (M.pick.slot ? '<button class="pbtn" data-do="off">Take out</button>' : '') + '<button class="pbtn ghost" data-do="nopick">Cancel</button>' : ''}${compact && M.pick ? '' : compact ? '<button class="pbtn ghost" data-do="stats">Stats</button>' : '<button class="pbtn ghost" data-do="reset">Start over</button>'}<button class="pbtn ghost" data-do="close">Close</button></div>`);
     } else {
       const ab = AB[M.cur], m = mask(ab.id), si = p.slots.indexOf(ab.id), cast = ab.type === 'p' ? (si >= 0 ? 'Passive, selected' : 'Passive') : si >= 0 ? `Cast with: ${H.keyName(si)}` : m & 1 ? 'Not in a slot yet' : 'Not learned yet';
-      o.push(`<div class="sk-head big"><button class="pbtn ghost" data-do="back">Back</button><div><h2>${esc(ab.name)}</h2><em>${esc(cast)}</em></div><span class="sk-pts">${pts} point${pts === 1 ? '' : 's'}</span></div>`);
+      o.push(`<div class="sk-head big"><button class="pbtn ghost" data-do="back">Back</button><div><h2>${esc(ab.name)}</h2><em>${esc(cast)}</em></div><span class="sk-pts">${pts} point${pts === 1 ? '' : 's'}</span>${undoable() ? '<button class="pbtn ghost undo" data-do="undo">Undo</button>' : ''}</div>`);
       if (!compact) o.push(`<p class="sk-desc">${esc(ab.desc)} Upgrades: ${ab.br.map((_, i) => branch(ab, i).name).join(', ')}.</p>`);
       for (let a = 0; a < 6; a++) { const [x, y] = [L.bx + Math.cos(-Math.PI / 2 + (a * Math.PI) / 3) * L.br * 1.13, L.by + Math.sin(-Math.PI / 2 + (a * Math.PI) / 3) * L.br * 1.13], n = has(m, a, -1) ? 1 + [0, 1, 2].filter((f) => has(m, a, f)).length : 0, side = a === 0 || a === 3 ? 0 : a < 3 ? 1 : -1, w = 150; o.push(at(side > 0 ? x * K : side < 0 ? x * K - w : x * K + 16, y * K - (a === 0 ? -14 : a === 3 ? 58 : 12), w, `${esc(branch(ab, a).name)}<br><b>${n} of 4</b>`, 'arm' + (n ? ' own' : ''), side < 0 ? 'right' : 'left')); }
-      const s = M.sel || M.hover; if (s) o.push(tip(ab, m, s, pts));
+      const s = M.sel || M.hover || (compact && !(m & 1) ? [-1, -1] : null); if (s) o.push(tip(ab, m, s, pts));
       const free = s && M.sel && !blockWhy(m, s[0], s[1], pts);
       o.push(`<div class="sk-buy">${M.msg ? `<span class="sk-say">${esc(M.msg)}</span>` : ''}${free ? '<button class="pbtn gold" data-do="buy">Confirm purchase</button><button class="pbtn ghost" data-do="cancel">Cancel</button>' : m & 1 && !M.sel ? `<button class="pbtn ${si >= 0 ? 'ghost' : 'gold'}" data-do="${si >= 0 ? 'unequip' : 'equip'}">${si >= 0 ? 'Take out of its slot' : 'Select this ability'}</button>` : M.sel ? '<button class="pbtn ghost" data-do="cancel">Cancel</button>' : ''}</div>`);
     }
@@ -126,7 +127,7 @@ export function createSkyMenu(H) {
     else if (!own) { const need = m | 1 | (f >= 0 ? partBit(a, -1) : 0), now = new Map(facts(ab, need).map((q) => [q[0], q])), next = facts(ab, need | partBit(a, f)); ch = next.filter((q) => !now.has(q[0]) || now.get(q[0])[2] !== q[2]).map((q) => `<div class="st"><span>${esc(q[1])}</span><span>${now.has(q[0]) ? esc(now.get(q[0])[2]) + ' > ' : ''}<i>${esc(q[2])}</i></span></div>`).join(''); }
     const [x, y] = spot(s), w = compact ? 210 : 250, right = x * K < (W - L.pw) * 0.5, rx = W - L.pw - w - 14;
     let px = compact ? (right ? rx : 14) : x * K + 26 > rx ? x * K - w - 30 : x * K + 26, py = compact ? 58 : Math.min(y * K + 14, HH - 250); if (!compact && a < 0) { px = L.bx * K + L.br * K * 0.32; py = L.by * K + 30; }
-    return `<div class="sk-tip" style="left:${Math.round(px)}px;top:${Math.round(py)}px;width:${w}px"><b>${esc(name)}</b><p>${esc(body)}</p>${ch}<em>${own ? 'Yours' : why ? esc(why) : 'Costs 1 point'}</em></div>`;
+    return `<div class="sk-tip" style="left:${Math.round(px)}px;top:${Math.round(py)}px;width:${w}px"><b>${esc(name)}</b><p>${esc(body)}</p>${ch}<em>${own ? 'Yours' : why ? esc(why) : `Costs 1 point. ${H.touch() ? (a < 0 ? 'Tap the center to learn it.' : 'Double-tap to buy.') : a < 0 ? 'Click to learn it.' : 'Double-click to buy.'}`}</em></div>`;
   }
 
   /* ---- doing things ---- */
@@ -141,22 +142,39 @@ export function createSkyMenu(H) {
   function off(id) { const why = H.swapWhy(); if (why) return say(why); const i = P().slots.indexOf(id); if (i < 0) return; const s = P().slots.slice(); s[i] = null; setSlots(s, [i]); H.sfx('click'); }
   function buy() {
     const p = P(), ab = AB[M.cur], s = M.sel; if (!s) return; const m = mask(ab.id), why = blockWhy(m, s[0], s[1], p.points); if (why) return say(why);
-    const f = p.hp / p.maxHp; p.learn(ab.id, s[0], s[1], partBit(s[0], s[1])); p.touchKit(); p.hp = Math.max(1, Math.min(p.maxHp, Math.round(f * p.maxHp)));
+    const f = p.hp / p.maxHp; p.learn(ab.id, s[0], s[1], partBit(s[0], s[1])); bought.push({ id: ab.id, arm: s[0], fork: s[1], mid: !!H.swapWhy() }); p.touchKit(); p.hp = Math.max(1, Math.min(p.maxHp, Math.round(f * p.maxHp)));
     const [x, y] = spot(s), full = mask(ab.id) === FULL; flash = { s, t: 0 }; spray(x, y, full ? 220 : 60, ab.pal.x, full ? 260 : 150); H.sfx(full ? 'finale' : 'spell', 1); if (s[0] < 0) H.sfx('level', 0.6);
-    M.sel = null; M.hover = null;
+    M.sel = null; M.hover = null; M.msg = '';
     if (s[0] < 0 && !H.swapWhy()) { const i = p.slots.findIndex((v, k) => !v && k < slotsAt(p.level)); if (i >= 0) { const q = p.slots.slice(); q[i] = ab.id; setSlots(q, [i]); say(ab.type === 'a' ? `Learned, and ready on ${H.keyName(i)}.` : 'Learned, and selected.'); } }
     if (full) say(`${ab.name} is complete.`);
     H.changed(); text();
   }
-  const open = (id) => { M.view = 'one'; M.cur = id; M.sel = M.hover = M.pick = null; M.msg = ''; zoom = 0; flash = null; H.sfx('magic', 0.6); text(); };
+  // the newest purchase that can still be taken back (starting over or changing path makes older ones meaningless)
+  function undoable() {
+    for (; bought.length; bought.pop()) {
+      const b = bought[bought.length - 1], m = mask(b.id), forks = b.arm < 0 ? 0 : 7 << (7 + b.arm * 3);
+      if (has(m, b.arm, b.fork) && !(b.arm < 0 ? m !== 1 : b.fork < 0 && m & forks)) return b;
+    }
+    return null;
+  }
+  function undo() {
+    const b = undoable(), p = P(), why = H.swapWhy(); if (!b) return; if (why && !b.mid) return say(why); // (in a guardian fight, only what was bought in it)
+    const ab = AB[b.id], f = p.hp / p.maxHp, left = mask(b.id) & ~partBit(b.arm, b.fork), B = b.arm < 0 ? null : branch(ab, b.arm);
+    bought.pop(); p.flakes = { ...p.flakes, [b.id]: left }; if (!left) delete p.flakes[b.id]; p.points++;
+    const i = p.slots.indexOf(b.id); if (!left && i >= 0) { p.slots = p.slots.slice(); p.slots[i] = null; p.uses[SLOT_KEYS[i]] = undefined; }
+    p.touchKit(); p.hp = Math.max(1, Math.min(p.maxHp, Math.round(f * p.maxHp)));
+    M.sel = M.hover = M.pick = null; H.sfx('click'); H.changed(); say(`Taken back: ${ab.name}${B ? ', ' + (b.fork < 0 ? B.name : B.forks[b.fork][0]) : ''}.`);
+  }
+  addEventListener('keydown', (e) => { if (M.on && (e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) undo(); } }, true);
+  const open = (id) => { openT = performance.now(); M.view = 'one'; M.cur = id; M.sel = M.hover = M.pick = null; M.msg = ''; zoom = 0; flash = null; H.sfx('magic', 0.6); text(); };
   const back = () => { M.view = 'all'; M.cur = M.sel = M.hover = null; M.msg = ''; text(); };
   ui.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); H.sfx('click', 0.5);
     if (b.dataset.tab) { M.tab = +b.dataset.tab; M.hover = null; return text(); }
     const d = b.dataset.do;
-    if (d === 'close') H.close(); else if (d === 'back') back(); else if (d === 'buy') buy(); else if (d === 'cancel') { M.sel = null; text(); } else if (d === 'nopick') { M.pick = null; text(); } else if (d === 'stats') { M.stats = !M.stats; text(); }
+    if (d === 'close') H.close(); else if (d === 'back') back(); else if (d === 'buy') buy(); else if (d === 'undo') undo(); else if (d === 'cancel') { M.sel = null; text(); } else if (d === 'nopick') { M.pick = null; text(); } else if (d === 'stats') { M.stats = !M.stats; text(); }
     else if (d === 'off') off(M.pick.id); else if (d === 'unequip') off(M.cur); else if (d === 'equip') { const id = M.cur, why = H.swapWhy(); if (why) return say(why); back(); M.pick = { id }; text(); }
-    else if (d === 'reset') { const why = H.swapWhy(); if (why) return say(why); H.confirm('Take every point back and start your snowflakes over?', () => { const p = P(); p.points += p.spent(); p.flakes = {}; setSlots([null, null, null, null, null], [0, 1, 2, 3, 4]); }); }
+    else if (d === 'reset') { const why = H.swapWhy(); if (why) return say(why); H.confirm('Take every point back and start your snowflakes over?', () => { const p = P(); p.points += p.spent(); p.flakes = {}; bought = []; setSlots([null, null, null, null, null], [0, 1, 2, 3, 4]); }); }
   });
   const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / K, (e.clientY - r.top) / K]; };
   const flakeAt = (x, y) => { const l = list(); for (let i = 0; i < l.length; i++) { const [px, py] = place(i); if (Math.hypot(x - px, y - py) < L.r * 1.15) return l[i]; } return null; };
@@ -165,7 +183,13 @@ export function createSkyMenu(H) {
   cv.addEventListener('pointerdown', (e) => {
     const [x, y] = pos(e); if (M.stats && compact) { M.stats = false; return text(); }
     if (M.view === 'all') { const s = slotAt(x, y), id = s >= 0 ? P().slots[s] : flakeAt(x, y); M.drag = { id, x, y, x0: x, y0: y, on: false, from: s >= 0 && id ? s + 1 : 0, slot: s }; cv.setPointerCapture?.(e.pointerId); }
-    else { const s = partAt(x, y); M.sel = s; M.hover = null; if (s) H.sfx('click', 0.5); text(); }
+    else {
+      const now = performance.now(); if (now - openT < 400) return; // the second half of a double click that opened this flake
+      const s = partAt(x, y), k = String(s), twice = s && k === tapS && now - tapT < 450; tapS = twice ? '' : k; tapT = now;
+      M.sel = s; M.hover = null; M.msg = ''; if (s && !twice) H.sfx('click', 0.5);
+      if (s && (twice || (s[0] < 0 && !(mask(M.cur) & 1)))) { buy(); if (s[0] < 0) tapS = ''; }
+      text();
+    }
   });
   cv.addEventListener('pointermove', (e) => {
     const [x, y] = pos(e), d = M.drag;

@@ -105,7 +105,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Abilities: each path has 12 (6 cast, 6 passive) and 12 more are shared. Each is a snowflake of 25 parts (center, 6
   stems, 3 forks on each), one point a part, 3 points a level, saved as one bitmask per ability (`player.flakes`).
   Only what sits in `player.slots` counts, passives included. Slots: 3, a 4th at level 10, a 5th at level 20 (the owner
-  wants the 5th to stay hard to reach). Swapping is free except during a boss fight. Saves from before this
+  wants the 5th to stay hard to reach). Swapping is free except during a boss fight. In the
+  menu one tap on the center learns an ability, a double tap buys an upgrade (or one tap, then Confirm), and Undo
+  (Ctrl/Cmd+Z) takes purchases back, newest first, until the page is reloaded. Saves from before this
   (`ranks`) get every point back at the new rate.
 - Spells must look mighty: the night hushes around a cast (`fx.hush`) so its color can glow, the hero's own
   snowflake burns on the ground, and effects grow with how much of the flake is lit (`X.tier` 0-4, `X.p` 0-1). A
