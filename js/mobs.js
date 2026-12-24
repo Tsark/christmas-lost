@@ -30,6 +30,10 @@ export const MOB_TYPES = {
   // Money road
   goblin: { name: 'Coin Goblin', role: 'chaser', hp: 34, dmg: 11, speed: 80, range: 20, windup: 0.32, recover: 0.55, xp: 8, r: 7, lunge: 180 },
   billfly: { name: 'Bill Flier', role: 'shooter', hp: 26, dmg: 9, speed: 66, ranged: true, keep: 115, windup: 0.5, recover: 0.8, cd: 1.5, xp: 10, r: 7, shot: 'bill', shotSpeed: 110, shots: [-0.3, 0, 0.3], wave: [14, 5], float: true },
+  // Lampwick (the Lamplighters, lamps.js): what comes for the light
+  shade: { name: 'Shade', role: 'chaser', hp: 34, dmg: 10, speed: 60, range: 20, windup: 0.5, recover: 0.8, xp: 0, r: 7, lunge: 120 },
+  wisp: { name: 'Cold Wisp', role: 'shooter', hp: 26, dmg: 9, speed: 56, ranged: true, keep: 110, windup: 0.6, recover: 0.9, cd: 1.9, xp: 0, r: 7, shot: 'icicle', shotSpeed: 130, shots: [0], float: true },
+  gloom: { name: 'Gloom', role: 'heavy', hp: 190, dmg: 24, speed: 38, range: 28, aoe: 42, windup: 0.85, recover: 1.1, xp: 0, r: 12, big: true, lunge: 80 },
   piggy: { name: 'Piggy-Bank Brute', role: 'heavy', hp: 175, dmg: 25, speed: 40, range: 28, aoe: 44, windup: 0.8, recover: 1.0, xp: 30, r: 12, big: true, lunge: 90 },
 };
 
@@ -63,6 +67,22 @@ const feet = (pb, x0, x1, y, w, h, c, phase) => { pb.rect(x0, y - (phase ? 1 : 0
 
 // each maker: (phase 0/1, hot 0/1) -> canvas
 const MAKERS = {
+  shade(ph, hot) { // a scrap of the dark, with a hood to it
+    const pb = new PixBuf(18, 24), A = K('#1a2038'), B = K('#2c3660'), D = K('#0c0f1e');
+    pb.ellipse(9, 9, 5, 6, A); pb.poly([[4, 8], [14, 8], [16, 22], [2, 22]], A); pb.poly([[9, 1], [5, 7], [13, 7]], B); pb.ellipse(9, 10, 3, 3.5, D);
+    for (let x = 2; x < 17; x += 3) pb.rect(x, 21 + ((x + ph) % 2), 2, 2, A); pb.thick(4, 12, 1, 16 + ph * 2, 2, B); pb.thick(14, 12, 17, 16 - ph * 2, 2, B);
+    const e = hot ? K('#ffffff') : K('#8fd8ff'); pb.set(7, 10, e); pb.set(8, 10, e); pb.set(10, 10, e); pb.set(11, 10, e); pb.outline(O); return pb.toCanvas();
+  },
+  wisp(ph, hot) { // a cold little light that isn't one
+    const pb = new PixBuf(18, 24), A = K('#5f86c8'), B = K('#a8d4ff'), W = K('#ffffff');
+    pb.poly([[9, 1 + ph], [14, 11], [9, 20], [4, 11]], A); pb.circle(9, 12, 4.5, A); pb.circle(9, 12, 3, hot ? W : B); pb.set(8, 11, O); pb.set(10, 11, O); pb.set(9, 14, O); pb.rect(8, 20, 2, 2 - ph, A); pb.set(5, 5 + ph * 2, B); pb.set(13, 4 + ph, B);
+    pb.outline(O); return pb.toCanvas();
+  },
+  gloom(ph, hot) { // a great deal of the dark at once
+    const pb = new PixBuf(32, 36), A = K('#141a30'), B = K('#28335c'), D = K('#080a14');
+    pb.ellipse(16, 20, 12, 13, A); pb.poly([[16, 0], [8, 12], [24, 12]], A); pb.thick(6, 18, 2, 28 + ph, 5, B); pb.thick(26, 18, 30, 28 - ph, 5, B); for (let x = 4; x < 28; x += 4) pb.rect(x, 32 + ((x / 4 + ph) % 2), 3, 3, A);
+    speckle(pb, 32, 36, A, B, D, 9); pb.ellipse(16, 14, 6, 5, D); const e = hot ? K('#ffffff') : K('#8fd8ff'); pb.rect(12, 13, 3, 2, e); pb.rect(18, 13, 3, 2, e); pb.outline(O); return pb.toCanvas();
+  },
   buzzer(ph, hot) { // a tiny cracked phone on spindly legs
     const pb = new PixBuf(18, 24), B = K('#26262e'), S = hot ? K('#7fe9ff') : K('#2d5fc0'), L = K('#4a4a56');
     feet(pb, 6, 11, 21, 2, 3, B, ph);

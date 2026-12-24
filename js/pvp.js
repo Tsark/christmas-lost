@@ -7,7 +7,9 @@
 // theirs to use. They answer with what it really did, and that is the number shown.
 //
 // Damage, healing and stuns are toned down here (the numbers below), or two finished heroes would be over in a second.
-// Nothing in here touches the story: a character keeps only what was bought or worn in the lobby (saveFor).
+// The mini games over the river (games.js, sled.js) use the same line, the same remotes and the same lobby: P.where is then
+// 'game', and P.play is the game going on.
+// Nothing in here touches the story: a character keeps only what was bought, worn or won here (saveFor).
 import { STATE_KEYS, round as r2 } from './mp.js';
 import { drawBubble } from './chat.js';
 import { drawFriend, LOOKS, SHOTS } from './friends.js';
@@ -15,10 +17,14 @@ import { buildLobby, buildArena, spotOf, MODE_COLOR, SIGIL_R, DECK, ARENA_NAMES 
 import { createLife } from './critters.js';
 import { MODES, STORM_AT, STORM_FOR, pvpOf, TITLES } from './ranks.js';
 import { emblem, metal } from './emblems.js';
-import { Line, record, remember } from './pvpnet.js';
+import { Line, record, recordOf, remember } from './pvpnet.js';
 import { HEROES } from './heroes.js';
 import { PALS } from './abilities.js';
 import { SLOT_KEYS } from './abilities.js';
+import { createGame, worldFor } from './games.js';
+import { setLevel } from './difficulty.js';
+import { BOSS_INFO } from './bosses.js';
+import { BOSS_TURN, HOUR } from './ranks.js';
 
 export const TUNE = {
   hurt: 0.036,     // how much of a blow gets through, between two heroes of the same level
@@ -32,7 +38,7 @@ export const TUNE = {
   level: 20,       // evened levels: everybody has the health and damage of this level
 };
 const { hypot, min, max, round, floor, abs, cos, sin, PI, atan2 } = Math, clamp = (v, a, b) => max(a, min(b, v)), now = () => performance.now();
-const KEYS = [...STATE_KEYS, 'iceT', 'slowT'];
+const KEYS = [...STATE_KEYS, 'iceT', 'slowT', 'spinT', 'zoomT'];
 const CHARS = Object.keys(HEROES);
 
 export function createPvp(H) {
@@ -45,15 +51,19 @@ export function createPvp(H) {
   const fighting = () => P.where === 'match' && P.match.seat && !P.match.over;
   P.live = () => fighting() && !P.match.seat.out && now() >= P.match.t0;       // blows count
   P.hidden = () => P.where === 'match' && (!P.match.seat || false);             // an onlooker is never drawn
-  P.frozen = () => P.where === 'match' && (!P.match.seat || P.match.seat.out || now() < P.match.t0 || !!P.match.over) || me().iceT > 0;
+  P.frozen = () => P.play ? P.play.frozen() : P.where === 'match' && (!P.match.seat || P.match.seat.out || now() < P.match.t0 || !!P.match.over) || me().iceT > 0;
   P.inMatch = () => P.where === 'match';
+  P.busy = () => P.where !== 'lobby';
+  // what may be changed right now: 'abilities' or 'gear'
+  P.locked = (what) => (P.play ? P.play.locked(what) : P.where === 'match');
+  P.play = null; P.orphan = false;
 
   /* ---------------------------------------------------------------- coming and going */
   // connect as this character. Resolves once the server has let us in
   P.connect = async (who) => {
     P.id = who.id; P.name = who.name; const rec = record(who.id);
     line = new Line({
-      hello: () => ({ key: rec.key, name: P.name, char: who.char, path: who.path, level: who.level, match: P.where === 'match' ? P.match.id : null }),
+      hello: () => ({ key: rec.key, name: P.name, char: who.char, path: who.path, level: who.level, match: P.where !== 'lobby' && !P.orphan ? P.match.id : null }),
       on: (m) => { if (P.on) hear(m); else (P.early = P.early || []).push(m); },
       trouble: () => { away = true; say('Connection lost. Reconnecting...'); H.ui.banner('Connection lost. Reconnecting...'); },
       over: (why) => { P.over = why; H.leave(why); },
@@ -61,7 +71,7 @@ export function createPvp(H) {
     P.line = line; const hi = await line.open(); return hi;
   };
   P.start = () => {
-    P.on = true; G.pvp = P; own = { ...me()._b }; me().noPotion = false;
+    P.on = true; G.pvp = P; own = { ...me()._b }; P.inv = { ...me().inv }; me().noPotion = false; setLevel(null); G.flags = { ...G.flags, hard: false, diff: null };
     lobby = buildLobby(H.scenery()); life = createLife(lobby, H.art); P.life = life;
     for (const s of lobby.sigils) lobby.interact.push({ x: s.x, y: s.y, r: SIGIL_R + 4, sigil: s.mode, label: '' });
     toLobby(null, true);
@@ -78,12 +88,23 @@ export function createPvp(H) {
   }
   function move(w) { world = w; C.clearAll(); C.sentries = []; C.pickups = []; C.events.length = 0; H.setWorld(w); G.fadeA = 1; last = ''; }
   function toLobby(from, first) {
+    if (P.play) { P.play.end(); P.play = null; } P.orphan = false; for (const r of remotes.values()) r.pl.sledArt = null; me().sledArt = null; me().noPotion = true; me().inv = { ...P.inv }; document.body.classList.remove('gaming'); H.bossBar(null); G.bossFight = null;
     P.where = 'lobby'; P.match = null; queued = watching = null; const p = me(); H.closeMenus(true);
     if (own) p._b = { ...own }; move(lobby); fresh(p);
     const s = from && lobby.sigils.find((q) => q.mode === from), a = Math.random() * 6.28;
     if (s) { p.x = s.x + cos(a) * 20; p.y = s.y + 66 + sin(a) * 8; } else { p.x = lobby.start.x + cos(a) * 22; p.y = lobby.start.y + 14 + sin(a) * 10; }
     p.dir = first ? 'up' : 'down'; H.look(p.x, p.y);
     for (const d of lobby.yard) C.enemies.push(new Dummy(d, H.art)); H.refresh();
+  }
+  // one of the mini games
+  function toGame(m) {
+    H.closeMenus(true); P.where = 'game'; mode = m.mode; queued = watching = null; const p = me(), M = MODES[m.mode], seat = m.seats.find((s) => s.id === myId);
+    P.match = { ...m, seat, M, t0: now() + m.in, over: null, n: m.seats.length }; p._b = { ...own }; p.noPotion = false; p.bless = null; p._gdirty = true;
+    move(worldFor(m, H.scenery())); remotes.clear(); for (const s of m.seats) if (s !== seat) { const r = remoteFor(s); r.seat = s; r.gone = s.out; r.lift = 0; r.pl.sledArt = null; }
+    // everyone starts around the middle
+    m.seats.forEach((s, i) => { const a = (i / m.seats.length) * PI * 2 + PI / 2, d = m.seats.length > 1 ? 30 : 0, x = world.start.x + cos(a) * d, y = world.start.y + 20 + sin(a) * d * 0.7; if (s === seat) { p.x = x; p.y = y; } else { const r = remotes.get(s.id); r.pl.x = r.tx = x; r.pl.y = r.ty = y; r.pl.dead = false; } });
+    P.play = createGame(P, { ...H, best: (k, v) => (v === undefined ? recordOf(P.id).best?.[k] || 0 : remember(P.id, { best: { ...recordOf(P.id).best, [k]: v } })) }, { line, remotes, me, id: () => myId, say, world });
+    document.body.classList.add('gaming'); const inv = p.inv; fresh(p); p.inv = inv; p.dir = 'down'; H.look(p.x, p.y); H.refresh(); if (m.mode !== 'sled') H.ui.banner(M.name); tick = 99;
   }
   function toArena(m) {
     const w = buildArena(m.arena, m.seed, m.seats.length, H.scenery()), seat = m.seats.find((s) => s.id === myId) || null;
@@ -110,6 +131,7 @@ export function createPvp(H) {
     if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return;
     for (const k of KEYS) if (k in s && k !== 'x' && k !== 'y' && k !== 'char' && k !== 'path' && k !== 'dead') { const v = s[k]; if (v === null || ['number', 'boolean'].includes(typeof v) || (k === 'dir' && ['up', 'down', 'left', 'right'].includes(v)) || (k === 'pose' && typeof v === 'string')) r.pl[k] = v; }
     if (!['up', 'down', 'left', 'right'].includes(r.pl.dir)) r.pl.dir = 'down';
+    if (P.play && 'dead' in s) r.pl.dead = !!s.dead;
     if (!r.seen || hypot(r.pl.x - s.x, r.pl.y - s.y) > 260) { r.pl.x = s.x; r.pl.y = s.y; r.seen = true; } r.tx = s.x; r.ty = s.y; r.away = false;
     const old = r.crew; r.crew = (Array.isArray(s.crew) ? s.crew : []).slice(0, 9).filter((q) => Array.isArray(q) && LOOKS[q[0]] && Number.isFinite(q[1]) && Number.isFinite(q[2])).map((q, i) => { const o = old.find((z) => z.uid === q[7]) || { x: q[1], y: q[2], anim: i }; return Object.assign(o, { uid: q[7], look: LOOKS[q[0]], tx: q[1], ty: q[2], left: !!q[3], moving: !!q[4], big: clamp((q[5] || 10) / 10, 0.5, 2), sit: !!q[6] }); });
   }
@@ -140,12 +162,16 @@ export function createPvp(H) {
     if (opts.leech) C.leeched = (C.leeched || 0) + d * opts.leech * 3;
     e.flash = 0.1; e.r.pl.flash = e.pet ? 0 : 0.08; H.sfx(d > 12 ? 'bigHit' : 'hit', 0.6); C.burst(e.x, e.y - 14, opts.frost ? ['#d8eeff', '#8ec5f0'] : ['#ffffff', '#ffd9c0', '#ff8a7a'], 5, 70);
   }
-  const was = C.damage; C.damage = (e, dmg, ang, kb, opts = {}) => (e.pvp ? strike(e, dmg, ang, kb, opts) : was(e, dmg, ang, kb, opts));
+  const was = C.damage; C.damage = (e, dmg, ang, kb, opts = {}) => (e.pvp ? strike(e, dmg, ang, kb, opts) : !P.play ? was(e, dmg, ang, kb, opts) : e.racer ? P.play.strike(e, dmg, ang, kb, opts) : P.play.damage(was, e, dmg, ang, kb, opts));
+  const kill0 = C.kill; C.kill = (e) => { const n = C.pickups.length; kill0.call(C, e); if (P.play) { C.pickups = C.pickups.filter((k, i) => i < n || k.kind || Math.random() < 0.45); P.play.killed(e); } }; // (so many fall in these games that each carries less)
+  const minion0 = C.spawnMinion.bind(C); C.spawnMinion = (...a) => { const e = minion0(...a); return P.play ? P.play.spawned(e) : e; };
+  const pick0 = C.pickTarget; C.pickTarget = (e, p) => (P.play ? P.play.target(e, p) : pick0 ? pick0(e, p) : p);
   const cast0 = C.onCast; C.onCast = (X) => { if (cast0) cast0(X); if (P.on && speaks()) line.send({ t: 'cast', a: X.ab.id, m: X.mask, x: r2(X.x), y: r2(X.y), g: r2(X.ang), tx: r2(X.tx), ty: r2(X.ty), mv: r2(X.moveAng) }); };
   const shoot0 = C.shoot; C.shoot = (q) => { shoot0(q); if (P.on && q.team === 'player' && !q.noNet && speaks()) line.send({ t: 'fx', x: r2(q.x), y: r2(q.y), g: r2(q.ang), v: q.speed, k: q.kind, z: q.size, l: q.life }); };
-  const aid0 = C.aid; C.aid = (o) => { if (aid0) aid0(o); if (P.on && P.live()) line.send({ t: 'aid', ...o }); };
-  const friends0 = C.friendsNear; C.friendsNear = (p) => (P.on ? [...remotes.values()].filter((r) => fighting() && r.seat && !r.seat.out && r.seat.team === P.match.seat.team && hypot(r.pl.x - p.x, r.pl.y - p.y) < 200).length : friends0 ? friends0(p) : 0);
-  const speaks = () => line && line.up && (P.where === 'lobby' || (P.match.seat && !P.match.seat.out && !P.match.over));
+  const aid0 = C.aid; C.aid = (o) => { if (aid0) aid0(o); if (P.on && helps()) line.send({ t: 'aid', ...o }); };
+  const friends0 = C.friendsNear; C.friendsNear = (p) => (P.on ? [...remotes.values()].filter((r) => (P.play ? P.match.M.coop && !r.pl.dead : fighting()) && r.seat && !r.seat.out && r.seat.team === P.match.seat.team && hypot(r.pl.x - p.x, r.pl.y - p.y) < 200).length : friends0 ? friends0(p) : 0);
+  const helps = () => (P.play ? P.match.M.coop && remotes.size > 0 && !P.orphan : P.live());
+  const speaks = () => line && line.up && !P.orphan && (P.where !== 'game' || remotes.size > 0) && (P.where === 'lobby' || (P.match.seat && !P.match.seat.out && !P.match.over));
 
   // after the frame: whatever spells did to a stand-in directly (a pull, a throw, a freeze) goes to its player too
   function sync(dt) {
@@ -189,6 +215,8 @@ export function createPvp(H) {
     switch (m.t) {
       case 'hi': {
         const back = away; away = false; myId = m.id; P.points = m.points; P.wins = m.wins; P.losses = m.losses; remember(P.id, { points: m.points, wins: m.wins, losses: m.losses });
+        P.around = m.players; // (whoever is in the lobby, should a game go on without the server)
+        if (P.where === 'game' && !m.match) { if (remotes.size) { toLobby(mode); H.ui.banner('The game went on without you.'); } else { P.orphan = true; if (back) H.ui.banner('Reconnected!'); return; } }
         if (P.where === 'match' && !m.match) { toLobby(mode); H.ui.banner('The match went on without you.'); } else if (back) H.ui.banner('Reconnected!');
         if (!m.match) { remotes.clear(); queued = watching = null; } for (const o of m.players) { const q = remoteFor(o); if (P.match) q.seat = P.match.seats.find((s) => s.id === o.id) || q.seat; } last = ''; return;
       }
@@ -199,13 +227,18 @@ export function createPvp(H) {
       case 'fx': if (Number.isFinite(m.x) && Number.isFinite(m.y)) shoot0({ x: m.x, y: m.y, ang: +m.g || 0, speed: clamp(+m.v || 240, 0, 700), kind: String(m.k), size: clamp(+m.z || 4, 1, 12), life: clamp(+m.l || 1, 0, 3), team: 'fx', dmg: 0, draw: SHOTS[m.k] || (m.k === 'arrow' ? SHOTS.shaft : undefined) }); return;
       // (an opponent's spells show at full strength in a duel; with more fighters the screen would drown)
       case 'cast': if (r && Number.isFinite(m.x) && Number.isFinite(m.y) && hypot(m.x - H.eye().x, m.y - H.eye().y) < 640) try { r.pl.spell(String(m.a), m.m | 0, C, world, null, null, { ang: +m.g || 0, tx: Number.isFinite(m.tx) ? m.tx : m.x, ty: Number.isFinite(m.ty) ? m.ty : m.y, mv: +m.mv || 0, foe: P.where === 'match' && P.match.n === 2 }); } catch (e) { console.warn('spell', m.a, e); } return;
-      case 'aid': { const p = me(); if (!P.live() || hypot(p.x - m.x, p.y - m.y) > min(200, m.r || 100)) return; if (m.heal > 0) p.hp = min(p.maxHp, p.hp + p.maxHp * min(0.3, m.heal)); if (m.sh > 0) { p.shield = min(p.maxHp * 0.3, max(p.shield || 0, 0) + p.maxHp * min(0.12, m.sh)); p.shieldT = max(p.shieldT, 2.5); } if (m.song > 0) p.songT = max(p.songT || 0, min(20, m.song)); return; }
-      case 'hit': struck(m); return;
+      case 'aid': { const p = me(); if (!helps() || p.dead || hypot(p.x - m.x, p.y - m.y) > min(200, m.r || 100)) return; if (m.heal > 0) p.hp = min(p.maxHp, p.hp + p.maxHp * min(0.3, m.heal)); if (m.sh > 0) { p.shield = min(p.maxHp * 0.3, max(p.shield || 0, 0) + p.maxHp * min(0.12, m.sh)); p.shieldT = max(p.shieldT, 2.5); } if (m.song > 0) p.songT = max(p.songT || 0, min(20, m.song)); return; }
+      case 'hit': if (P.play) P.play.struck(m); else struck(m); return;
+      // the mini games
+      case 'g': if (P.play) P.play.hear(m); return;
+      case 'host': if (P.play) { const was1 = P.match.host; P.match.host = m.id; if (was1 !== m.id && m.id === myId && remotes.size) say('The game is in your hands now.'); } return;
+      case 'left': if (P.play && r) { r.gone = true; if (r.seat) r.seat.out = true; say(`${r.name} has left.`); P.play.left(m.id); remotes.delete(m.id); } return;
+      case 'fin': if (P.play) P.play.fin(m.res); return;
       case 'took': { const e = C.enemies.find((q) => q.pvp && q.r.id === m.id && (q.pet || 0) === (m.pet || 0)); if (e) C.number(e.x, e.y - 40, max(0, +m.d || 0), m.d > 0 ? (m.l ? '#ffe066' : '#fff1b0') : '#8fa3c0'); return; }
       case 'say': if (r) { const text = String(m.text).slice(0, 120); r.bubble = { text, t: 6 }; H.chat.add(text, 'say', r.name); } return;
       case 'board': boards[m.mode] = m; if (m.mode === queued && !m.ids.includes(myId)) queued = null; return;
-      case 'match': toArena(m); return;
-      case 'lobby': P.points = m.points; toLobby(mode); remotes.clear(); for (const o of m.players) remoteFor(o); return;
+      case 'match': if (MODES[m.mode].game) toGame(m); else toArena(m); return;
+      case 'lobby': if (P.orphan) return; P.points = m.points; toLobby(mode); remotes.clear(); for (const o of m.players) remoteFor(o); return;
       case 'down': {
         const g = P.match; if (!g) return; const s = g.seats.find((q) => q.id === m.id); if (!s) return; s.out = true;
         const by = m.by === myId ? { name: P.name } : remotes.get(m.by), who = m.id === myId ? { name: P.name } : r || s; say(m.left ? `${who.name} left the match.` : by && m.by !== m.id ? `${who.name} fell to ${by.name}.` : `${who.name} fell.`);
@@ -227,6 +260,7 @@ export function createPvp(H) {
   P.before = (dt) => {
     const p = me();
     if (p.iceT > 0) p.iceT -= dt; if (p.immT > 0) p.immT -= dt;
+    if (P.play) P.play.before(dt);
     if (p.drag) { const d = p.drag, L = hypot(d.x - p.x, d.y - p.y), v = min(L, 420 * dt); if (L > 1) p.tryMove(((d.x - p.x) / L) * v, ((d.y - p.y) / L) * v, world, false); if ((d.t -= dt) <= 0) p.drag = null; }
     rivals();
   };
@@ -242,10 +276,10 @@ export function createPvp(H) {
       sync(dt);
       const left = Math.ceil((P.match.t0 - now()) / 1000); if (left !== tick && left >= 0 && left <= 3 && !P.match.over) { tick = left; H.sfx(left ? 'click' : 'bell', left ? 0.7 : 1); if (!left) readyT = 1.1; }
       if (!P.match.seat || P.match.seat.out) watch();
-    } else sigils(dt, p);
+    } else if (P.play) { P.play.after(dt); if (P.orphan && P.match.over && now() - P.match.over.at > 10500) { toLobby(mode); for (const o of P.around || []) remoteFor(o); } } else sigils(dt, p);
     if (readyT > 0) readyT -= dt;
     for (const r of remotes.values()) {
-      const pl = r.pl, f = min(1, dt * (P.where === 'match' ? 16 : 11)); pl.x += (r.tx - pl.x) * f; pl.y += (r.ty - pl.y) * f; if (pl.moving && !r.away) pl.anim += dt * 9;
+      const pl = r.pl, f = min(1, dt * (P.where === 'lobby' ? 11 : 16)); pl.x += (r.tx - pl.x) * f; pl.y += (r.ty - pl.y) * f; if (pl.moving && !r.away) pl.anim += dt * 9;
       for (const k of ['attackT', 'castT', 'flash', 'iceT', 'twirlT']) if (pl[k] > 0) pl[k] -= dt;
       // blows that are drawn as light by their owner's game only
       if (pl.attackT > (r.at0 || 0) + 0.06) { const ch = pl.char; if (ch === 'direwolf' || ch === 'huntsman' || (ch === 'santa' && pl.path === 'crunch')) C.fx.slash(pl.x, pl.y - 13, pl.attackAng || 0, 1.1, 40, ch === 'direwolf' ? PALS.moon : ch === 'huntsman' ? PALS.steel : PALS.pepper, 0.2); } r.at0 = pl.attackT;
@@ -254,7 +288,7 @@ export function createPvp(H) {
     }
     if (life && P.where === 'lobby') life.update(dt, [p, ...[...remotes.values()].map((r) => r.pl)]);
     // tell the others where I am: often in a fight, less so in the lobby, and hardly at all when nothing changes
-    tSend -= dt; if (tSend <= 0 && speaks()) { const s = mine(), j = JSON.stringify(s); tSend = 1 / (P.where === 'match' ? 15 : 10); if (j !== last || now() - lastAt > 4000) { last = j; lastAt = now(); line.send({ t: 'st', ...s }); } }
+    tSend -= dt; if (tSend <= 0 && speaks()) { const s = mine(), j = JSON.stringify(s); tSend = 1 / (P.where === 'lobby' ? 10 : 15); if (j !== last || now() - lastAt > 4000) { last = j; lastAt = now(); line.send({ t: 'st', ...s }); } }
   };
   function storm(dt, p) {
     const s = stormAt(); if (s === null || now() < P.match.t0) return; const w = world, e = hypot((p.x - w.cx) / w.rx, (p.y - w.cy) / w.ry);
@@ -269,8 +303,9 @@ export function createPvp(H) {
     for (const s of lobby.sigils) {
       const b = boards[s.mode], n = b.seats.length; s.n = n; s.heat += ((b.left !== null ? 1 : n ? 0.45 : 0) - s.heat) * min(1, dt * 3); const M = MODES[s.mode];
       if (hypot(p.x - s.x, (p.y - s.y) / 0.62) < SIGIL_R + 6) near = s;
-      if (abs(p.x - s.deck.x) < DECK.w / 2 && abs(p.y - s.deck.y) < DECK.h / 2) deck = s;
-      const it = lobby.interact.find((q) => q.sigil === s.mode); it.label = queued === s.mode ? `Step out (${n} of ${M.min} here)` : `Join: ${M.name} (${n} of ${M.min} here)`;
+      if (s.deck && abs(p.x - s.deck.x) < DECK.w / 2 && abs(p.y - s.deck.y) < DECK.h / 2) deck = s;
+      const it = lobby.interact.find((q) => q.sigil === s.mode); it.label = M.game ? (queued === s.mode ? 'Step out' : `Play: ${M.name}${n ? ` (${n} here)` : ''}`) : queued === s.mode ? `Step out (${n} of ${M.min} here)` : `Join: ${M.name} (${n} of ${M.min} here)`;
+      if (b.turn !== undefined && (b.turn -= dt * 1000) <= 0) { b.turn += HOUR; b.boss = BOSS_TURN[(BOSS_TURN.indexOf(b.boss) + 1) % BOSS_TURN.length]; } // (a new hour, a new guest)
       if (b.left !== null) b.left = max(0, b.left - dt * 1000);
       if (queued === s.mode && b.left !== null) { const k = Math.ceil(b.left / 1000); if (k !== s.k) { s.k = k; if (k <= 5) H.sfx('click', 0.6); } }
     }
@@ -279,6 +314,7 @@ export function createPvp(H) {
   }
   P.act = (it) => {
     if (it.sigil) { if (queued === it.sigil) { queued = null; line.send({ t: 'step' }); } else { queued = it.sigil; line.send({ t: 'queue', mode: it.sigil }); H.sfx('magic', 0.7); H.ui.banner(MODES[it.sigil].short); } return true; }
+    if (P.play && it.take) { P.play.take(it); return true; }
     if (it.say) { H.talk(life.talk(it)); return true; }
     return false;
   };
@@ -291,6 +327,7 @@ export function createPvp(H) {
   }
   // where the camera looks (null: at my own hero)
   P.camera = () => {
+    if (P.play) return P.play.camera();
     if (P.where !== 'match' || (P.match.seat && (!P.match.seat.out || now() - (P.match.fellAt = P.match.fellAt || now()) < 1300))) return null;
     const up = [...remotes.values()].filter((r) => r.seat && !r.seat.out), one = up.find((r) => r.id === P.match.eye); if (one) return { x: one.pl.x, y: one.pl.y };
     return up.length ? { x: up.reduce((a, r) => a + r.pl.x, 0) / up.length, y: up.reduce((a, r) => a + r.pl.y, 0) / up.length } : { x: world.cx, y: world.cy };
@@ -298,7 +335,7 @@ export function createPvp(H) {
 
   /* ---------------------------------------------------------------- drawing */
   P.drawables = (cx, cy, w, h) => {
-    const out = life && P.where === 'lobby' ? life.drawables(cx, cy, w, h) : [];
+    const out = life && P.where === 'lobby' ? life.drawables(cx, cy, w, h) : P.play ? P.play.drawables(cx, cy, w, h) : [];
     for (const r of remotes.values()) {
       if (r.gone || (P.where === 'lobby' && !r.seen)) continue; if (!r.away) for (const q of r.crew) out.push({ y: q.y, draw: (ctx, x, y) => drawFriend(ctx, H.art, q, x, y) });
       out.push({ y: r.pl.y, draw: (ctx, x, y, t) => { ctx.save(); if (r.away) ctx.filter = 'grayscale(1) opacity(0.5)'; else if (r.pl.unseen && foe(r)) ctx.globalAlpha = 0.25; if (r.pl.unseen && foe(r)) { ghost(ctx, r, x, y, t); } else r.pl.draw(ctx, x, y, t); ctx.restore(); if (r.pl.iceT > 0) ice(ctx, r.pl, x, y, t); } });
@@ -310,6 +347,7 @@ export function createPvp(H) {
   function ghost(ctx, r, cx, cy, t) { const x = round(r.pl.x - cx), y = round(r.pl.y - cy); ctx.globalAlpha = 0.16 + 0.1 * sin(t * 3); ctx.fillStyle = '#d8eeff'; for (let i = 0; i < 9; i++) ctx.fillRect(x - 8 + ((i * 7) % 17), y - 4 - ((i * 11) % 28), 2, 2); }
   function ice(ctx, p, cx, cy, t) { const x = round(p.x - cx), y = round(p.y - cy); ctx.save(); ctx.globalAlpha = 0.55; ctx.fillStyle = '#9fdcff'; for (let i = 0; i < 26; i += 2) { const w = 7 + round(5 * sin((i / 26) * PI)); ctx.fillRect(x - w, y - i - 2, w * 2, 1); } ctx.globalAlpha = 0.9; ctx.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) ctx.fillRect(x - 9 + i * 6, y - 6 - ((i * 9 + floor(t * 6)) % 22), 1, 3); ctx.restore(); }
   const text = (ctx, s, x, y, c, align = 'center') => { ctx.textAlign = align; ctx.fillStyle = '#000000'; ctx.fillText(s, x + 1, y + 1); ctx.fillStyle = c; ctx.fillText(s, x, y); };
+  const bossName = (id) => (id === 'krampus' ? 'Krampus' : BOSS_INFO[id]?.name || '');
   // a name over a head: symbol, name and PvP level, and the title under it
   function plate(ctx, x, y, name, rank, c, bar, dim) {
     const s = `${name} ${rank.level}`, w = ctx.measureText(s).width, im = emblem(rank.rank), x0 = round(x - (w + 15) / 2);
@@ -321,17 +359,20 @@ export function createPvp(H) {
     ctx.save(); ctx.font = '8px "Press Start 2P", monospace'; ctx.textBaseline = 'bottom'; const p = me(), g = P.match;
     if (P.where === 'lobby') for (const s of lobby.sigils) {
       const x = round(s.x - cx), y = round(s.y - cy), b = boards[s.mode], M = MODES[s.mode]; if (x < -160 || y < -60 || x > ctx.canvas.width + 160 || y > ctx.canvas.height + 160) continue;
-      const y0 = y - 84; text(ctx, M.name, x, y0, MODE_COLOR[s.mode]); text(ctx, b.left !== null ? `Starts in ${Math.ceil(b.left / 1000)}` : b.seats.length ? `Waiting: ${b.seats.length} of ${M.min}` : M.short, x, y0 + 11, b.left !== null ? '#ffffff' : '#bcd0ec');
+      const y0 = y - 84; text(ctx, M.name, x, y0, MODE_COLOR[s.mode]); text(ctx, b.left !== null ? `Starts in ${Math.ceil(b.left / 1000)}` : M.game && b.boss ? `Now: ${bossName(b.boss)}` : b.seats.length ? `Waiting: ${b.seats.length} of ${M.min}` : M.short, x, y0 + 11, b.left !== null ? '#ffffff' : '#bcd0ec');
+      if (M.game) text(ctx, b.left !== null ? `${b.seats.length} of ${M.max} here` : b.boss ? `for another ${Math.ceil(b.turn / 60000)} min` : b.live ? `${b.live} going on now` : '', x, y0 + 22, '#e8d8b8');
+      if (b.left !== null && M.game) { ctx.font = '24px "Press Start 2P", monospace'; text(ctx, String(Math.ceil(b.left / 1000)), x, y - 10, '#ffffff'); ctx.font = '8px "Press Start 2P", monospace'; } if (!s.deck) continue;
       const dx = round(s.deck.x - cx), dy = round(s.deck.y - cy); if (hypot(p.x - s.deck.x, p.y - s.deck.y) < 130) text(ctx, b.live ? 'A match is on: step up to watch' : b.watch ? `${b.watch} watching` : 'Step up here to watch', dx, dy - 34, '#e8d8b8');
       if (b.left !== null) { ctx.font = '24px "Press Start 2P", monospace'; ctx.globalAlpha = 0.6 + 0.4 * ((b.left / 1000) % 1); text(ctx, String(Math.ceil(b.left / 1000)), x, y - 10, '#ffffff'); ctx.globalAlpha = 1; ctx.font = '8px "Press Start 2P", monospace'; }
     }
     for (const r of remotes.values()) {
-      if (r.gone || (!r.seen && P.where === 'lobby') || (P.where === 'match' && (!r.seat || r.seat.out))) continue; const bad = foe(r); if (bad && r.pl.unseen) continue;
-      const x = round(r.pl.x - cx), y = round(r.pl.y - cy - (r.pl.char === 'direwolf' ? 34 : 42) - (P.where === 'lobby' ? 9 : 0) - (r.pl.z || 0)); plate(ctx, x, y, r.name, r.rank, r.away ? '#8a8a96' : P.where === 'match' ? (bad ? '#ff9a8a' : r.seat && !g.seat ? ['#8fc7f0', '#ffb08a', '#9affb0', '#ffe08a', '#d8b0ff', '#ffb0d8'][r.seat.team] : '#9affb0') : '#ffd36b', P.where === 'match' ? [r.pl.hp / (r.pl.maxHp || 1), bad || !g.seat ? '#ff6b5e' : '#7dff9a'] : null, r.away);
+      if (r.gone || (!r.seen && P.where === 'lobby') || (P.where === 'match' && (!r.seat || r.seat.out)) || (P.play && r.pl.dead)) continue; const bad = foe(r); if (bad && r.pl.unseen) continue;
+      const x = round(r.pl.x - cx), y = round(r.pl.y - cy - (r.pl.char === 'direwolf' ? 34 : 42) - (P.where === 'lobby' ? 9 : 0) - (r.pl.z || 0)); plate(ctx, x, y, r.name, r.rank, r.away ? '#8a8a96' : P.where === 'match' ? (bad ? '#ff9a8a' : r.seat && !g.seat ? ['#8fc7f0', '#ffb08a', '#9affb0', '#ffe08a', '#d8b0ff', '#ffb0d8'][r.seat.team] : '#9affb0') : P.play ? '#9affb0' : '#ffd36b', P.play && mode !== 'sled' ? [r.pl.hp / (r.pl.maxHp || 1), '#7dff9a'] : P.where === 'match' ? [r.pl.hp / (r.pl.maxHp || 1), bad || !g.seat ? '#ff6b5e' : '#7dff9a'] : null, r.away);
       if (P.where === 'lobby') text(ctx, r.rank.title, x, y + 10, metal(r.rank.rank)); if (r.away) text(ctx, 'connection lost', x, y - 11, '#ff8a7a');
       if (r.bubble) drawBubble(ctx, x, y - 10, r.bubble.text, min(1, r.bubble.t * 2));
     }
     if (P.where === 'lobby') { const k = pvpOf(P.points), x = round(p.x - cx), y = round(p.y - cy - (p.char === 'direwolf' ? 43 : 51) - (p.z || 0)); if (!p.bubble) { plate(ctx, x, y, P.name, k, '#ffffff', null); text(ctx, k.title, x, y + 10, metal(k.rank)); } }
+    else if (P.play) P.play.drawOver(ctx, cx, cy, t, text);
     else if (g.seat && !g.over) { // an arrow at the edge of the screen for anyone out of sight
       const W = ctx.canvas.width, h = ctx.canvas.height; for (const r of remotes.values()) if (foe(r) && !r.pl.unseen) { const x = r.pl.x - cx, y = r.pl.y - 16 - cy; if (x > -4 && y > -4 && x < W + 4 && y < h + 4) continue; const a = atan2(y - h / 2, x - W / 2), q = min((W / 2 - 14) / max(0.01, abs(cos(a))), (h / 2 - 26) / max(0.01, abs(sin(a)))), ax = W / 2 + cos(a) * q, ay = h / 2 + sin(a) * q; for (let i = 0; i < 7; i++) { ctx.fillStyle = i < 2 ? '#ffffff' : '#ff6b5e'; for (let j = -i; j <= i; j += 1) ctx.fillRect(round(ax - cos(a) * i - sin(a) * j * 0.7), round(ay - sin(a) * i + cos(a) * j * 0.7), 1, 1); } }
     }
@@ -347,7 +388,8 @@ export function createPvp(H) {
   P.drawHud = (ctx) => {
     const [W, h, l] = H.size(), p = me(), g = P.match, K = pvpOf(P.points); ctx.save(); ctx.font = '8px "Press Start 2P", monospace'; ctx.textBaseline = 'top'; const big = (s, y, c, z = 24) => { ctx.font = `${z}px "Press Start 2P", monospace`; text(ctx, s, round(W / 2), round(y), c); ctx.font = '8px "Press Start 2P", monospace'; };
     if (!g || (g.seat && !g.seat.out)) { ctx.fillStyle = '#1a1220'; ctx.fillRect(6 + l, 6, 84, 13); ctx.fillStyle = '#5a1e22'; ctx.fillRect(7 + l, 7, 82, 7); const w = round((82 * p.hp) / p.maxHp); ctx.fillStyle = '#d8433b'; ctx.fillRect(7 + l, 7, w, 7); ctx.fillStyle = '#ff8a7a'; ctx.fillRect(7 + l, 7, w, 1); if (p.shield > 0) { ctx.fillStyle = '#bfe9ff'; ctx.fillRect(7 + l, 12, round(82 * min(1, p.shield / p.maxHp)), 2); } ctx.fillStyle = '#1f2c44'; ctx.fillRect(7 + l, 15, 82, 3); ctx.fillStyle = metal(K.rank); ctx.fillRect(7 + l, 15, round((82 * K.into) / K.need), 3); }
-    if (g) {
+    if (P.play) P.play.drawHud(ctx, W, h, l, text, big);
+    else if (g) {
       const t = (now() - g.t0) / 1000, left = STORM_AT - t;
       if (!g.over) {
         text(ctx, t < 0 ? 'Get ready' : left > 0 ? `${floor(left / 60)}:${String(floor(left % 60)).padStart(2, '0')}` : 'The blizzard closes in', W / 2, 22, left > 20 || t < 0 ? '#ffffff' : '#bfe9ff');
@@ -367,14 +409,16 @@ export function createPvp(H) {
     ctx.restore();
   };
   P.lights = (cx, cy) => [...remotes.values()].filter((r) => !r.gone).map((r) => ({ x: r.pl.x - cx, y: r.pl.y - 18 - cy }));
-  P.objective = () => { if (away) return 'Reconnecting...'; if (P.where === 'match') return ''; const n = remotes.size; return queued ? `${MODES[queued].name}: ${boards[queued].left !== null ? 'get ready' : 'waiting for others'}` : (n ? `${n + 1} players here. Pick a sigil` : 'Nobody else here yet'); };
-  P.song = () => { const g = P.match; if (!g) return ['lantern', 1.5]; if (g.over) return [g.over.mine?.won ? 'victory' : 'lantern', 0.6]; return [stormAt() !== null ? 'boss2' : 'boss', 0.8]; };
+  P.objective = () => { if (away) return 'Reconnecting...'; if (P.where === 'match') return ''; if (P.play) return P.play.objective(); const n = remotes.size; return queued ? `${MODES[queued].name}: ${boards[queued].left !== null ? 'get ready' : 'waiting for others'}` : (n ? `${n + 1} players here. Pick a sigil` : 'Nobody else here yet'); };
+  P.song = () => { if (P.play) return P.play.song(); const g = P.match; if (!g) return ['lantern', 1.5]; if (g.over) return [g.over.mine?.won ? 'victory' : 'lantern', 0.6]; return [stormAt() !== null ? 'boss2' : 'boss', 0.8]; };
   P.say = (t) => line && line.send({ t: 'say', text: t });
   P.level = () => line && line.send({ t: 'level', level: me().level });
   // giving up a match, or leaving the watchers
-  P.quit = () => { if (P.where === 'match') line.send({ t: 'quit' }); };
+  P.quit = () => { if (P.orphan) { toLobby(mode); for (const o of P.around || []) remoteFor(o); } else if (P.where !== 'lobby') line.send({ t: 'quit' }); };
+  P.onKill = (e) => { if (P.play) P.play.onKill(e); };
+  P.krampusDown = () => { if (P.play) P.play.krampusDown(); };
   // what may be kept from here: what was learned, chosen or put on. Nothing else about the character
-  P.saveFor = (old, p) => ({ ...old, p: { ...old.p, points: p.points, flakes: p.flakes, slots: p.slots, gear: p.gear, bag: p.bag } });
+  P.saveFor = (old, p) => ({ ...old, p: { ...old.p, points: p.points, flakes: p.flakes, slots: p.slots, gear: p.gear, bag: p.bag, cookies: p.cookies } });
   P.debug = { boards, get myId() { return myId; }, struck, rivals, get queued() { return queued; }, get world() { return world; } };
   return P;
 }

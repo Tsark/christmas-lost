@@ -173,7 +173,7 @@ class Boss extends Unit {
      warnings only quicken a little, and while it is open to attack, or transforming, time runs as normal. */
   pace() {
     if (this.vulnerable > 0 || this.transT > 0) return 1;
-    return TELLS.has(this.state) || this.mode === 'charge' ? Math.min(TELL_PACE, this.rage.pace) : this.rage.pace;
+    return TELLS.has(this.state) || this.mode === 'charge' ? Math.min(this.rage.tell || TELL_PACE, this.rage.pace) : this.rage.pace;
   }
   frame(dt, p, c) {
     this.rally(dt, p, c);

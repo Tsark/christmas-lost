@@ -42,7 +42,7 @@ export class Player {
 
   // ---- gear: stats from what Santa is wearing (recomputed when the gear changes)
   gs() {
-    if (this._gref !== this.gear || this._gdirty || !this._gs) { this._gref = this.gear; this._gdirty = false; this._gs = gearStats(this.gear); }
+    if (this._gref !== this.gear || this._gdirty || !this._gs) { this._gref = this.gear; this._gdirty = false; this._gs = gearStats(this.gear); if (this.bless?.sp) for (const s of this.bless.sp) this._gs.specials.add(s); } // (and what a run of Endless Waves has given)
     return this._gs;
   }
   has(special) { return this.gs().specials.has(special); }
@@ -229,6 +229,7 @@ export class Player {
       if (combat && (this.tableT = (this.tableT || 0) - dt) <= 0) { this.tableT = 2.5; if (combat.aid && combat.friendsNear && combat.friendsNear(this)) { combat.aid({ x: Math.round(this.x), y: Math.round(this.y), r: 140, heal: 0.025 }); combat.fx.wave(this.x, this.y, 70, PALS.hearth, { w: 2, max: 0.7 }); } }
     }
     if (combat) traitsUpdate(this, dt, combat, frozen);
+    if (this.sled) { this.sled.drive(dt, input, world, frozen, combat); return; } // (the Sled Race, sled.js)
     if (this.leapT > 0) { this.updateLeap(dt, combat, world); return; }
     const rad = this.pas('aura');
     if (rad && combat) {
@@ -333,6 +334,11 @@ export class Player {
     const use = (a) => { this.buf[a] = 0; };
     if (want('roll') && this.cd.roll <= 0) { use('roll'); this.breathT = 0; return this.roll(); }
     if (want('dash') && this.cd.dash <= 0) { use('dash'); return this.dash(); }
+    this.actions(combat, world, input);
+  }
+  // whatever else was pressed: potions, the weapon's own ability, spells, plain blows
+  actions(combat, world, input) {
+    const want = (a) => this.buf[a] > 0, use = (a) => { this.buf[a] = 0; };
     if (want('potion')) { use('potion'); this.useItem('potion', combat); }
     if (want('gear')) { use('gear'); this.useGear(combat, input.aimAt); }
     if (input.aimAt) this.dir = dirOf(Math.atan2(input.aimAt.y - (this.y - 14), input.aimAt.x - this.x));
@@ -738,6 +744,7 @@ export class Player {
   }
 
   hurt(dmg, sx, sy, combat) {
+    if (this.sled) return this.sled.hurt({ w: 0.6, s: dmg > this.maxHp * 0.2 ? 0.4 : 0 });
     if (this.god) { if (!(this.invuln > 0)) { combat.number(this.x, this.y - 40, 0, '#9fdcff'); this.invuln = 0.4; } return false; } // /god
     if (this.invuln > 0 || this.dead || this.dashT > 0 || this.rollT > 0) return false;
     dmg = traitsHurt(this, dmg, sx, sy, combat); if (dmg < 0) return false;
@@ -792,6 +799,7 @@ export class Player {
   }
 
   draw(ctx, cx, cy, t) {
+    if (this.sledArt) { this.sledArt(ctx, cx, cy, t, this); return; }
     // which hero, and for Santa which suit (it follows his ability path)
     const hero = this.char && this.char !== 'santa' && this.art.heroes ? this.art.heroes[this.char] : null;
     const suit = hero || (this.art.suits && this.art.suits[this.path || 'classic']) || null;

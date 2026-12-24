@@ -268,7 +268,7 @@ const menu = {
   toggle() { if (this.open) this.close(); else this.show(); },
   show() {
     if (dialog.open || game.state !== 'play') return;
-    if (game.pvp?.inMatch()) { ui.banner('Abilities are set until the match is over'); return; }
+    if (game.pvp?.locked('abilities')) { ui.banner(game.pvp.play ? 'Not in the middle of this' : 'Abilities are set until the match is over'); return; }
     if (player.level < 2) {
       dialog.show(['You must level up to level 2 before you can learn abilities.']);
       return;
@@ -287,7 +287,7 @@ const slotAct = (i) => 'a' + (i + 1);
 let subject = null; // { id, pl }: whose abilities are open on the PvP screen
 const sky = createSkyMenu({
   player: () => (subject ? subject.pl : player), touch: () => input.touchMode, sfx, keyName: (i) => (input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))),
-  swapWhy: () => (subject ? null : game.pvp?.inMatch() ? 'Not during a match: your choices are set until it is over.' : game.bossFight ? 'Not during a guardian fight: your choices are set until it is over.' : null),
+  swapWhy: () => (subject ? null : game.pvp?.locked('abilities') ? 'Not now: your choices are set until this is over.' : game.bossFight ? 'Not during a guardian fight: your choices are set until it is over.' : null),
   changed: () => { if (subject) { keepSubject(); return; } refreshSkillUi(); save(); }, close: () => (subject ? closeSubject() : menu.close()), confirm: (text, yes) => confirmBox(text, yes),
   heroSprite: () => { const p = subject ? subject.pl : player, h = p.char !== 'santa' && art.heroes[p.char]; return (h || art.suits[p.path || 'classic']).set.down[1]; },
   title: () => (subject ? subject.name : HeroName()),
@@ -558,6 +558,7 @@ function pvpMake() {
   return createPvp({
     game, get player() { return player; }, combat, art, scenery: () => overworld.art, ui, chat, input, sfx, Player, touch: () => input.touchMode,
     setWorld: (w) => { world = w; combat.world = w; game.zone = null; smoke.length = 0; }, size: () => [VW, VH, safe.l], look: (x, y) => { game.cam.x = x - VW / 2; game.cam.y = y - 18 - VH / 2; game.lead = { x: 0, y: 0 }; }, eye: () => ({ x: game.cam.x + VW / 2, y: game.cam.y + VH / 2 }),
+    save: () => save(), bossBar: (name) => { if (name) $('bossName').textContent = name; $('bossbar').classList.toggle('on', !!name); },
     refresh: () => refreshSkillUi(), talk: (lines) => dialog.show(lines), leave: (why) => leavePvp(why),
     closeMenus: () => { if (menu.open) menu.close(); for (const k of ['inv', 'pause', 'confirm', 'options']) if (overlays[k]) showOverlay(k, false); if (dialog.open) { dialog.open = false; dialog.done = null; $('dialog').classList.remove('on'); } },
   });
@@ -599,8 +600,8 @@ function saveHere() {
 }
 const pauseMenu = {
   open() {
-    const pv = game.pvp; document.querySelector('[data-pause="pvpquit"]').textContent = pv?.match?.seat ? 'Give Up the Match' : 'Back to the Lobby'; document.querySelector('[data-pause="pvpquit"]').hidden = !pv?.inMatch() || !!pv.match.over;
-    $('pauseNote').textContent = pv ? (pv.match?.seat ? 'The match goes on! Giving up counts as a loss.' : 'The lobby carries on around you.') : game.multiplayer ? 'The world keeps moving in multiplayer!' : 'The game is paused.';
+    const pv = game.pvp; document.querySelector('[data-pause="pvpquit"]').textContent = pv?.play ? 'Leave the Game' : pv?.match?.seat ? 'Give Up the Match' : 'Back to the Lobby'; document.querySelector('[data-pause="pvpquit"]').hidden = !pv?.busy() || !!pv.match.over;
+    $('pauseNote').textContent = pv ? (pv.play ? 'It all goes on without you! What you have won is yours to keep.' : pv.match?.seat ? 'The match goes on! Giving up counts as a loss.' : 'The lobby carries on around you.') : game.multiplayer ? 'The world keeps moving in multiplayer!' : 'The game is paused.';
     $('mpStatus').textContent = mp ? mp.status() : '';
     $('pauseTitle').textContent = game.multiplayer || pv ? 'Menu' : 'Paused';
     document.querySelector('[data-pause="diff"]').textContent = `Difficulty: ${levelOf(game.flags.diff).name}`;
@@ -620,7 +621,7 @@ for (const b of document.querySelectorAll('[data-pause]')) {
     else if (a === 'abilities') { pauseMenu.close(); menu.show(); }
     else if (a === 'options') openOptions();
     else if (a === 'pvpquit') { pauseMenu.close(); game.pvp?.quit(); }
-    else if (a === 'pvpleave') { const go = () => leavePvp(''); if (game.pvp?.match?.seat && !game.pvp.match.over) confirmBox('Leave in the middle of a match? It counts as a loss.', go); else go(); }
+    else if (a === 'pvpleave') { const go = () => leavePvp(''); if (game.pvp?.inMatch() && game.pvp.match.seat && !game.pvp.match.over) confirmBox('Leave in the middle of a match? It counts as a loss.', go); else go(); }
     else if (a === 'diff') openDiff();
     else if (a === 'chars') { saveHere(); openRoster(); }
     else if (a === 'quit') { saveHere(); if (mp && mp.net.active) mp.leave(); setTimeout(() => location.reload(), 150); }
@@ -773,7 +774,7 @@ $('optClose').addEventListener('click', () => closeOptions());
 function openMap() {
   if (game.state !== 'play' && game.state !== 'dead') return;
   if (game.inCave) { ui.banner("The map can't see inside the cave"); return; }
-  if (game.pvp) { ui.banner('Four roads lead from the village: one to each sigil'); return; }
+  if (game.pvp) { ui.banner('Four roads lead from the village, each past a sigil and over a bridge'); return; }
   $('mapHint').textContent = input.touchMode ? '' : `Press ${shortKey('map')} to close`;
   showOverlay('map', true);
   mapView.render($('mapc'), player, world.zones, game.t);
@@ -784,7 +785,7 @@ $('mapClose').addEventListener('click', () => showOverlay('map', false));
 let invSel = 'potion';
 function openInventory() {
   if (game.state !== 'play') return;
-  if (game.pvp?.inMatch()) { ui.banner('Gear is set until the match is over'); return; }
+  if (game.pvp?.locked('gear')) { ui.banner(game.pvp.play ? 'Not in the middle of this' : 'Gear is set until the match is over'); return; }
   $('invHint').textContent = input.touchMode ? '' : `Press ${shortKey('inv')} to close`;
   renderInventory();
   showOverlay('inv', true);
@@ -1257,6 +1258,13 @@ function handleMenuKeys() {
 /* ---------------------------------------------------------------- Story beats */
 // Santa levels up slowly: only a quarter of the experience he used to get
 const XP_RATE = 0.25;
+// what a defeat does for the hero's own passives and gear
+function killPerks(e) {
+  if (e.object) return;
+  if (player.pas('killHeal')) { player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.pas('killHeal')); combat.fx.motes(player.x, player.y - 6, 5, 12, ['#7dff9a', '#ffffff'], { flake: 0 }); }
+  if (player.pas('chase')) player.burstT = 1.5;
+  traitsKill(player, e, combat);
+}
 function onKill(e) {
   if (e.object) return; // a broken cache: its loot is already on the snow
   const enc = e.enc;
@@ -1269,9 +1277,7 @@ function onKill(e) {
     combat.ring(player.x, player.y - 10, 40, '#ffe066', '#ffffff');
     refreshSkillUi();
   });
-  if (player.pas('killHeal')) { player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.pas('killHeal')); combat.fx.motes(player.x, player.y - 6, 5, 12, ['#7dff9a', '#ffffff'], { flake: 0 }); }
-  if (player.pas('chase')) player.burstT = 1.5;
-  traitsKill(player, e, combat);
+  killPerks(e);
   if (e.boss) { onBossDefeated(e); return; }
   if (first) {
     game.flags.firstDone = true;
@@ -1841,9 +1847,9 @@ function update(dt) {
     if (!game.inCave && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
     combat.update(dt, player);
     for (const ev of combat.events) {
-      if (ev.type === 'kill') onKill(ev.e);
+      if (ev.type === 'kill') { if (pvp) { killPerks(ev.e); pvp.onKill(ev.e); } else onKill(ev.e); }
       else if (ev.type === 'key') onKey(ev.id);
-      else if (ev.type === 'krampusDown') krampusDown();
+      else if (ev.type === 'krampusDown') { if (pvp) pvp.krampusDown(); else krampusDown(); }
       else if (ev.type === 'cache') { game.flags.broken = game.flags.broken || {}; game.flags.broken[ev.id] = true; ui.banner('The cache breaks open!'); save(); }
       else if (ev.type === 'gear') {
         const g = GEAR[ev.id];

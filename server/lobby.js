@@ -4,11 +4,13 @@
 // What it does: keeps who is in the lobby, passes messages between them, runs the queues on the four sigils and
 // their countdowns, sends players to an arena, decides who has won, and remembers everyone's PvP points.
 // What it doesn't do: simulate fights. Each player's own game decides what hits them (so dodging feels instant).
+// In a mini game (MODES[..].game) one player's game is the host: it owns the foes and the clock, the server only passes
+// its messages on ('g') and picks another host if that player goes.
 //
 //   Lobby  one per lobby ("lobby-1", "lobby-2"... when one is full): everything live, kept in memory
 //   Book   just one: the points, in its own small database
 import { DurableObject } from 'cloudflare:workers';
-import { MODES, ARENAS, COUNTDOWN, READY, STORM_AT, STORM_FOR, PVP_VERSION, pointsFor, pvpOf } from '../js/ranks.js';
+import { MODES, ARENAS, COUNTDOWN, READY, STORM_AT, STORM_FOR, PVP_VERSION, HOUR, bossAt, pointsFor, pvpOf } from '../js/ranks.js';
 
 const ROOM = 40;                // players in one lobby
 const RATE = 45, BURST = 120;   // messages a second from one player, and how many may come at once
@@ -101,6 +103,7 @@ export class Lobby extends DurableObject {
     if (g && !still) this.quit(p);
     this.post(p, { t: 'hi', id: p.id, points: p.points, wins: had.wins, losses: had.losses, match: still ? g.id : null, players: [...this.players.values()].filter((q) => q !== p && q.room === p.room).map((q) => ({ ...this.card(q), st: q.st })) });
     for (const mode in MODES) this.post(p, this.board(mode));
+    if (still && g.game) { this.rehost(g); this.post(p, { t: 'host', id: g.host }); }
     this.tell(p.room, { t: 'join', ...this.card(p), again }, p);
     return p;
   }
@@ -108,6 +111,7 @@ export class Lobby extends DurableObject {
   lose(p) {
     p.ws = null; this.unqueue(p);
     this.tell(p.room, { t: 'away', id: p.id });
+    const g = this.matches.get(p.room); if (g && g.game) this.rehost(g);
     clearTimeout(p.timer); p.timer = setTimeout(() => { if (!p.ws) this.drop(p); }, AWAY);
   }
   drop(p) { if (!this.players.has(p.id)) return; clearTimeout(p.timer); this.unqueue(p); if (this.matches.has(p.room)) this.quit(p); this.players.delete(p.id); this.tell(p.room, { t: 'bye', id: p.id }); }
@@ -115,6 +119,7 @@ export class Lobby extends DurableObject {
   /* ---- messages ---- */
   hear(p, m) {
     const g = this.matches.get(p.room), on = g && g.on && g.seats.find((s) => s.id === p.id && !s.out);
+    p.heard = Date.now();
     switch (m.t) {
       case 'st': { // where someone is and what they look like: passed straight on
         if (g && !g.seats.some((s) => s.id === p.id)) return; // (onlookers are never seen)
@@ -128,10 +133,13 @@ export class Lobby extends DurableObject {
       }
       case 'say': { const text = words(m.text, 120); if (text && !((p.said || 0) > Date.now() - 600)) { p.said = Date.now(); this.tell(p.room, { t: 'say', id: p.id, text }, p); } return; }
       case 'queue': if (!g && MODES[m.mode]) this.queue(p, m.mode); return;
-      case 'watch': if (!g && MODES[m.mode]) this.look(p, m.mode); return;
+      case 'watch': if (!g && MODES[m.mode] && !MODES[m.mode].game) this.look(p, m.mode); return;
       case 'step': if (!g) this.unqueue(p); return;           // off the sigil, or off the platform
-      case 'down': if (on) { on.by = String(m.by || ''); this.fell(g, on, on.by); } return;
+      case 'down': if (on && !g.game) { on.by = String(m.by || ''); this.fell(g, on, on.by); } return;
       case 'quit': if (g) this.quit(p); return;
+      // the mini games: whatever their players tell each other, to everyone or to one of them
+      case 'g': if (on && g.game) { const h = this.players.get(g.host); if (h && h !== p && p.heard - (h.heard || 0) > 5000) this.rehost(g, h.id); m.id = p.id; const s = JSON.stringify(m); for (const q of g.seats) if (q.id !== p.id && !q.out && (!m.to || m.to === q.id)) this.post(this.players.get(q.id), s); } return;
+      case 'done': if (on && g.game && g.host === p.id) this.finish(g, m.res); return;
       case 'level': p.level = Math.round(num(m.level, 1, 999, p.level)); return;
       case 'ping': this.post(p, { t: 'pong', a: m.a }); return;
       default:
@@ -139,7 +147,7 @@ export class Lobby extends DurableObject {
   }
 
   /* ---- the sigils ---- */
-  board(mode) { const q = this.queues[mode], live = [...this.matches.values()].filter((g) => g.mode === mode && g.on).length; return { t: 'board', mode, seats: q.seats.map((id) => this.players.get(id)?.name || ''), ids: q.seats, watch: q.watch.size, left: q.at ? Math.max(0, q.at - Date.now()) : null, live }; }
+  board(mode) { const q = this.queues[mode], live = [...this.matches.values()].filter((g) => g.mode === mode && g.on).length; return { t: 'board', mode, seats: q.seats.map((id) => this.players.get(id)?.name || ''), ids: q.seats, watch: q.watch.size, left: q.at ? Math.max(0, q.at - Date.now()) : null, live, ...(mode === 'trial' ? { boss: bossAt(Date.now()), turn: HOUR - (Date.now() % HOUR) } : {}) }; }
   show(mode) { this.tell('lobby', this.board(mode)); }
   queue(p, mode) {
     const q = this.queues[mode]; if (p.queue === mode) return;
@@ -162,7 +170,8 @@ export class Lobby extends DurableObject {
     else {
       const full = q.seats.length >= M.max, left = q.at ? q.at - Date.now() : 0;
       // (a free-for-all waits a little for whoever has just run up)
-      if (!q.at || (!full && left < 5000)) { const wait = q.at ? 5000 : COUNTDOWN * 1000; clearTimeout(q.timer); q.at = Date.now() + wait; q.timer = setTimeout(() => this.begin(mode), wait); }
+      if (M.game) { const wait = full ? 3000 : COUNTDOWN * 1000; if (!q.at || (full && left > wait)) { clearTimeout(q.timer); q.at = Date.now() + wait; q.timer = setTimeout(() => this.begin(mode), wait); } }
+      else if (!q.at || (!full && left < 5000)) { const wait = q.at ? 5000 : COUNTDOWN * 1000; clearTimeout(q.timer); q.at = Date.now() + wait; q.timer = setTimeout(() => this.begin(mode), wait); }
     }
     this.show(mode);
   }
@@ -175,11 +184,13 @@ export class Lobby extends DurableObject {
     q.seats = q.seats.filter((id) => !ids.includes(id));
     const ps = ids.map((id) => this.players.get(id));
     let team = ps.map((_, i) => i);
+    if (M.coop) team = ps.map(() => 0);
     if (M.team > 1) { // fair teams: the strongest with the weakest
       const by = ps.map((p, i) => [pvpOf(p.points).level + p.level * 0.2, i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]); by.forEach((i, k) => { team[i] = k === 0 || k === 3 ? 0 : 1; });
     }
     const g = { id: 'm' + ++this.n, mode, arena: ARENAS[Math.floor(Math.random() * ARENAS.length)], seed: Math.floor(Math.random() * 1e9), on: true, starts: Date.now() + READY * 1000 + 800, fell: [],
       seats: ps.map((p, i) => ({ id: p.id, name: p.name, team: team[i], spot: i, out: false, card: { pvp: pvpOf(p.points).level, level: p.level } })) };
+    if (M.game) { g.game = true; g.host = ps[0].id; g.boss = mode === 'trial' ? bossAt(Date.now()) : undefined; }
     if (M.team > 1) { const k = [0, 0]; for (const s of g.seats) s.spot = s.team * 2 + k[s.team]++; }
     this.matches.set(g.id, g);
     for (const p of ps) { p.queue = null; this.enter(p, g); }
@@ -187,13 +198,13 @@ export class Lobby extends DurableObject {
     q.watch.clear();
     for (const p of this.players.values()) if (p.room === g.id) this.post(p, this.ticket(g, p));
     // nobody can stand in the storm for ever: this is only a safety net
-    g.timer = setTimeout(() => this.over(g, null), (READY + STORM_AT + STORM_FOR + 60) * 1000);
+    g.timer = setTimeout(() => (g.game ? this.finish(g, null) : this.over(g, null)), M.game ? M.hours * HOUR : (READY + STORM_AT + STORM_FOR + 60) * 1000);
     this.count(mode);
   }
   enter(p, g) { this.tell(p.room, { t: 'bye', id: p.id, to: g.mode }, p); p.room = g.id; p.st = null; }
   ticket(g, p) {
     const seat = g.seats.find((s) => s.id === p.id);
-    return { t: 'match', id: g.id, mode: g.mode, arena: g.arena, seed: g.seed, in: Math.round(g.starts - Date.now()), watch: !seat, watchers: [...this.players.values()].filter((q) => q.room === g.id && !g.seats.some((s) => s.id === q.id)).length,
+    return { t: 'match', id: g.id, mode: g.mode, arena: g.arena, seed: g.seed, in: Math.round(g.starts - Date.now()), host: g.host, boss: g.boss, watch: !seat, watchers: [...this.players.values()].filter((q) => q.room === g.id && !g.seats.some((s) => s.id === q.id)).length,
       seats: g.seats.map((s) => ({ id: s.id, team: s.team, spot: s.spot, out: s.out, ...(this.players.has(s.id) ? this.card(this.players.get(s.id)) : { name: s.name, char: 'santa', level: 1, points: 0 }) })) };
   }
   fell(g, seat, by = '', left = false) {
@@ -207,8 +218,26 @@ export class Lobby extends DurableObject {
   quit(p) {
     const g = this.matches.get(p.room); if (!g) return;
     const seat = g.seats.find((s) => s.id === p.id);
-    if (seat && g.on) this.fell(g, seat, '', true);
+    if (g.game) this.part(g, seat); else if (seat && g.on) this.fell(g, seat, '', true);
     this.home(p);
+  }
+  // somebody leaves a mini game: the others play on, with another host if need be
+  part(g, seat) {
+    if (!seat || seat.out) return;
+    seat.out = true; this.tell(g.id, { t: 'left', id: seat.id }); this.rehost(g);
+    if (g.seats.every((s) => s.out)) { g.on = false; clearTimeout(g.timer); this.matches.delete(g.id); this.show(g.mode); }
+  }
+  // the host is whoever has been there longest and still has a line
+  // (skip: a host nobody has heard from for a while, whose line may be dead without knowing it)
+  rehost(g, skip) {
+    const up = (id) => id !== skip && g.seats.some((s) => s.id === id && !s.out) && this.players.get(id)?.ws;
+    if (up(g.host)) return; const next = g.seats.find((s) => up(s.id)); if (!next) return;
+    g.host = next.id; this.tell(g.id, { t: 'host', id: g.host });
+  }
+  finish(g, res) {
+    if (!g.on) return; g.on = false; clearTimeout(g.timer);
+    const text = JSON.stringify(res ?? null); this.tell(g.id, { t: 'fin', res: text.length < 4000 ? res ?? null : null }); this.show(g.mode);
+    setTimeout(() => { this.matches.delete(g.id); for (const p of [...this.players.values()]) if (p.room === g.id) this.home(p); }, 11000);
   }
   // back to the lobby
   home(p) {

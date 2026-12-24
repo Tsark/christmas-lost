@@ -111,6 +111,7 @@ export function createLife(world, art) {
   for (let k = 0; k < 4; k++) { const [x, y] = wildAt(); add({ kind: 'fox', x, y, sp: 52, shy: 60 }); }
   world.rests.forEach((q, i) => { for (let k = 0; k < (i ? 2 : 3); k++) { const [x, y] = place(q.x, q.y, 70); add({ kind: 'deer', x, y, sp: 34, shy: 70 }); } });
   for (let k = 0; k < 6; k++) { const [x, y] = k < 3 ? place(world.cx + (k - 1) * 150, world.cy + 130, 90) : wildAt(), kind = k % 2 ? 'blue' : 'red'; for (let j = 0; j < 3; j++) { const [bx, by] = place(x, y, 26); add({ kind, x: bx, y: by, sp: 100, shy: 66, bird: true }); } }
+  for (const o of world.outer) for (let k = 0; k < 2; k++) { const [x, y] = place(o.x + (k ? 170 : -170), o.y + 60, 90); add({ kind: 'hare', x, y, sp: 74, shy: 78 }); }
   for (const s of world.sigils.slice(0, 3)) add({ kind: 'owl', x: s.deck.x - 54, y: s.deck.y + 6.2, z: 44, sp: 0, still: true });
   for (let k = 0; k < 5; k++) { const h = world.homes[k], [x, y] = place(h.x, h.y + 40, 40); const p = add({ kind: 'folk', x, y, sp: 38, k, name: NAMES[k], dir: 'down' }); all[all.length - 1].it = world.interact[world.interact.push({ x, y, r: 22, label: 'Talk', who: NAMES[k], say: TALK, n: k, text: ['...'] }) - 1]; void p; }
 

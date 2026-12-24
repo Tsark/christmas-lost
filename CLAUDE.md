@@ -50,6 +50,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - PvP: `pvp.js` (lobby, sigils, matches, stand-in foes, HUD), `pvpnet.js` (the line to the server; `LOBBY` is its address),
   `ranks.js` (titles, points, kinds of match; shared with the server), `land.js` (the lobby island and four arenas),
   `critters.js` (wildlife and villagers), `emblems.js` (a symbol per title). `server/lobby.js` is the server.
+- Mini games: `games.js` (what they share, Endless Waves, the Boss Challenge, the Lamplighters; the numbers to turn are in
+  `PLAY`), `sled.js` (the Sled Race; numbers in `HILL`), `grounds.js` (the hill and the hamlet), `ranks.js` (`MODES`,
+  `BOSS_TURN`).
 - `main.js`: game loop, menus, dialogs, cutscene scenes (vision, finale, epilogue), bosses' start/end,
   encounters, saves, shop, inventory, chat commands, lighting.
 - `world.js`: the world (procedural from fixed seeds). Places, roads, rivers, bridges, forest, lore
@@ -182,7 +185,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
 
 - PvP (built 2026-12-24; "PvP and Mini Games" in the main menu): pick a character, see stats, gear and abilities, join the lobby
   (Merrymeet, an island ringed by a river). Sigils: north Duel (levels evened), east Open Duel (real levels), west Teams (2v2),
-  south Free-for-all (3-6). Platforms beside them are for onlookers, who are carried along unseen. Bosses and mini games come later.
+  south Free-for-all (3-6). Platforms beside them are for onlookers, who are carried along unseen. Each road goes on past its sigil, over a bridge, to a mini game (2026-12-24): north
+  the Boss Challenge, east the Sled Race, south Endless Waves, west the Lamplighters.
   - "Evened" means the base health and damage of level 20; abilities, slots and gear are always the player's own (the owner's
     rule: that is what playing the campaign is for). No potions. A blizzard closes in after three minutes. Leaving is a loss.
   - The server (Cloudflare Worker + two Durable Objects, free plan) relays messages, runs queues and results and stores points; it
@@ -192,9 +196,23 @@ Christmas Eve 2026 is the deadline for the family to play it.
     holds the balance. `ease` keeps finished snowflakes from ending a fight at once. Aim: equal heroes fight for 30-70 s.
   - Points are only ever gained. Captain ranks below Commander. Each character has its own PvP level, known to the server by a
     secret kept in localStorage `christmas-lost-pvp-v1`; never show or send it to other players.
-  - Story saves: from the lobby only abilities, slots, gear and bag are written (`saveFor` in pvp.js).
+  - Story saves: from the lobby only abilities, slots, gear, bag and cookies are written (`saveFor` in pvp.js).
+- Mini games (built 2026-12-24): one to four players, no experience and no PvP points; cookies and gear are kept.
+  - One player's game is the host (the server names it, and names another if it goes). It owns the foes and the clock and sends
+    a snapshot nine times a second (`k: 'en'`); guests send their blows back. The server only relays (`g`) and ends the game
+    (`done` -> `fin`). Playing alone, a game goes on even if the server is gone (`P.orphan`).
+  - Endless Waves: a boss every fifth wave, a gift to choose after each (`BLESSINGS`, kept in `player.bless` until the run is
+    over), fallen friends can be helped up by standing close, and rise with the next wave.
+  - Boss Challenge: `bossAt` picks one of nine by the hour, the same for everybody. Its health follows how much the party can
+    do (`strength`), its blows the party's health, so it is as hard at level 10 as at 40. The owner wants it EXTREMELY hard.
+    A win always gives a legendary the hero can use, not owned already if possible, sometimes from the Champion's set.
+  - Sled Race: each player's game runs its own sled (`Ride`), the host's runs the villagers in the empty places. Abilities never
+    hurt a racer, they slow, spin and shove. Whoever is behind gets a little help (`band`).
+  - Lamplighters (Claude's own idea, as the owner asked for one): keep seven lamps lit until dawn. Nobody says what the shades are.
+  - Tuned with bots only: a finished level 20 hero alone holds about 20 waves, a level 12 one about 9.
 
 ## Not done yet / known gaps
+- The mini games have only been played by bots, and with at most two players at once.
 - PvP was tuned with bots on one computer; heroes have not been balanced against each other by people.
 - The owner reviews the script PDF and sends edits by line number or by quoting the text.
 - Nothing has been play-tested by hand end to end; fights were tested by simulation. Multiplayer was tested with
