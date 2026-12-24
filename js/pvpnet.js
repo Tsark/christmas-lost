@@ -1,7 +1,7 @@
 // The line to the lobby server (server/lobby.js, running on Cloudflare). One WebSocket, which mends itself when it drops.
 import { PVP_VERSION } from './ranks.js';
-// Where the lobby lives. Empty until the Cloudflare account exists; then: 'wss://christmas-lost.<name>.workers.dev'
-export const LOBBY = '';
+// Where the lobby lives
+export const LOBBY = 'wss://christmas-lost.tsark.workers.dev';
 const here = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 export const lobbyAt = () => (here ? `ws://${location.hostname}:8787` : LOBBY);
 
