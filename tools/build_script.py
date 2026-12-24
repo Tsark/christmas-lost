@@ -48,6 +48,7 @@ ORDER = [
     ('Secret places', "Four hidden places with no road or sign: Yeti's Hollow, the Snowmen's Garden, the First Sleigh and the Wishing Pond. Includes the two secret bosses (the Yeti and the Evil Snowman), their clue trails, and what Santa finds."),
     ('Creatures on the roads (names)', 'Not shown as text yet, but these are their names.'),
     ('Items', None),
+    ('Difficulty levels', 'Esc > Difficulty, and the new character screen: each level\'s name and line, then the sliders of Custom.'),
     ('Weapons and armor', 'Rarity names, slot names, special effects, legendary abilities, then every item name in order: swords, wands, hats, robes, boots.'),
     ("Tinsel's trading post", 'The shop at the clearing. Prices are in cookies.'),
     ('Objectives (top of the screen)', None),
