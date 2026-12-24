@@ -191,7 +191,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
     rule: that is what playing the campaign is for). No potions. A blizzard closes in after three minutes. Leaving is a loss.
   - The server (Cloudflare Worker + two Durable Objects, free plan) relays messages, runs queues and results and stores points; it
     never simulates a fight. Pushing to `main` publishes it (Cloudflare is connected to the repository) and briefly drops
-    everyone, who reconnect. If old and new games can't play together, raise `PVP_VERSION` in ranks.js.
+    everyone, who reconnect. If old and new games can't play together, raise `PVP_VERSION` in ranks.js. A browser that still holds
+    old files then fetches them all afresh by itself (`renew` in main.js).
   - Each opponent is a `Rival` in `combat.enemies`; what hits it is sent to them, and their game applies it. `TUNE` in pvp.js
     holds the balance. `ease` keeps finished snowflakes from ending a fight at once. Aim: equal heroes fight for 30-70 s.
   - Points are only ever gained. Captain ranks below Commander. Each character has its own PvP level, known to the server by a

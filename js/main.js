@@ -554,6 +554,17 @@ function openSubject(c, pl) { subject = { id: c.id, name: c.name, pl }; sky.show
 function keepSubject() { const s = roster.load(subject.id), p = subject.pl; if (s) roster.keep(subject.id, { ...s, p: { ...s.p, points: p.points, flakes: p.flakes, slots: p.slots, ranks: undefined } }); }
 function closeSubject() { subject = null; sky.hide(); renderPvp(); }
 let pvpOne = null;
+// A browser may keep old files for ten minutes after an update, and so mix old with new. Ask for every one of them
+// afresh, past its memory, and start again on this screen. Once only: if that didn't help, the message stays.
+async function renew() {
+  try {
+    if (Date.now() - (+sessionStorage.getItem('christmas-lost-renewed') || 0) < 120000) return false;
+    sessionStorage.setItem('christmas-lost-renewed', Date.now()); pvpWhy = 'There is a new version. Fetching it...'; renderPvp();
+    const files = new Set([location.pathname, ...performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(location.origin) && /\.(js|css)(\?|$)/.test(u))]);
+    await Promise.all([...files].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+    sessionStorage.setItem(GO_KEY, 'pvp'); location.reload(); return true;
+  } catch { return false; }
+}
 function pvpMake() {
   return createPvp({
     game, get player() { return player; }, combat, art, scenery: () => overworld.art, ui, chat, input, sfx, Player, touch: () => input.touchMode,
@@ -566,7 +577,11 @@ function pvpMake() {
 async function joinPvp(c, pl) {
   if (pvpBusy) return; pvpBusy = true; pvpWhy = ''; renderPvp(); unlockAudio();
   const one = (pvpOne = pvpOne || pvpMake());
-  try { await one.connect({ id: c.id, name: c.name, char: pl.char, path: pl.path, level: pl.level }); } catch (e) { pvpBusy = false; pvpWhy = e.message || String(e); one.stop(); renderPvp(); return; }
+  try { await one.connect({ id: c.id, name: c.name, char: pl.char, path: pl.path, level: pl.level }); } catch (e) {
+    one.stop(); pvpWhy = e.message || String(e);
+    if (e.why === 'version' && await renew()) return;
+    pvpBusy = false; renderPvp(); return;
+  }
   pvpBusy = false; showOverlay('pvp', false); roster.select(c.id); document.activeElement?.blur?.();
   game.state = 'play'; $('title').classList.add('off'); document.body.classList.add('playing', 'pvp');
   if (input.touchMode) { if (!installed()) goFullscreen(); else screen.orientation?.lock?.('landscape')?.catch?.(() => {}); }

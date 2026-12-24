@@ -43,7 +43,7 @@ export class Line {
     };
     ws.onerror = () => { /* always followed by a close */ };
   }
-  fail(why) { this.shut = true; const e = new Error(WHY[why] || WHY.far); if (this.first) { this.first.rej(e); this.first = null; } else this.w.over(e.message); }
+  fail(why) { this.shut = true; const e = new Error(WHY[why] || WHY.far); e.why = why; if (this.first) { this.first.rej(e); this.first = null; } else this.w.over(e.message); }
   send(m) { if (this.up) this.ws.send(JSON.stringify(m)); }
   close() { this.shut = true; this.live = false; if (this.ws) try { this.ws.close(1000); } catch { /* gone */ } this.ws = null; }
 }
