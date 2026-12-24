@@ -1,6 +1,7 @@
 // What the hero is made of, line by line, for the ability menu and the inventory.
 // Each group: { name, rows: [label, main text, added text or ''] }.
 import { SLOT_KEYS, slotsAt } from './abilities.js';
+import { SETS, setsWorn } from './gear.js';
 const r = Math.round, pct = (x) => r(x * 100) + '%';
 // the default attack: [name, damage, finishing blow or 0, seconds between, kind]
 const BASIC = { classic: ['Cane Swing', 1, 0, 0.38, 'm'], crunch: ['Candy Cane Combo', 1.5, 2.55, 0.36, 'm'], magic: ['Frost Bolt', 1.1, 0, 0.34, 'r'], elf: ['Toy Bow', 0.95, 0, 0.32, 'r'], reindeer: ['Antler Toss', 1.4, 2.94, 0.38, 'm'], krampus: ['Chain Lash', 1.3, 0, 0.42, 'm'], yeti: ['Big Paws', 1.5, 2, 0.47, 'm'], snowman: ['Coal Toss', 1, 0, 0.36, 'r'], direwolf: ['Bite, Bite, Claw', 1.25, 2.5, 0.33, 'm'], lostboy: ['Folded Stars', 1.05, 0, 0.36, 'r'], huntsman: ['Knife', 1.25, 1.6, 0.29, 'm'] };
@@ -31,7 +32,8 @@ export function heroStats(P) {
   if (k('killHeal')) surv.push(['Healed per defeat', (k('killHeal') * 100).toFixed(1) + '%', '']);
   const move = [['Speed', String(r(sp)), added(live - sp)], ['Dash recharge', (2 * mob).toFixed(1) + ' s', ''], ['Roll recharge', (1.5 * mob).toFixed(1) + ' s', '']];
   const luck = P.cookieBonus(); if (luck) move.push(['Extra cookies', pct(luck), '']);
-  return [{ name: 'Attack', rows: attack }, { name: 'Damage per hit', rows: abil.length ? abil : [['Nothing selected yet', '', '']] }, { name: 'Survival', rows: surv }, { name: 'Movement', rows: move }];
+  const worn = setsWorn(P.gear), sets = Object.keys(worn).filter((id) => worn[id] > 1).map((id) => [SETS[id].name, `${Math.min(4, worn[id])} of 4`, '']);
+  return [...(sets.length ? [{ name: 'Sets', rows: sets }] : []), { name: 'Attack', rows: attack }, { name: 'Damage per hit', rows: abil.length ? abil : [['Nothing selected yet', '', '']] }, { name: 'Survival', rows: surv }, { name: 'Movement', rows: move }];
 }
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export const statsHtml = (P) => heroStats(P).map((g) => `<h3>${g.name}</h3>` + g.rows.map(([a, b, c, k]) => `<div class="st"><span>${esc(a)}</span><span>${esc(b)}${c ? ` <i class="${k || ''}">${esc(c)}</i>` : ''}</span></div>`).join('')).join('');

@@ -49,8 +49,8 @@ export class Player {
   // (the Yeti's Mantle: for a moment after a roll, everything hits two and a half times as hard)
   get power() { return (this._b.power + this.gs().power) * (this.avalancheT > 0 ? 2.5 : 1); }
   set power(v) { this._b.power = v / (this.avalancheT > 0 ? 2.5 : 1) - this.gs().power; }
-  get maxHp() { return (this._hpMax = Math.round(this._b.maxHp + this.gs().hp + (this.kit().pas.hp || 0))); }
-  set maxHp(v) { this._b.maxHp = v - this.gs().hp - (this.kit().pas.hp || 0); }
+  get maxHp() { return (this._hpMax = Math.round((this._b.maxHp + this.gs().hp + (this.kit().pas.hp || 0)) * (1 + (this.bless?.hp || 0)))); }
+  set maxHp(v) { this._b.maxHp = v / (1 + (this.bless?.hp || 0)) - this.gs().hp - (this.kit().pas.hp || 0); }
   get armor() { return this._b.armor + this.gs().armor; }
   set armor(v) { this._b.armor = v - this.gs().armor; }
   get speed() { return this._b.speed + this.gs().speed + (this.kit().pas.speed || 0); }
@@ -100,12 +100,12 @@ export class Player {
   kindMult(kind) { return 1 + this.pas(kind === 'm' ? 'melee' : 'ranged'); }
   armorTotal() { return this.armor + this.pas('armor'); }
   meleeMult() { return this.kindMult('m'); }
-  attackPace() { return 1 / ((1 + this.pas('atk')) * (this.songT > 0 ? 1.2 : 1)); }
-  recharge() { return (this.boons?.laptop ? 0.9 : 1) * (1 - this.gs().cdr) * (1 - Math.min(0.4, this.pas('cdr'))) * (this.path === 'magic' ? 0.9 : 1); }
+  attackPace() { return 1 / ((1 + this.pas('atk') + (this.bless?.atk || 0)) * (this.songT > 0 ? 1.2 : 1)); }
+  recharge() { return (this.boons?.laptop ? 0.9 : 1) * (1 - this.gs().cdr) * (1 - Math.min(0.4, this.pas('cdr'))) * (this.path === 'magic' ? 0.9 : 1) * (1 - Math.min(0.5, this.bless?.cdr || 0)); }
   // everything that makes a blow of ours land harder (called for every blow, whatever threw it)
   striking(e, raw, o, combat) {
     if (o.plain) return raw; // (a bite's afterpain, an echo: already counted)
-    let m = 1 + this.pas('all') + (this.songT > 0 ? 0.15 : 0);
+    let m = 1 + this.pas('all') + (this.songT > 0 ? 0.15 : 0) + this.setMight(e, o, combat);
     if (e.boss) m += this.pas('bossMul');
     if (e.stunT > 0) m += this.pas('held');
     if (this.pas('company')) m += this.pas('company') * Math.min(4, combat.sentries.length + (combat.friendsNear ? combat.friendsNear(this) : 0));
@@ -121,6 +121,29 @@ export class Player {
     if (ice && !e.object) { o.stun = Math.max(o.stun || 0, 0.9); o.frost = true; combat.fx.wave(e.x, e.y, 20, AB.coldsnap.pal, { w: 3 }); combat.fx.spikes([[e.x - 7, e.y, 12], [e.x, e.y + 2, 18], [e.x + 7, e.y, 13]], AB.coldsnap.pal, 0.6); sfx('freeze', 0.3); }
     return raw * m * traitsStrike(this, e, raw * m, o, combat);
   }
+  // what worn sets add to a blow (gear.js, SETS)
+  setMight(e, o, combat) {
+    const S = this.gs().specials; let m = this.bless?.power || 0;
+    if (S.has('champion')) m += 0.12;
+    if (S.has('frostbite') && (e.slowT > 0 || e.stunT > 0)) m += 0.15;
+    if (this.feastT > 0) m += 0.15;
+    if (this.wakeT > 0) m += 0.05 * this.wakeN;
+    if (this.heartT > 0) m += 0.06 * this.heartN;
+    if (S.has('timber') && (this.timberN = (this.timberN || 0) + 1) % 5 === 0) { m += 1; o.lucky = true; combat.burst(e.x, e.y - 12, ['#e0b070', '#ffffff', '#8a5a3a'], 9, 90); sfx('bigHit', 0.4); }
+    return m;
+  }
+  // a defeated foe (Wolfwinter)
+  setKill(combat) {
+    if (!this.has('packheart')) return;
+    this.heartN = Math.min(5, (this.heartT > 0 ? this.heartN : 0) + 1); this.heartT = 6; combat.fx.motes(this.x, this.y - 6, 3 + this.heartN, 12, PALS.moon.x);
+  }
+  // an ability has been cast (the Bell-Ringer, the Northern Lights, the Stargazer)
+  setCast(slot, combat) {
+    const S = this.gs().specials;
+    if (S.has('aurorawake')) { this.wakeN = Math.min(5, (this.wakeT > 0 ? this.wakeN : 0) + 1); this.wakeT = 6; combat.fx.motes(this.x, this.y - 4, 4 + this.wakeN * 2, 16, ['#6dffb0', '#c98aff', '#ffffff'], { up: 40 }); }
+    if (S.has('encore') && Math.random() < 0.2) { const u = this.uses[slot]; if (u) { u.t = 0.05; this.cd[slot] = 0.05; combat.fx.wave(this.x, this.y, 24, PALS.star, { w: 3 }); sfx('coin', 0.5); } }
+    if (S.has('toll') && (this.tollN = (this.tollN || 0) + 1) % 4 === 0) { sfx('bell', 1); sfx('boom', 0.5); combat.shake(3); for (const r of [44, 78, 108]) combat.ring(this.x, this.y - 4, r, '#ffe066', '#ffffff'); combat.hitCircle(this.x, this.y - 6, 108, this.power * 1.8, 160, { stun: 1 }); }
+  }
   // extra cookies found (lucky hats, the Elf's deep pockets)
   cookieBonus() { return (this.has('luck') ? 0.5 : 0) + this.pas('luck') + (this.char === 'krampus' ? 0.5 : 0); }
   // Christmas Crunch's Jolly Grit: melee hits heal Santa a little
@@ -129,7 +152,7 @@ export class Player {
     if (this.has('chill')) o = { ...o, slow: Math.max(o.slow || 0, 0.9) };
     return leech ? { ...o, leech } : o;
   }
-  mobilityMult() { return (1 - Math.min(0.6, this.pas('mob'))) * (this.boons?.sportscar ? 0.75 : 1) * (this.has('sprint') ? 0.75 : 1) * (this.char === 'elf' ? 0.8 : 1); }
+  mobilityMult() { return (this.has('swiftwing') ? 0.7 : 1) * (1 - Math.min(0.6, this.pas('mob'))) * (this.boons?.sportscar ? 0.75 : 1) * (this.has('sprint') ? 0.75 : 1) * (this.char === 'elf' ? 0.8 : 1); }
   xpNeeded() { return 20 + (this.level - 1) * 22; }
   addXp(n, onLevel) {
     this.xp += n;
@@ -161,7 +184,7 @@ export class Player {
       if (u.n < most) { u.t -= dt; if (u.t <= 0) { u.n++; u.t = u.n < most ? this.cdMax[k] : 0; } }
       this.cd[k] = u.n > 0 ? 0 : Math.max(0, u.t);
     }
-    for (const k of ['guardT', 'firmT', 'songT', 'burstT', 'hideT', 'breathT', 'lastCd', 'pieceCd']) if (this[k] > 0) this[k] -= dt;
+    for (const k of ['guardT', 'firmT', 'songT', 'burstT', 'hideT', 'breathT', 'lastCd', 'pieceCd', 'feastT', 'wakeT', 'heartT', 'lampCd']) if (this[k] > 0) this[k] -= dt;
     if (this.songT > 0 && combat && Math.random() < dt * 8) combat.fx.motes(this.x, this.y - 6, 1, 14, PALS.gold.x);
     if (this.hideT > 0 && combat && Math.random() < dt * 20) combat.fx.motes(this.x, this.y - 6, 1, 12, PALS.soot.x, { flake: 0 });
     this.invuln = Math.max(0, this.invuln - dt);
@@ -199,7 +222,12 @@ export class Player {
       }
     }
     this.hp = Math.min(this.maxHp, this.hp + (this.pas('regen') + (this.moving ? this.pas('moveRegen') : 0)) * dt);
+    if (this.bless?.regen) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.bless.regen * dt);
     if (this.gs().regen && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.gs().regen * dt);
+    if (this.has('company')) {
+      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.01 * dt);
+      if (combat && (this.tableT = (this.tableT || 0) - dt) <= 0) { this.tableT = 2.5; if (combat.aid && combat.friendsNear && combat.friendsNear(this)) { combat.aid({ x: Math.round(this.x), y: Math.round(this.y), r: 140, heal: 0.025 }); combat.fx.wave(this.x, this.y, 70, PALS.hearth, { w: 2, max: 0.7 }); } }
+    }
     if (combat) traitsUpdate(this, dt, combat, frozen);
     if (this.leapT > 0) { this.updateLeap(dt, combat, world); return; }
     const rad = this.pas('aura');
@@ -252,6 +280,7 @@ export class Player {
       this.dashT -= dt;
       this.trail.push({ x: this.x, y: this.y, t: 0.25, dir: this.dir });
       for (let i = 0; i < 4; i++) this.tryMove((this.vx * dt) / 4, (this.vy * dt) / 4, world, false);
+      if (this.has('comettrail')) { combat.hitCircle(this.x, this.y - 8, 26, this.power * 1.8, 150, { once: (this.dashHit = this.dashHit || new Set()), slow: 0.6 }); combat.fx.sparks(this.x, this.y - 10, 4, 60, ['#ff8a2a', '#ffd36b', '#ffffff'], { life: 0.5 }); }
       if (Math.random() < 0.7) combat.parts.push({ x: this.x + (Math.random() - 0.5) * 8, y: this.y - 1, vx: -this.vx * 0.1, vy: -10 - Math.random() * 20, life: 0.35, max: 0.35, c: '#e8eef8', size: 2, grav: 40 });
       // chain: roll straight out of a dash and keep its speed
       if (want0('roll') && this.cd.roll <= 0) { this.buf.roll = 0; this.dashT = 0; return this.roll(Math.hypot(this.vx, this.vy) - 380); }
@@ -267,7 +296,7 @@ export class Player {
     this.slowT = Math.max(0, (this.slowT || 0) - dt * (1 + 5 * this.pas('steady')));
     if (this.breathT > 0) this.dirAim = this.aimAngle(combat, 170, input.aimAt);
     const debuff = this.slowT > 0 ? 0.55 : 1;
-    const boon = (this.boons?.phone ? 1.1 : 1) * (this.burstT > 0 ? 1.35 : 1) * (this.traitSpeed || 1);
+    const boon = (this.boons?.phone ? 1.1 : 1) * (this.burstT > 0 ? 1.35 : 1) * (this.traitSpeed || 1) * (this.has('champion') ? 1.1 : 1) * (this.heartT > 0 ? 1 + 0.04 * this.heartN : 1) * (1 + (this.bless?.speed || 0));
     const tx = m.x * this.speed * slow * debuff * boon, ty = m.y * this.speed * slow * debuff * boon;
     // velocity moves toward the target at a fixed rate: quick to build, a short natural slide to a stop,
     // an extra-strong pull when turning back, and leftover speed from a dash or roll bleeds off smoothly
@@ -375,6 +404,7 @@ export class Player {
     u.n = Math.min(u.n, a.S.charges) - 1; if (!(u.t > 0)) u.t = wait;
     this.cdMax[slot] = wait; this.cd[slot] = u.n > 0 ? 0 : u.t;
     this.spell(a.ab.id, a.mask, combat, world, aimAt, slot);
+    this.setCast(slot, combat);
     return 'ok';
   }
   // cast an ability with these parts of its snowflake bought
@@ -449,6 +479,7 @@ export class Player {
     this.cd.roll = this.cdMax.roll = ROLL_CD * this.mobilityMult();
     this.rollT = this.rollMax = ROLL_T + (this.has('featherfall') ? 0.07 : 0); this.rollAng = this.moveDir ?? ANG[this.dir];
     if (this.pas('sneak')) this.vanishReady = true;
+    if (this.has('swiftwing')) this.burstT = Math.max(this.burstT || 0, 1.2);
     this.rollBoost = Math.max(0, boost); this.rollLong = false;
     if (this.has('avalanche')) this.avalancheT = this.rollT + 0.9;
     this.z = 0; this.vz = 150;
@@ -469,7 +500,8 @@ export class Player {
   dash() {
     this.cd.dash = this.cdMax.dash = DASH_CD * this.mobilityMult();
     const a = this.moveDir ?? ANG[this.dir];
-    this.dashT = 0.13;
+    this.dashT = 0.13; this.dashHit = null;
+    if (this.has('swiftwing')) this.burstT = Math.max(this.burstT || 0, 1);
     sfx('dash');
     this.vx = Math.cos(a) * 520; this.vy = Math.sin(a) * 520;
     if (Math.abs(Math.cos(a)) > 0.6) { this.sqx = 1.35; this.sqy = 0.78; } else { this.sqx = 0.78; this.sqy = 1.3; }
@@ -713,6 +745,7 @@ export class Player {
     if (this.pas('resist')) dmg *= 1 - Math.min(0.4, this.pas('resist'));
     if (this.pas('bossResist') && combat.enemies.some((e) => e.boss)) dmg *= 1 - this.pas('bossResist');
     if (this.pas('together') && combat.sentries.length) dmg *= 1 - this.pas('together');
+    if (this.has('company')) dmg *= 0.85; if (this.has('champion')) dmg *= 0.88; if (this.bless?.resist) dmg *= 1 - Math.min(0.5, this.bless.resist);
     let d = Math.max(1, Math.round(dmg * 30 / (30 + Math.max(0, this.armorTotal()))));
     // Jolly Grit: melee Santa is tougher (and tougher still mid-twirl)
     if (this.path === 'crunch') d = Math.max(1, Math.round(d * (this.twirlT > 0 ? 0.375 : 0.75)));
@@ -723,10 +756,10 @@ export class Player {
     if (g.resist) d = Math.max(1, Math.round(d * (1 - g.resist)));
     if (g.specials.has('iceguard') && Math.random() < 1 / 7) { combat.ring(this.x, this.y - 14, 20, '#e3f3ff', '#9fdcff'); combat.number(this.x, this.y - 40, 0, '#bfe9ff'); this.invuln = 0.35; sfx('freeze', 0.5); return true; }
     d = Math.min(d, Math.max(1, Math.round(this.maxHp * 0.85))); // no single blow is ever the whole story
-    const prick = this.noThorns ? 0 : (g.specials.has('thorns') ? 0.5 : 0) + this.pas('thorns'); // (two thorny players must not prick each other for ever)
+    const prick = this.noThorns ? 0 : (g.specials.has('brambles') ? 1 : g.specials.has('thorns') ? 0.5 : 0) + this.pas('thorns'); // (two thorny players must not prick each other for ever)
     if (prick) {
       const foe = combat.enemies.find((e) => !e.dead && !e.object && Math.hypot(e.x - sx, e.y - sy) < 30 && Math.hypot(e.x - this.x, e.y - this.y) < 70);
-      if (foe) combat.damage(foe, d * prick, Math.atan2(foe.y - this.y, foe.x - this.x), 60, { slow: this.pas('thornSlow') ? 1.5 : 0 });
+      if (foe) combat.damage(foe, d * prick, Math.atan2(foe.y - this.y, foe.x - this.x), 60, { slow: this.pas('thornSlow') || g.specials.has('brambles') ? 1.5 : 0 });
     }
     if (this.shield > 0) {
       const ab = Math.min(this.shield, d);
@@ -744,6 +777,10 @@ export class Player {
     this.sqx = 1.2; this.sqy = 0.85;
     combat.number(this.x, this.y - 40, d, '#ff6b5e');
     combat.shake(3);
+    if (this.hp > 0 && this.hp < this.maxHp / 3 && g.specials.has('lastlamp') && !(this.lampCd > 0)) {
+      this.lampCd = 45; const h = Math.min(this.maxHp - this.hp, Math.round(this.maxHp * 0.25)); this.hp += h; this.invuln = 1.2; combat.number(this.x, this.y - 50, h, '#7dff9a');
+      combat.fx.blast(this.x, this.y, 64, PALS.hearth, 1, 2, { cold: false }); combat.hitCircle(this.x, this.y - 6, 70, this.power, 300, { stun: 0.8 }); sfx('finale', 0.7);
+    }
     if (this.hp <= 0 && traitsLast(this, combat)) { /* one deep breath, and up again */ }
     else if (this.hp <= 0 && this.pas('last') && !(this.lastCd > 0)) {
       this.lastCd = 90 / this.pas('last'); this.hp = Math.round(this.maxHp * 0.12); this.invuln = 1.6; combat.fx.finale(this.x, this.y, AB.lastlight, 70); combat.fx.blast(this.x, this.y, 60, PALS.hearth, 1, 3, { cold: false }); combat.hitCircle(this.x, this.y - 6, 60, 1, 260, { stun: 1 }); sfx('finale', 1);

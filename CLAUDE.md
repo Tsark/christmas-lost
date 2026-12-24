@@ -69,7 +69,7 @@ Christmas Eve 2026 is the deadline for the family to play it.
   `intro.js` (opening cutscene and the epilogue), `cine.js` (the animated scenes at the cave: the vision in the
   ice, meeting Krampus, and the three summer memories), `fullscreen.js` (full screen; iPhones need the Home
   Screen icon, see `manifest.webmanifest` and `icons/`), `difficulty.js` (corruption and party scaling),
-  `gear.js` (60 items + 5 unique ones), `mobs.js` (road creatures), `caches.js`, `weather.js`,
+  `gear.js` (100 items in 13 sets + 5 unique ones), `mobs.js` (road creatures), `caches.js`, `weather.js`,
   `mp.js` + `net.js` (multiplayer over PeerJS; the host's world is authoritative), `props.js` (scenery
   sprites), `audio.js` (all music and sound, synthesised).
 
@@ -135,7 +135,14 @@ Christmas Eve 2026 is the deadline for the family to play it.
   Impossible, and Custom with six sliders (`DIALS`). Picked on the new character screen or under Esc > Difficulty, any time.
   Saved as `flags.diff`, so in multiplayer the host's counts for everyone. `syncDifficulty` in main.js re-scales foes already
   out there; a guardian keeps its numbers until the next try. Hard Winter multiplies on top.
-- Tinsel sells ability points (100 cookies each, any number) to heroes of level 20 and up.
+- Ability points are only earned (levels, presents, secret bosses). Tinsel sold them for a day; the owner took that out on
+  2026-12-24.
+- Playing alone, drops and Tinsel's stock are only things the hero can use (`LOOT.path` in gear.js, kept by `update` in
+  main.js); with friends anything can turn up.
+- Gear sets (`SETS` in gear.js): 13 sets of a sword, a wand, a hat, a robe and boots. Two and three pieces add stats, four
+  give a special (`setMight`, `setCast`, `setKill` and the `has(...)` checks in player.js). The Champion's set
+  (`games: true`) comes only from the mini games.
+- Wild animals (`createWilds` in critters.js) are the same in each patch of forest every time; made out of sight, scenery only.
 - Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
   chapter foes stay fixed so the player feels each level-up. A player more than two levels past what
   the chapter expects pulls foes up by a share of their own growth (the level's `follow`, 0.8 at Medium), so a level-up always leaves the player

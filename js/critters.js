@@ -1,6 +1,7 @@
-// Life in the lobby: hares, foxes, deer, birds and an owl or two, and the people of Merrymeet out for a walk.
+// Wild things: hares, foxes, deer, birds and an owl or two. createWilds keeps them all over the big forest (only the
+// ones near the hero exist), createLife fills the lobby, together with the people of Merrymeet out for a walk.
 // Each player's game has its own; they are scenery, and nothing here can be hurt.
-import { PixBuf, col } from './util.js';
+import { PixBuf, col, rng, hash2 } from './util.js';
 import { mirror } from './chars.js';
 const { hypot, cos, sin, round, floor, abs, min, max, PI } = Math, R = Math.random, K = (h) => col(h), INK = K('#1f1a1c');
 
@@ -55,18 +56,8 @@ const TALK = [
 ];
 const NAMES = ['Oskar', 'Tilde', 'Bram', 'Signe', 'Mattis'];
 
-export function createLife(world, art) {
-  const A = sprites(art), all = [], ok = (x, y) => !world.blocked(x, y) && world.free(x, y, 6), F = { x: 0, y: 0 };
-  const place = (x, y, r) => { for (let k = 0; k < 60; k++) { const a = R() * 6.28, d = R() * r, q = [x + cos(a) * d, y + sin(a) * d * 0.8]; if (ok(...q)) return q; } return [x, y]; };
-  const wildAt = () => { for (let k = 0; k < 200; k++) { const a = R() * 6.28, d = 0.42 + R() * 0.5, x = world.cx + cos(a) * world.rx * d, y = world.cy + sin(a) * world.ry * d; if (ok(x, y)) return [x, y]; } return [world.cx, world.cy - 200]; };
-  const add = (o) => { all.push(Object.assign({ t: R() * 3, anim: R() * 4, left: R() < 0.5, tx: o.x, ty: o.y, hx: o.x, hy: o.y, z: 0 }, o)); return o; };
-  for (let k = 0; k < 9; k++) { const [x, y] = wildAt(); add({ kind: 'hare', x, y, sp: 74, shy: 78 }); }
-  for (let k = 0; k < 4; k++) { const [x, y] = wildAt(); add({ kind: 'fox', x, y, sp: 52, shy: 60 }); }
-  world.rests.forEach((q, i) => { for (let k = 0; k < (i ? 2 : 3); k++) { const [x, y] = place(q.x, q.y, 70); add({ kind: 'deer', x, y, sp: 34, shy: 70 }); } });
-  for (let k = 0; k < 6; k++) { const [x, y] = k < 3 ? place(world.cx + (k - 1) * 150, world.cy + 130, 90) : wildAt(), kind = k % 2 ? 'blue' : 'red'; for (let j = 0; j < 3; j++) { const [bx, by] = place(x, y, 26); add({ kind, x: bx, y: by, sp: 100, shy: 66, bird: true }); } }
-  for (const s of world.sigils.slice(0, 3)) add({ kind: 'owl', x: s.deck.x - 54, y: s.deck.y + 6.2, z: 44, sp: 0, still: true });
-  for (let k = 0; k < 5; k++) { const h = world.homes[k], [x, y] = place(h.x, h.y + 40, 40); const p = add({ kind: 'folk', x, y, sp: 38, k, name: NAMES[k], dir: 'down' }); all[all.length - 1].it = world.interact[world.interact.push({ x, y, r: 22, label: 'Talk', who: NAMES[k], say: TALK, n: k, text: ['...'] }) - 1]; void p; }
-
+// how any of them move, flee and are drawn. all: the list they live in; wildAt(c): somewhere for a bird to come down
+function living(world, A, all, wildAt) {
   function step(c, dt, sp, tx, ty) {
     const dx = tx - c.x, dy = ty - c.y, L = hypot(dx, dy); if (L < 3) return true;
     const vx = (dx / L) * sp * dt, vy = (dy / L) * sp * dt; let hit = 0;
@@ -81,7 +72,7 @@ export function createLife(world, art) {
         c.t -= dt; if (c.still) { continue; }
         // whoever comes too close, too fast
         let near = null, nd = c.shy || 0; if (nd) for (const p of people) { const d = hypot(p.x - c.x, p.y - c.y); if (d < nd) { nd = d; near = p; } }
-        if (c.up > 0) { c.up -= dt; c.z = min(150, c.z + dt * 95); c.x += c.fx * dt; c.y += c.fy * dt; c.anim += dt * 18; c.moving = true; if (c.up <= 0) { const [x, y] = wildAt(); c.x = c.tx = c.hx = x; c.y = c.ty = c.hy = y; c.z = 150; c.land = 1; } continue; }
+        if (c.up > 0) { c.up -= dt; c.z = min(150, c.z + dt * 95); c.x += c.fx * dt; c.y += c.fy * dt; c.anim += dt * 18; c.moving = true; if (c.up <= 0) { const [x, y] = wildAt(c); c.x = c.tx = c.hx = x; c.y = c.ty = c.hy = y; c.z = 150; c.land = 1; } continue; }
         if (c.land) { c.z = max(0, c.z - dt * 80); c.anim += dt * 18; c.moving = true; if (!c.z) c.land = 0; continue; }
         if (near && !(c.flee > 0)) {
           const a = Math.atan2(c.y - near.y, c.x - near.x) + (R() - 0.5) * 0.7;
@@ -108,7 +99,54 @@ export function createLife(world, art) {
       if (c.z < 40) { ctx.fillStyle = 'rgba(20,30,60,0.22)'; const s = c.kind === 'deer' ? 11 : c.kind === 'folk' ? 7 : c.bird ? 3 : 6; if (!c.still) ctx.fillRect(x - s, y - 1, s * 2, 3); }
       const peck = c.bird && !c.moving && sin(t * 5 + c.hx) > 0.7 ? 1 : 0; ctx.drawImage(im, x - (im.width >> 1), y - im.height + 2 - dy - round(c.z) + peck);
     } })),
+  };
+}
+
+export function createLife(world, art) {
+  const A = sprites(art), all = [], ok = (x, y) => !world.blocked(x, y) && world.free(x, y, 6);
+  const place = (x, y, r) => { for (let k = 0; k < 60; k++) { const a = R() * 6.28, d = R() * r, q = [x + cos(a) * d, y + sin(a) * d * 0.8]; if (ok(...q)) return q; } return [x, y]; };
+  const wildAt = () => { for (let k = 0; k < 200; k++) { const a = R() * 6.28, d = 0.42 + R() * 0.5, x = world.cx + cos(a) * world.rx * d, y = world.cy + sin(a) * world.ry * d; if (ok(x, y)) return [x, y]; } return [world.cx, world.cy - 200]; };
+  const add = (o) => { all.push(Object.assign({ t: R() * 3, anim: R() * 4, left: R() < 0.5, tx: o.x, ty: o.y, hx: o.x, hy: o.y, z: 0 }, o)); return o; };
+  for (let k = 0; k < 9; k++) { const [x, y] = wildAt(); add({ kind: 'hare', x, y, sp: 74, shy: 78 }); }
+  for (let k = 0; k < 4; k++) { const [x, y] = wildAt(); add({ kind: 'fox', x, y, sp: 52, shy: 60 }); }
+  world.rests.forEach((q, i) => { for (let k = 0; k < (i ? 2 : 3); k++) { const [x, y] = place(q.x, q.y, 70); add({ kind: 'deer', x, y, sp: 34, shy: 70 }); } });
+  for (let k = 0; k < 6; k++) { const [x, y] = k < 3 ? place(world.cx + (k - 1) * 150, world.cy + 130, 90) : wildAt(), kind = k % 2 ? 'blue' : 'red'; for (let j = 0; j < 3; j++) { const [bx, by] = place(x, y, 26); add({ kind, x: bx, y: by, sp: 100, shy: 66, bird: true }); } }
+  for (const s of world.sigils.slice(0, 3)) add({ kind: 'owl', x: s.deck.x - 54, y: s.deck.y + 6.2, z: 44, sp: 0, still: true });
+  for (let k = 0; k < 5; k++) { const h = world.homes[k], [x, y] = place(h.x, h.y + 40, 40); const p = add({ kind: 'folk', x, y, sp: 38, k, name: NAMES[k], dir: 'down' }); all[all.length - 1].it = world.interact[world.interact.push({ x, y, r: 22, label: 'Talk', who: NAMES[k], say: TALK, n: k, text: ['...'] }) - 1]; void p; }
+
+  return {
+    ...living(world, A, all, wildAt),
     // the next thing a villager has to say
     talk(it) { const l = it.say[it.n % it.say.length]; it.n += 1; return l.map((text) => ({ who: it.who, text: text.replace(/^"|"$/g, '') })); },
+  };
+}
+
+/* ---------------------------------------------------------------- the big forest */
+// Every patch of forest has the same animals each time you come by. They are made as the hero comes near (always out of
+// sight) and forgotten once he is far away.
+const PATCH = 430, NEAR = 700, FAR = 980;
+export function createWilds(world, art) {
+  const A = sprites(art), all = [], live = new Map(), lamps = world.props.filter((p) => p.kind === 'lamp' && hash2(p.x, p.y) < 0.3);
+  const ok = (x, y) => x > 200 && y > 200 && x < world.W - 200 && y < world.H - 200 && !world.hitBox(x, y, 8, 5) && !world.zoneAt(x, y)?.boss;
+  const land = (c) => { for (let k = 0; k < 40; k++) { const a = R() * 6.28, d = 60 + R() * 260, x = c.x + cos(a) * d, y = c.y + sin(a) * d; if (ok(x, y)) return [x, y]; } return [c.hx, c.hy]; };
+  const L = living(world, A, all, land);
+  function fill(i, j) {
+    const r = rng(((i * 7349) ^ (j * 9151)) + 77), mine = [], at = (x, y, w) => { for (let k = 0; k < 26; k++) { const qx = x + (r() - 0.5) * w, qy = y + (r() - 0.5) * w; if (ok(qx, qy)) return [qx, qy]; } return null; };
+    const put = (kind, n, sp, shy, more) => { const c = at((i + 0.5) * PATCH, (j + 0.5) * PATCH, PATCH * 0.9); if (!c) return; for (let k = 0; k < n; k++) { const q = at(c[0], c[1], n > 1 ? 90 : 20); if (!q) continue; const o = { kind, x: q[0], y: q[1], tx: q[0], ty: q[1], hx: q[0], hy: q[1], z: 0, t: R() * 3, anim: R() * 4, left: R() < 0.5, sp, shy, ...more }; all.push(o); mine.push(o); } };
+    const q = r();
+    if (q < 0.3) put('hare', 1 + floor(r() * 2), 74, 84); else if (q < 0.42) put('fox', 1, 52, 74); else if (q < 0.62) put('deer', 2 + floor(r() * 2), 34, 92);
+    if (r() < 0.42) put(r() < 0.5 ? 'red' : 'blue', 2 + floor(r() * 3), 100, 66, { bird: true });
+    for (const p of lamps) if (floor(p.x / PATCH) === i && floor(p.y / PATCH) === j) { const o = { kind: 'owl', x: p.x, y: p.y + 0.2, z: 44, still: true, t: 0, anim: 0 }; all.push(o); mine.push(o); }
+    return mine;
+  }
+  return {
+    all, drawables: L.drawables,
+    // (x, y): what the screen is centred on; people: whoever they might run from
+    update(dt, x, y, people) {
+      const i0 = floor((x - NEAR) / PATCH), i1 = floor((x + NEAR) / PATCH), j0 = floor((y - NEAR) / PATCH), j1 = floor((y + NEAR) / PATCH);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = i + ',' + j; if (live.has(k) || hypot((i + 0.5) * PATCH - x, (j + 0.5) * PATCH - y) > NEAR) continue; live.set(k, { i, j, mine: fill(i, j) }); }
+      for (const [k, q] of live) if (hypot((q.i + 0.5) * PATCH - x, (q.j + 0.5) * PATCH - y) > FAR) { live.delete(k); for (const c of q.mine) { const n = all.indexOf(c); if (n >= 0) all.splice(n, 1); } }
+      L.update(dt, people);
+    },
   };
 }

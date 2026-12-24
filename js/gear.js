@@ -1,5 +1,6 @@
-// Weapons and armor: 30 weapons (swords for Christmas Crunch, wands for Arctic Magic) and 30 pieces
-// of armor (hats, robes, boots). Five rarities, by tier. Blue items and better carry a special;
+// Weapons and armor: swords for Christmas Crunch, wands for Arctic Magic, and hats, robes and boots, a little
+// over a hundred pieces in all. Many belong to a set (SETS): two, three or four pieces of one worn together
+// give a bonus on top, and the fourth always does something of its own. Five rarities, by tier. Blue items and better carry a special;
 // gold weapons also give a castable ability on its own key.
 //
 // Stats: power (damage), hp (max health), armor (less damage per hit), speed (walking),
@@ -33,6 +34,20 @@ export const SPECIALS = {
   warmth: 'A steady warmth: regenerates health.',
   avalanche: 'For a moment after every roll, every blow lands with the weight of an avalanche: two and a half times the damage.',
   coaleyes: 'Every few seconds its coal eyes flare, and a burning coal flies at the nearest foe.',
+  // what the fourth piece of a set does
+  timber: 'Every fifth blow lands twice as hard.',
+  frostbite: 'Slowed and frozen foes take 15% more damage.',
+  toll: 'Every fourth ability rings a great bell: foes all around are hurt and stunned.',
+  lastlamp: 'Falling below a third of your health lights a lamp: it heals a quarter of it and throws foes back. Once every 45 seconds.',
+  swiftwing: 'Dash and roll recharge 30% faster, and you leave each one at a run.',
+  feast: 'Cookies heal three times as much, and each one gives 15% more damage for 6 seconds.',
+  brambles: 'Whatever strikes you up close takes all of the damage back, and is slowed.',
+  packheart: 'Each foe defeated gives 6% more damage and 4% more speed for 6 seconds, up to five times over.',
+  aurorawake: 'Each ability cast gives 5% more damage for 6 seconds, up to five times over.',
+  encore: 'One ability in five recharges the moment it is cast.',
+  comettrail: 'Dashing burns: everything you pass through is struck.',
+  company: 'You take 15% less damage and heal 1% of your health a second. Friends close by are warmed too.',
+  champion: 'Deal 12% more damage, take 12% less, and move 10% faster.',
 };
 export const ACTIVES = {
   bells: { name: 'Sleigh-Bell Shockwave', cd: 12, desc: 'A ringing shockwave that hurts and stuns everything around Santa.' },
@@ -44,8 +59,8 @@ export const ACTIVES = {
 };
 
 // [id, name, tier, stats, special, active, look]
-const W = (id, name, tier, kind, stats, special, active, look) => ({ id, name, tier, slot: 'weapon', kind, stats, special, active, look });
-const A = (id, name, tier, slot, stats, special, look) => ({ id, name, tier, slot, stats, special, look });
+const W = (id, name, tier, kind, stats, special, active, look, shape) => ({ id, name, tier, slot: 'weapon', kind, stats, special, active, look, shape });
+const A = (id, name, tier, slot, stats, special, look, shape) => ({ id, name, tier, slot, stats, special, look, shape });
 const LIST = [
   // swords
   W('caneclub', 'Candy Cane Cudgel', 1, 'sword', { power: 2 }, null, null, ['#d8433b', '#f5f1ea']),
@@ -112,6 +127,47 @@ const LIST = [
   A('sledboots', 'Sled Boots', 4, 'boots', { armor: 3, speed: 6 }, 'featherfall', ['#c4342e', '#d4a84a']),
   A('cometboots', 'Comet Boots', 5, 'boots', { speed: 10, resist: 0.04 }, 'sprint', ['#fff1b0', '#ff8a2a']),
   A('lastmile', 'Boots of the Last Mile', 5, 'boots', { armor: 4, hp: 20, speed: 7 }, 'featherfall', ['#3a2a1a', '#ffd36b']),
+  // the rest of the sets (the other pieces of each are further up)
+  W('birchrod', "Woodcutter's Switch", 2, 'wand', { power: 5, hp: 8 }, null, null, ['#8a5a3a', '#d8433b']),
+  A('woodcap', "Woodcutter's Cap", 1, 'hat', { armor: 1, hp: 8 }, null, ['#c4342e', '#1a1a22'], 'cap'),
+  A('woodboots', "Woodcutter's Boots", 2, 'boots', { armor: 2, hp: 8, speed: 3 }, null, ['#5c3a27', '#c4342e']),
+  A('frostcap', 'Frosted Cap', 1, 'hat', { hp: 6, speed: 2 }, null, ['#9fdcff', '#f5f9ff'], 'cap'),
+  A('frostcoat', 'Frosted Coat', 2, 'robe', { armor: 3, hp: 10 }, null, ['#5b94cd', '#e3f3ff']),
+  A('frostboots', 'Frosted Boots', 1, 'boots', { speed: 4 }, null, ['#9fdcff', '#5b94cd']),
+  W('bellchime', 'Bellhollow Chime', 3, 'wand', { power: 9, cdr: 0.04 }, 'chain', null, ['#5c3a27', '#d4a84a'], 'bell'),
+  A('bellcoat', "Bell-Ringer's Coat", 3, 'robe', { armor: 4, cdr: 0.04 }, null, ['#3f7a4a', '#d4a84a']),
+  A('bellboots', "Bell-Ringer's Boots", 3, 'boots', { armor: 2, speed: 5, cdr: 0.03 }, null, ['#3f7a4a', '#d4a84a']),
+  W('keepertaper', "Lantern-Keeper's Taper", 4, 'wand', { power: 12, regen: 0.8, hp: 10 }, 'pierce', null, ['#3a2a1a', '#ff8a2a'], 'lantern'),
+  A('keepercoat', "Lantern-Keeper's Coat", 3, 'robe', { armor: 4, hp: 15, regen: 0.4 }, null, ['#5c3a27', '#ffd36b']),
+  A('keeperboots', "Lantern-Keeper's Boots", 3, 'boots', { armor: 2, speed: 4, regen: 0.4 }, null, ['#3a2a1a', '#ffd36b']),
+  W('owltalon', 'Post-Owl Talon', 3, 'sword', { power: 10, speed: 4 }, 'chill', null, ['#efe6d2', '#5b94cd'], 'fang'),
+  A('owlhood', 'Post-Owl Hood', 3, 'hat', { hp: 10, speed: 4, cdr: 0.03 }, null, ['#efe6d2', '#5b94cd'], 'hood'),
+  A('owlcape', 'Post-Owl Cape', 3, 'robe', { armor: 3, speed: 5 }, 'iceguard', ['#efe6d2', '#8a5a3a']),
+  W('gingerspoon', 'Gingerbread Spoon', 3, 'wand', { power: 9, hp: 15 }, 'frost', null, ['#b8743a', '#f5f1ea'], 'spoon'),
+  A('gingerboots', 'Gingerbread Boots', 3, 'boots', { armor: 2, hp: 15, speed: 3 }, null, ['#b8743a', '#f5f1ea']),
+  W('briarblade', 'Thornbriar Blade', 4, 'sword', { power: 14, armor: 2 }, 'leech', null, ['#7ad07a', '#3f5a2a']),
+  W('briarrod', 'Thornbriar Rod', 4, 'wand', { power: 13, armor: 2 }, 'pierce', null, ['#3f5a2a', '#d8433b']),
+  A('briarcrown', 'Thornbriar Crown', 4, 'hat', { armor: 4, hp: 15 }, null, ['#3f5a2a', '#d8433b'], 'crown'),
+  A('briarboots', 'Thornbriar Boots', 4, 'boots', { armor: 4, speed: 5 }, null, ['#3f5a2a', '#8a5a3a']),
+  W('wolffang', 'Wolfwinter Fang', 4, 'sword', { power: 15, speed: 4 }, 'ember', null, ['#e8eef6', '#4a5a78'], 'fang'),
+  W('wolfbone', 'Wolfwinter Bone', 4, 'wand', { power: 14, speed: 4 }, 'chain', null, ['#e8e2d4', '#9fdcff']),
+  A('wolfhood', 'Wolfwinter Hood', 4, 'hat', { armor: 3, hp: 15, speed: 3 }, null, ['#5a6a8a', '#e8eef6'], 'hood'),
+  A('wolfpelt', 'Wolfwinter Pelt', 4, 'robe', { armor: 5, hp: 20 }, 'warmth', ['#5a6a8a', '#e8eef6']),
+  A('wolfpaws', 'Wolfwinter Paws', 4, 'boots', { armor: 2, speed: 7 }, 'sprint', ['#5a6a8a', '#2a3a58']),
+  A('auroragown', 'Aurora Gown', 5, 'robe', { armor: 5, cdr: 0.08, hp: 20 }, null, ['#3a7a8a', '#6dffb0']),
+  A('auroraslippers', 'Aurora Slippers', 4, 'boots', { speed: 7, cdr: 0.05 }, null, ['#6dffb0', '#8a4ac0']),
+  W('starblade', "Stargazer's Edge", 5, 'sword', { power: 18, cdr: 0.08 }, 'quake', 'starfall', ['#fff1b0', '#2d5fc0']),
+  A('starrobe', "Stargazer's Robe", 5, 'robe', { armor: 5, hp: 25, cdr: 0.06 }, 'iceguard', ['#2d5fc0', '#ffe066']),
+  A('starboots', "Stargazer's Boots", 4, 'boots', { speed: 6, cdr: 0.04, hp: 10 }, 'featherfall', ['#2d5fc0', '#ffe066']),
+  A('cometcrest', 'Comet Crest', 5, 'hat', { power: 4, speed: 5, hp: 20 }, null, ['#ff8a2a', '#fff1b0'], 'crown'),
+  A('cometmantle', 'Comet Mantle', 5, 'robe', { armor: 5, hp: 25, speed: 6 }, null, ['#c4342e', '#ff8a2a']),
+  W('secondcandle', 'The Second Candle', 5, 'wand', { power: 18, regen: 1, hp: 15 }, 'pierce', 'hearth', ['#d8433b', '#ffd36b'], 'lantern'),
+  A('candlecrown', 'Candle Crown', 5, 'hat', { armor: 4, hp: 35, regen: 0.6 }, null, ['#ffd36b', '#f5f1ea'], 'crown'),
+  A('tableboots', 'Hearthside Boots', 5, 'boots', { armor: 5, hp: 25, speed: 5 }, 'warmth', ['#7a1e1c', '#ffd36b']),
+  // the Champion's set: won in the mini games of Merrymeet, never dropped and never sold
+  ...[W('champblade', "Champion's Blade", 5, 'sword', { power: 21, speed: 4, hp: 15 }, 'leech', 'bells', ['#ffffff', '#ffd36b']), W('champstaff', "Champion's Staff", 5, 'wand', { power: 20, cdr: 0.06, hp: 15 }, 'chain', 'comet', ['#f5f1ea', '#ffd36b'], 'star'),
+    A('champlaurel', "Champion's Laurel", 5, 'hat', { power: 4, armor: 4, hp: 30 }, 'luck', ['#ffd36b', '#7ad07a'], 'crown'), A('champmantle', "Champion's Mantle", 5, 'robe', { armor: 7, hp: 45, resist: 0.04 }, 'iceguard', ['#f5f1ea', '#ffd36b']),
+    A('champboots', "Champion's Boots", 5, 'boots', { armor: 4, speed: 9, hp: 15 }, 'sprint', ['#f5f1ea', '#d4a84a'])].map((g) => ({ ...g, games: true })),
   // one of a kind: found only in the secret places (never dropped, never sold)
   { ...A('yetimantle', "The Yeti's Mantle", 5, 'robe', { armor: 8, hp: 60, resist: 0.06 }, 'avalanche', ['#eef3f8', '#5a6a8a']), unique: true },
   { ...A('coaltophat', 'Coal-Eyed Top Hat', 5, 'hat', { armor: 4, hp: 25, cdr: 0.08 }, 'coaleyes', ['#2a2a30', '#ff3a2a']), unique: true },
@@ -120,6 +176,31 @@ const LIST = [
   { ...W('wishwand', 'The Wishing Wand', 5, 'wand', { power: 19, cdr: 0.1 }, 'luck', 'starfall', ['#bfe9ff', '#ffd36b']), unique: true },
 ];
 export const GEAR = Object.fromEntries(LIST.map((g) => [g.id, g]));
+
+// Sets. Each has a sword and a wand (either counts as its weapon), a hat, a robe and boots. bonus: pieces worn ->
+// stats added, or a special of its own.
+export const SETS = {
+  woodcutter: { name: "The Woodcutter's Things", items: ['hatchet', 'birchrod', 'woodcap', 'woodsjacket', 'woodboots'], bonus: { 2: { power: 2 }, 3: { hp: 20 }, 4: 'timber' } },
+  frost: { name: 'First Frost', items: ['icicleshiv', 'frostfeather', 'frostcap', 'frostcoat', 'frostboots'], bonus: { 2: { hp: 12 }, 3: { power: 3 }, 4: 'frostbite' } },
+  bell: { name: "The Bell-Ringer's Rounds", items: ['bellhammer', 'bellchime', 'bellcap', 'bellcoat', 'bellboots'], bonus: { 2: { cdr: 0.05 }, 3: { power: 5 }, 4: 'toll' } },
+  keeper: { name: "The Lantern-Keeper's Watch", items: ['keeperbrand', 'keepertaper', 'keeperhood', 'keepercoat', 'keeperboots'], bonus: { 2: { regen: 1 }, 3: { hp: 30 }, 4: 'lastlamp' } },
+  owl: { name: 'Owl Post', items: ['owltalon', 'owlquill', 'owlhood', 'owlcape', 'owlslippers'], bonus: { 2: { speed: 5 }, 3: { cdr: 0.06 }, 4: 'swiftwing' } },
+  ginger: { name: 'Fresh from the Oven', items: ['gingercleaver', 'gingerspoon', 'gingercrown', 'apron', 'gingerboots'], bonus: { 2: { hp: 30 }, 3: { regen: 1.2 }, 4: 'feast' } },
+  briar: { name: 'Thornbriar', items: ['briarblade', 'briarrod', 'briarcrown', 'thornbriar', 'briarboots'], bonus: { 2: { armor: 4 }, 3: { hp: 35 }, 4: 'brambles' } },
+  wolf: { name: 'Wolfwinter', items: ['wolffang', 'wolfbone', 'wolfhood', 'wolfpelt', 'wolfpaws'], bonus: { 2: { power: 5 }, 3: { speed: 6 }, 4: 'packheart' } },
+  aurora: { name: 'The Northern Lights', items: ['auroraedge', 'auroraprism', 'auroracirclet', 'auroragown', 'auroraslippers'], bonus: { 2: { cdr: 0.06 }, 3: { power: 7 }, 4: 'aurorawake' } },
+  star: { name: "The Stargazer's Night", items: ['starblade', 'starfallsceptre', 'startop', 'starrobe', 'starboots'], bonus: { 2: { cdr: 0.06 }, 3: { hp: 30, power: 3 }, 4: 'encore' } },
+  comet: { name: "The Comet's Road", items: ['cometshorn', 'comettail', 'cometcrest', 'cometmantle', 'cometboots'], bonus: { 2: { speed: 7 }, 3: { power: 8 }, 4: 'comettrail' } },
+  table: { name: 'The Long Table', items: ['firstcandle', 'secondcandle', 'candlecrown', 'longtablecoat', 'tableboots'], bonus: { 2: { hp: 40 }, 3: { resist: 0.06 }, 4: 'company' } },
+  champion: { name: 'Champion of Merrymeet', items: ['champblade', 'champstaff', 'champlaurel', 'champmantle', 'champboots'], bonus: { 2: { power: 8 }, 3: { hp: 60 }, 4: 'champion' } },
+};
+for (const id in SETS) for (const i of SETS[id].items) GEAR[i].set = id;
+// how many pieces of each set are worn: { setId: n }
+export function setsWorn(gear) { const n = {}; for (const slot in gear || {}) { const s = GEAR[gear[slot]]?.set; if (s) n[s] = (n[s] || 0) + 1; } return n; }
+export const bonusText = (b) => (typeof b === 'string' ? SPECIALS[b] : statLines({ stats: b }).join(', '));
+
+// Playing alone, only things this hero can use turn up. path: null for anything goes (main.js keeps it up to date)
+export const LOOT = { path: null };
 
 // can this Santa use it? swords for Christmas Crunch, wands for Arctic Magic, either before a path is chosen
 export function fits(item, path) {
@@ -139,6 +220,8 @@ export function gearStats(gear) {
     if (g.special) s.specials.add(g.special);
     if (g.active) s.active = g.active;
   }
+  const worn = setsWorn(gear);
+  for (const id in worn) for (const n in SETS[id].bonus) if (worn[id] >= n) { const b = SETS[id].bonus[n]; if (typeof b === 'string') s.specials.add(b); else for (const k in b) s[k] += b[k]; }
   s.cdr = Math.min(0.4, s.cdr); s.resist = Math.min(0.35, s.resist);
   return s;
 }
@@ -155,12 +238,14 @@ export function statLines(g) {
 }
 
 // a random item, by tier band. weights favour the low end of the band.
-export function rollItem(minT, maxT, rnd = Math.random, slot = null) {
+// games: also from the Champion's set. not: ids to leave out while there is anything else
+export function rollItem(minT, maxT, rnd = Math.random, slot = null, { path = LOOT.path, games = false, not = null } = {}) {
   const tiers = [];
   for (let t = minT; t <= maxT; t++) tiers.push([t, Math.pow(0.45, t - minT)]);
   let r = rnd() * tiers.reduce((a, b) => a + b[1], 0), tier = minT;
   for (const [t, w] of tiers) { if ((r -= w) <= 0) { tier = t; break; } }
-  const pool = LIST.filter((g) => g.tier === tier && !g.unique && (!slot || g.slot === slot));
+  let pool = LIST.filter((g) => g.tier === tier && !g.unique && (games || !g.games) && (!slot || g.slot === slot) && fits(g, path));
+  if (not) { const fresh = pool.filter((g) => !not.includes(g.id)); if (fresh.length) pool = fresh; }
   return pool[Math.floor(rnd() * pool.length)].id;
 }
 
@@ -170,7 +255,20 @@ const O = K('#120c14');
 function icon(g) {
   const pb = new PixBuf(16, 16), [a, b] = g.look.map(K), hi = K('#ffffff');
   const after = []; // details drawn on top of the outline (thin lines would otherwise vanish into it)
-  if (g.slot === 'weapon' && g.kind === 'sword') {
+  if (g.shape === 'fang') {
+    pb.poly([[4, 12], [8, 3], [14, 0], [13, 6], [7, 13]], a); pb.thick(1.5, 14.5, 5, 11, 3, b); pb.thick(3, 9, 8, 14, 2, b);
+    after.push(() => { pb.line(8, 8, 12, 2, hi); });
+  } else if (g.slot === 'weapon' && ['bell', 'lantern', 'spoon', 'star'].includes(g.shape)) {
+    pb.thick(2.5, 14.5, 10, 7, 3, g.shape === 'spoon' ? a : K('#7a5a3a'));
+    if (g.shape === 'spoon') { pb.ellipse(11.5, 4, 3.5, 3.5, a); after.push(() => { pb.circle(11.5, 4, 1.6, b); pb.set(10, 2, hi); }); }
+    else if (g.shape === 'bell') { pb.poly([[11, 0], [15, 7], [7, 7]], b); after.push(() => { pb.rect(10, 8, 2, 2, hi); pb.set(11, 3, hi); }); }
+    else if (g.shape === 'lantern') { pb.rect(8, 1, 7, 8, a); after.push(() => { pb.rect(9, 2, 5, 6, b); pb.rect(11, 3, 2, 4, hi); }); }
+    else { pb.poly([[11, 0], [12, 3], [15, 4], [12, 6], [12, 9], [10, 6], [7, 6], [9, 4], [8, 1]], b); after.push(() => { pb.set(11, 4, hi); }); }
+  } else if (g.slot === 'hat' && g.shape) {
+    if (g.shape === 'cap') { pb.ellipse(8, 9, 5, 5, a); pb.rect(2, 10, 12, 3, b); pb.circle(8, 3, 1.5, b); }
+    else if (g.shape === 'hood') { pb.ellipse(8, 8, 5.5, 6, a); pb.poly([[8, 0], [3, 7], [13, 7]], a); after.push(() => { pb.ellipse(8, 9, 3, 4, O); pb.rect(3, 13, 11, 1, b); pb.set(5, 5, b); }); }
+    else { pb.poly([[2, 12], [2, 4], [5, 8], [8, 2], [11, 8], [14, 4], [14, 12]], a); after.push(() => { pb.rect(3, 11, 11, 1, b); pb.set(8, 5, hi); pb.set(3, 6, b); pb.set(13, 6, b); }); }
+  } else if (g.slot === 'weapon' && g.kind === 'sword') {
     pb.thick(5, 11, 14, 2, 4, a);           // blade
     pb.thick(2, 8, 8, 14, 3, b);            // crossguard
     pb.thick(1.5, 14.5, 4.5, 11.5, 3, b);   // grip

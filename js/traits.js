@@ -96,6 +96,7 @@ export function traitsLast(P, C) {
 }
 export function traitsKill(P, e, C) {
   const k = (n) => P.pas(n); if (e.object) return;
+  P.setKill(C);
   if (k('trail')) P.trailT = 6;
   if (k('wound') && e.bleedT > 0) { const n = near(C, e.x, e.y, 130, e).sort((a, b) => hypot(a.x - e.x, a.y - e.y) - hypot(b.x - e.x, b.y - e.y))[0]; if (n) { n.bleedV = max(n.bleedT > 0 ? n.bleedV : 0, e.bleedV * min(1.6, 0.9 * k('wound'))); n.bleedT = 3; C.fx.zap(e.x, bodyY(e), n.x, bodyY(n), PALS.blood, 0.25, 2); } }
   if (k('keep')) { // Keepsakes: a little light where they fell

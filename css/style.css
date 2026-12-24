@@ -404,3 +404,12 @@ body.pvp #mapBtn, body.pvp #wallet, body.pvp .item-slot, body.pvp [data-pause="s
 .pv-go { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; align-items: center; position: sticky; bottom: 0; background: #0a0f22; padding: 10px 0 4px; } .pv-go .pbtn { font-size: 11px; padding: 12px 16px; } .pv-go .pbtn:disabled { opacity: 0.5; cursor: default; } .pv-why { flex: 1 1 200px; margin: 0; color: #ffb08a; }
 @media (max-width: 720px), (max-height: 460px) { .pv-list { max-height: 62vh; } .pv-head > canvas { width: 44px; height: 44px; } .pv-r canvas { width: 26px; height: 26px; } .pv-body { padding: 2px 10px 8px; gap: 4px 16px; } .pv-row canvas { width: 24px; height: 24px; } .pv-go .pbtn { font-size: 9px; padding: 10px 12px; } }
 body.pvp-watch #skillbar, body.pvp-watch #lvl, body.pvp-watch #stickzone, body.pvp-watch #btns > :not(.b-attack) { display: none !important; }
+
+/* a gear set, in the inventory and the shop */
+.gset { margin: 8px 0; padding: 7px 8px; border-left: 2px solid #ffd36b; background: rgba(255, 211, 107, 0.07); }
+.gset b { display: block; margin-bottom: 5px; color: #ffd36b; font-weight: normal; }
+.gset span { display: inline-block; margin: 0 8px 3px 0; color: #66748f; }
+.gset span.have { color: #a9bedb; }
+.gset span.on { color: #7dff9a; }
+.gset em { display: block; margin-top: 4px; font-style: normal; color: #7a88a4; }
+.gset em.on { color: #ffe9b0; }

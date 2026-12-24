@@ -27,12 +27,13 @@ import { buildCacheArt, Cache } from './caches.js';
 import { createMultiplayer } from './mp.js';
 import { createRoster } from './roster.js';
 import { createPvp } from './pvp.js';
+import { createWilds } from './critters.js';
 import { recordOf } from './pvpnet.js';
 import { pvpOf } from './ranks.js';
 import { emblem, metal } from './emblems.js';
 import { HEROES, HERO_ORDER, buildHeroArt, buildFriendArt, peterPortrait, makeToySoldier } from './heroes.js';
 import { traitsKill } from './traits.js';
-import { GEAR, RARITY, SLOT_NAMES, SPECIALS, ACTIVES, buildGearArt, rollItem, statLines, fits, priceOf, sellPrice, gearStats } from './gear.js';
+import { GEAR, RARITY, SLOT_NAMES, SPECIALS, ACTIVES, buildGearArt, rollItem, statLines, fits, priceOf, sellPrice, LOOT, SETS, setsWorn, bonusText } from './gear.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -75,7 +76,7 @@ addEventListener('keydown', unlockAudio);
 document.body.classList.toggle('touch', input.touchMode);
 
 let art, world, player, combat, mapView, mp = null;
-let overworld = null, cave = null, doorSpot = null; // the forest, the ice cave, and the spot outside the cave door
+let wilds = null, overworld = null, cave = null, doorSpot = null; // the forest, the ice cave, and the spot outside the cave door
 const game = {
   state: 'loading', t: 0, cam: { x: 0, y: 0 }, view: { x: 0, y: 0 }, zone: null, keys: 0,
   flags: {}, checkpoint: null, deadT: 0, paused: false,
@@ -101,6 +102,7 @@ function init() {
   for (const p of world.props) if (p.present) p.draw = (g, cx, cy, t) => drawPresent(g, p.present, cx, cy, t);
   const door = world.interact.find((i) => i.door);
   doorSpot = { x: Math.round(door.x), y: Math.round(door.y + 26) };
+  wilds = createWilds(world, art);
   combat = new Combat(world, art);
   mapView = new MapView(world);
   weather = new Weather(1225, input.touchMode);
@@ -807,8 +809,15 @@ function describeGear(g, worn) {
   }
   if (g.special) lines.push(`<div class="spec">${SPECIALS[g.special]}</div>`);
   if (g.active) lines.push(`<div class="act">Ability (${input.touchMode ? 'the star button' : shortKey('gear')}): ${ACTIVES[g.active].name}. ${ACTIVES[g.active].desc}</div>`);
+  if (g.set) lines.push(describeSet(g.set));
   if (!fits(g, player.path)) lines.push(`<div class="worse">${{ crunch: 'Christmas Crunch Santa fights with swords.', magic: 'Arctic Magic Santa casts with wands.', elf: 'The Elf works with wands.', reindeer: 'The Reindeer fights with swords.' }[player.path] || `${HeroName()} ${['direwolf', 'huntsman', 'krampus', 'yeti'].includes(player.path) ? 'fights with swords' : 'works with wands'}.`}</div>`);
   return lines.join('');
+}
+// a set, piece by piece (what is worn, what is in the bag) and what each step of it gives
+function describeSet(id) {
+  const S = SETS[id], n = setsWorn(player.gear)[id] || 0, worn = Object.values(player.gear);
+  const mine = S.items.filter((i) => fits(GEAR[i], player.path));
+  return `<div class="gset"><b>${S.name} (${Math.min(n, 4)} of 4)</b>${mine.map((i) => `<span class="${worn.includes(i) ? 'on' : player.bag.includes(i) ? 'have' : ''}">${GEAR[i].name}</span>`).join('')}${Object.keys(S.bonus).map((k) => `<em class="${n >= k ? 'on' : ''}">${k}: ${bonusText(S.bonus[k])}</em>`).join('')}</div>`;
 }
 let invPick = null; // { from: 'bag'|'worn'|'potion', id, slot }
 function renderInventory() {
@@ -826,7 +835,7 @@ function renderInventory() {
   const cells = [];
   if (player.inv.potion > 0) cells.push({ potion: true });
   player.bag.forEach((id, i) => cells.push({ id, i }));
-  for (let k = 0; k < BAG_SIZE + 1; k++) {
+  for (let k = 0; k < Math.max(BAG_SIZE + 1, cells.length); k++) { // (a prize from a mini game always finds room)
     const c = cells[k], b = document.createElement('button');
     if (!c) { b.className = 'inv-cell empty'; grid.appendChild(b); continue; }
     if (c.potion) {
@@ -881,8 +890,6 @@ const SHOP_GREETS = [
   '"I don\'t take gold. Never have. You can\'t eat it."',
 ];
 const POTION_PRICE = 20;
-// ability points, for heroes who have come far enough
-const POINT_PRICE = 100, POINT_LEVEL = 20;
 let shopTab = 'buy', shopPick = null;
 function restockShop() {
   const [minT, maxT] = lootBand(guardiansBeaten(), 'shop');
@@ -896,7 +903,8 @@ function restockShop() {
   player.shop = { items, at: game.playT || 0 };
 }
 function openShop() {
-  if (!player.shop || (game.playT || 0) - player.shop.at > 480) restockShop();
+  // (alone, Tinsel only lays out what this hero can use)
+  if (!player.shop || (game.playT || 0) - player.shop.at > 480 || (!game.multiplayer && player.shop.items.some((id) => !fits(GEAR[id], player.path)))) restockShop();
   shopPick = null;
   $('shopGreet').textContent = 'Tinsel looks up from the counter. ' + SHOP_GREETS[Math.floor(Math.random() * SHOP_GREETS.length)];
   renderShop();
@@ -915,10 +923,8 @@ function renderShop() {
     list.appendChild(r);
   };
   const potionIco = () => { const c = document.createElement('canvas'); c.width = 12; c.height = 16; c.getContext('2d').drawImage(ITEMS.potion.art, 0, 0); return c; };
-  const starIco = () => { const s = art.caches.star, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); return c; };
   if (shopTab === 'buy') {
     row(potionIco(), 'Healing Potion', null, `${POTION_PRICE} cookies`, { potion: true }, shopPick && shopPick.potion);
-    row(starIco(), 'Ability Point', player.level >= POINT_LEVEL ? '#ffe066' : '#7a86a0', player.level >= POINT_LEVEL ? `${POINT_PRICE} cookies` : `Level ${POINT_LEVEL}`, { point: true }, shopPick && shopPick.point);
     player.shop.items.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `${priceOf(g)} cookies`, { id, i }, shopPick && shopPick.i === i && !shopPick.sell); });
     if (!player.shop.items.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Sold out! Tinsel restocks whenever you rest at a fire.</p>');
   } else {
@@ -931,14 +937,6 @@ function renderShop() {
   if (shopPick.potion) {
     info.innerHTML = `<h3>Healing Potion</h3><p>${ITEMS.potion.desc}</p><p>You have ${player.inv.potion || 0}.</p>`;
     btn(`Buy for ${POTION_PRICE}`, () => { if (player.cookies < POTION_PRICE) return; player.cookies -= POTION_PRICE; player.inv.potion = (player.inv.potion || 0) + 1; sfx('coin'); save(); renderShop(); }, player.cookies >= POTION_PRICE);
-    return;
-  }
-  if (shopPick.point) {
-    const open = player.level >= POINT_LEVEL;
-    info.innerHTML = `<h3>Ability Point</h3><p>A small bright star, folded in paper. One more point to spend on your snowflakes.</p><p>You have ${player.points} to spend.</p>`;
-    btn(`Buy for ${POINT_PRICE}`, () => { if (player.level < POINT_LEVEL || player.cookies < POINT_PRICE) return; player.cookies -= POINT_PRICE; player.points++; sfx('coin'); sfx('level', 0.4); refreshSkillUi(); save(); renderShop(); }, open && player.cookies >= POINT_PRICE);
-    if (!open) note(`Tinsel only trades these with travelers of level ${POINT_LEVEL} and up.`);
-    else if (player.cookies < POINT_PRICE) note(`You need ${POINT_PRICE - player.cookies} more cookies.`);
     return;
   }
   const g = GEAR[shopPick.id];
@@ -1807,6 +1805,7 @@ function update(dt) {
     const a = game.t * 0.05;
     game.cam.x = world.hub.x + Math.cos(a) * 380 - VW / 2;
     game.cam.y = world.hub.y + Math.sin(a) * 260 - VH / 2;
+    wilds.update(dt, game.cam.x + VW / 2, game.cam.y + VH / 2, []);
     handleMenuKeys();
     music('overworld');
     return;
@@ -1828,6 +1827,8 @@ function update(dt) {
   const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
   const pvp = game.pvp; if (pvp) pvp.before(dt);
+  LOOT.path = game.multiplayer && !pvp ? null : player.path; // alone, everything found or sold is something this hero can use
+  if (!pvp && !game.inCave) wilds.update(dt, player.x, player.y, [player, ...(mp ? [...mp.remotes.values()].map((r) => r.pl) : []), ...combat.enemies.filter((e) => !e.object && isFighting(e))]);
   player.update(dt, input, world, busy || !!pvp?.frozen(), combat);
   if (player.itemMsg) { ui.banner(player.itemMsg); player.itemMsg = null; }
   if (player.lastBlocked) {
@@ -1950,6 +1951,7 @@ function render() {
 
   const playing = game.state !== 'title';
   const list = world.visibleProps(cx, cy, VW, VH).map((p) => ({ y: p.flat ? -1e9 + p.y : p.y, p }));
+  if (!game.inCave && !game.pvp) for (const d of wilds.drawables(cx, cy, VW, VH)) list.push(d);
   if (playing) {
     if (!game.pvp?.hidden()) list.push({ y: player.y, who: player });
     if (game.pvp) for (const d of game.pvp.drawables(cx, cy, VW, VH)) list.push(d);

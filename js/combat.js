@@ -521,7 +521,8 @@ export class Combat {
         if (k.kind === 'star') { sfx('level', 0.7); this.events.push({ type: 'point' }); this.burst(k.x, k.y - 8, ['#ffe066', '#ffffff'], 20, 80); continue; }
         if (k.kind === 'item') { this.events.push({ type: 'gear', id: k.id, k }); continue; }
         // a cookie: a bite of health, and one more cookie for the wallet (to spend at the clearing)
-        const heal = Math.min(player.maxHp - player.hp, (12 - (this.ctier || 0)) * (1 + (player.pas ? player.pas('cookie') : 0))); // a corrupted world is less kind
+        const heal = Math.min(player.maxHp - player.hp, (12 - (this.ctier || 0)) * (1 + (player.pas ? player.pas('cookie') : 0)) * (player.has?.('feast') ? 3 : 1)); // a corrupted world is less kind
+        if (player.has?.('feast')) player.feastT = 6;
         player.hp += heal;
         const got = player.cookieBonus && Math.random() < player.cookieBonus() ? 2 : 1;
         player.cookies = (player.cookies || 0) + got;
