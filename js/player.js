@@ -180,6 +180,7 @@ export class Player {
       else if (this.buf[a] > 0) this.buf[a] -= dt;
     }
     if (this.avalancheT > 0) this.avalancheT -= dt;
+    if (this.graceT > 0) this.graceT -= dt;
     if (this.meltT > 0) this.meltT -= dt;
     // the Evil Snowman heals standing still; the Yeti's Lost Mittens keep it warm
     if (this.char === 'snowman' && !this.moving && !frozen) this.hp = Math.min(this.maxHp, this.hp + 2 * dt);

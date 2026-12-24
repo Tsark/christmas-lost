@@ -344,7 +344,7 @@ export class Combat {
         if (e.t <= 0) { e.t = 1.5 + Math.random() * 2.5; e.wx = e.hx + (Math.random() - 0.5) * 90; e.wy = e.hy + (Math.random() - 0.5) * 60; }
         const wx = e.wx - e.x, wy = e.wy - e.y, wl = Math.hypot(wx, wy);
         if (wl > 3) { mvx = (wx / wl) * spd * 0.35; mvy = (wy / wl) * spd * 0.35; }
-        if (!pl.dead && !pl.unseen && d < AGGRO) this.aggro(e.enc);
+        if (!pl.dead && !pl.unseen && !(pl.graceT > 0) && d < AGGRO) this.aggro(e.enc);
       } else if (e.state === 'chase') {
         if (pl.dead || (!e.minion && Math.hypot(e.x - e.hx, e.y - e.hy) > 560)) e.state = 'return';
         else if (T.ranged) {
@@ -394,7 +394,7 @@ export class Combat {
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * 0.5);
         if (hl < 8) e.state = 'idle';
         else { mvx = (hx / hl) * spd; mvy = (hy / hl) * spd; }
-        if (!pl.dead && d < 120) this.aggro(e.enc);
+        if (!pl.dead && !(pl.graceT > 0) && d < 120) this.aggro(e.enc);
       }
       for (const o of this.enemies) {
         if (o === e || o.dead) continue;

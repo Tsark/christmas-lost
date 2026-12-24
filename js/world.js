@@ -858,6 +858,10 @@ export function buildWorld() {
     }
   }
 
+  // a fire is a safe place: no group makes its home within sight of one (taken out last, so nothing else moves)
+  const FIRE_SAFE = 330, fires = interact.filter((i) => i.rest);
+  for (let i = encounters.length - 1; i >= 0; i--) if (!encounters[i].first && fires.some((f) => Math.hypot(f.x - encounters[i].x, f.y - encounters[i].y) < FIRE_SAFE)) encounters.splice(i, 1);
+
   /* ---------- caches and hidden presents (own random stream: nothing else moves) ---------- */
   const caches = [], presents = [];
   {

@@ -7,8 +7,8 @@ export function partyScale(partySize = 1) {
   const extra = Math.max(0, partySize - 1), h = MODE.hard;
   return {
     extraPerGroup: extra + (h ? 1 : 0), // one more elf per group for each extra player (and in Hard Winter)
-    enemyHp: (1 + 0.5 * extra) * (h ? 1.5 : 1),     // +50% elf health per extra player
-    enemyDmg: (1 + 0.25 * extra) * (h ? 1.3 : 1),   // +25% elf damage per extra player
+    enemyHp: (1 + 0.3 * extra) * (h ? 1.5 : 1),     // +30% elf health per extra player
+    enemyDmg: (1 + 0.1 * extra) * (h ? 1.3 : 1),    // +10% elf damage per extra player
     bossHp: (1 + 0.75 * extra) * (h ? 1.5 : 1),     // +75% boss health per extra player
     bossDmg: (1 + 0.1 * extra) * (h ? 1.3 : 1),     // +10% boss damage per extra player (more would kill in one blow)
   };
@@ -17,8 +17,8 @@ export function partyScale(partySize = 1) {
 /* Corruption. Each guardian that falls spreads Krampus' grief a little further: every foe in the
    world is re-tuned for the next chapter. Within a chapter foes stay put, so each level, skill and
    weapon makes Santa visibly stronger against them; when a guardian falls they jump to match the
-   next chapter. A Santa who out-levels the corruption by more than two levels pulls it up with him
-   (foes stay two levels behind), so grinding helps but never makes the game trivial. */
+   next chapter. A Santa who out-levels the corruption by more than two levels pulls it up with him,
+   but only about half as fast as he grows, so every level still leaves him stronger than before. */
 export const TIER_LEVEL = [1, 4, 6, 8, 10, 12, 14];
 // roadside foes at every stage (tuned by simulated fights, see tools/balance-sim.js)
 export const FOE = { hp: 3.2, dmg: 3.3, xp: 1.8 };
@@ -28,14 +28,17 @@ export function corruption(beaten, playerLevel) {
   const tier = Math.max(0, Math.min(6, beaten || 0));
   // each chapter's foes sit a level above where Santa is expected to arrive (a step up when it begins)
   const base = TIER_LEVEL[tier] + (tier ? 1 : 0);
-  const level = Math.max(base, (playerLevel || 1) - 2);
+  // levels beyond what this chapter expects: foes gain the square root of what the hero has gained since
+  // (+3 damage and +15 health a level), so they follow, and can never overtake him
+  const over = Math.max(0, (playerLevel || 1) - 2 - base), level = base + over / 2;
+  const grow = { hp: Math.sqrt(1 + (3 * over) / (10 + 3 * (base + 1))), dmg: Math.sqrt(1 + (15 * over) / (100 + 15 * (base + 1))) };
   return {
     tier, level,
-    hp: FOE.hp * hpAt(level) * (1 + 0.07 * tier), dmg: FOE.dmg * dmgAt(level) * (1 + 0.04 * tier), xp: FOE.xp * (1 + 0.15 * (level - 1)), rawHp: hpAt(level),
+    hp: FOE.hp * hpAt(base) * grow.hp * (1 + 0.07 * tier), dmg: FOE.dmg * dmgAt(base) * grow.dmg * (1 + 0.04 * tier), xp: FOE.xp * (1 + 0.15 * (level - 1)), rawHp: hpAt(base) * grow.hp,
     extra: tier >= 2 ? 1 : 0,                             // bigger groups
     elite: 0.05 * tier,                                   // chance each foe is a corrupted elite
     // a boss tuned for this chapter grows with a Santa who has out-levelled it
-    catchUp: level > base ? { hp: hpAt(level) / hpAt(base), dmg: dmgAt(level) / dmgAt(base) } : { hp: 1, dmg: 1 },
+    catchUp: grow,
   };
 }
 /* How corruption drives a boss: harder blows, a quicker pace, and creatures called in from the roads.

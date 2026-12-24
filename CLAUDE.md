@@ -126,8 +126,10 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - In multiplayer a spell is sent as `cast` and played on friends' screens as a ghost: all of the light, no damage.
   `aid` carries healing and songs to friends close by.
 - Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
-  chapter foes stay fixed so the player feels each level-up. Catch-up keeps foes two levels behind an
-  out-levelled player. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
+  chapter foes stay fixed so the player feels each level-up. A player more than two levels past what
+  the chapter expects pulls foes up only by the square root of their own growth, so a level-up always leaves the player
+  stronger (it once didn't: the owner noticed on 2026-12-23). Each extra player adds 30% foe health, 10% foe damage and one
+  foe per group. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
   stun fatigue, capped life-steal, loot rarity follows corruption, level-up = +3 damage, +15 health.
   Tuned with the balance bot: chapter starts cost about 30–55% health per group, ends about 15–20%.
 - Currency is cookies (they also heal). Heroes: Santa (two paths, chosen at level 2), the Elf and the
@@ -154,6 +156,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   host's world. If a change makes old and new versions unable to play together (a new world layout, new
   messages), raise the number in `PREFIX`. The game loop never stops on an error (it is logged), and runs on in
   a hidden tab while friends are connected.
+- Fires are safe: no group lives within 330 px of one (`FIRE_SAFE` in world.js). With foes close by, the fire still sets the
+  respawn point (no healing); healing needs a quiet moment. After a fall: 3 s untouchable, 4 s unnoticed, and alone, groups
+  beside the respawn point stay away until the player has left it (`game.haven`).
 - Movement must stay fluid (quick turns, buffered inputs, roll and dash chaining). The big "floating"
   foreground trees were removed on purpose; don't bring them back.
 

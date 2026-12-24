@@ -1313,11 +1313,16 @@ function updateFinale(dt) {
   if (f.stage === 'credits' && game.scene && game.scene.t > 9 && (input.pressed('start') || input.pressed('attack') || input.anyTap)) location.reload();
 }
 
+// with foes on your heels there is no time to sit down, but the fire is still yours to come back to
+function claimFire() {
+  game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
+  save(); sfx('coin'); ui.banner('Respawn set at this fire');
+}
 function rest(it) {
   player.hp = player.maxHp;
   restockShop(); // Tinsel has new things in
   game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
-  resetEncounters();
+  if (!combat.enemies.some(isFighting)) resetEncounters(); // (a friend may be fighting somewhere else)
   save();
   dialog.show(it.text.slice(0, 1).concat([`${HeroName()} rests by the fire. Health restored. Progress saved.`]));
 }
@@ -1329,6 +1334,7 @@ function resetEncounters() {
   for (const enc of world.encounters) enc.spawned = false;
 }
 
+const isFighting = (e) => !e.dead && !e.object && e.state !== 'idle' && e.state !== 'return';
 const RESPAWN_SECONDS = 120;
 const BAG_SIZE = 24;
 // how corrupted the world is: one step for each guardian beaten (see difficulty.js)
@@ -1341,7 +1347,11 @@ function manageEncounters() {
   const { scale, party, c: cor } = foeScale();
   combat.ctier = cor.tier;
   combat.now = game.playT;
+  // after a fall, groups that live right beside the spot you come back to keep away until you have left it
+  // (alone only: with friends about, they may be in the middle of a fight)
+  if (game.haven && (game.multiplayer || Math.hypot(game.haven.x - player.x, game.haven.y - player.y) > 620)) game.haven = null;
   for (const enc of world.encounters) {
+    if (game.haven && !enc.spawned && Math.hypot(enc.x - game.haven.x, enc.y - game.haven.y) < 330) continue;
     // only the lone first elf exists until Santa has seen the cave door
     const active = enc.first ? !game.flags.firstDone : !!game.flags.sawDoor;
     if (!active) continue;
@@ -1697,7 +1707,7 @@ function update(dt) {
     game.deadT += dt;
     if (game.deadT > 3 || (game.deadT > 1.2 && (input.pressed('start') || input.pressed('attack') || input.anyTap))) {
       $('death').classList.remove('on');
-      player.dead = false; player.hp = player.maxHp; player.invuln = 2;
+      player.dead = false; player.hp = player.maxHp; player.invuln = 3; player.graceT = 4; // time to get your bearings
       player.vx = player.vy = 0;
       resetEncounters();
       endBossFight();
@@ -1706,7 +1716,7 @@ function update(dt) {
         cave.door.state = 'open'; cave.door.grow = 0;
         spawnKrampus();
         game.finale = { stage: 'approach2' };
-      } else { player.x = game.checkpoint.x; player.y = game.checkpoint.y; }
+      } else { player.x = game.checkpoint.x; player.y = game.checkpoint.y; game.haven = { ...game.checkpoint }; }
       game.state = 'play';
     }
   }
@@ -1743,10 +1753,10 @@ function update(dt) {
 
   let near = null;
   if (!dialog.open && !player.dead) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present])) { near = it; break; }
-  const fighting = combat.enemies.some((e) => e.state !== 'idle' && e.state !== 'return');
-  ui.prompt(near ? (fighting && near.rest ? "Can't rest with enemies nearby" : input.touchMode ? `Tap \u270B to ${near.label}` : `[${shortKey('act')}] ${near.label}`) : '');
+  const fighting = combat.enemies.some((e) => isFighting(e) && Math.hypot(e.x - player.x, e.y - player.y) < 260);
+  ui.prompt(near ? (fighting && near.rest ? (input.touchMode ? 'Tap \u270B to set your respawn here' : `[${shortKey('act')}] Set respawn here`) : input.touchMode ? `Tap \u270B to ${near.label}` : `[${shortKey('act')}] ${near.label}`) : '');
   if (near && !dialog.open && !talking && !cine && input.pressed('act')) {
-    if (near.rest) { if (!fighting) rest(near); }
+    if (near.rest) { if (fighting) claimFire(); else rest(near); }
     else if (near.door) onDoor(near);
     else if (near.present) openPresent(near.present);
     else if (near.shop) openShop();
