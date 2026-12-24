@@ -127,9 +127,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   `aid` carries healing and songs to friends close by.
 - Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
   chapter foes stay fixed so the player feels each level-up. A player more than two levels past what
-  the chapter expects pulls foes up only by the square root of their own growth, so a level-up always leaves the player
-  stronger (it once didn't: the owner noticed on 2026-12-23). Each extra player adds 30% foe health, 10% foe damage and one
-  foe per group. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
+  the chapter expects pulls foes up by a share of their own growth (`FOLLOW`, 0.8), so a level-up always leaves the player
+  stronger. Each extra player adds 40% foe health, 18% foe damage and one foe per group. The owner played three versions of
+  this on 2026-12-23: full catch-up with +50%/+25% was too hard, `FOLLOW` 0.5 with +30%/+10% too easy; this is the middle. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
   stun fatigue, capped life-steal, loot rarity follows corruption, level-up = +3 damage, +15 health.
   Tuned with the balance bot: chapter starts cost about 30–55% health per group, ends about 15–20%.
 - Currency is cookies (they also heal). Heroes: Santa (two paths, chosen at level 2), the Elf and the

@@ -7,8 +7,8 @@ export function partyScale(partySize = 1) {
   const extra = Math.max(0, partySize - 1), h = MODE.hard;
   return {
     extraPerGroup: extra + (h ? 1 : 0), // one more elf per group for each extra player (and in Hard Winter)
-    enemyHp: (1 + 0.3 * extra) * (h ? 1.5 : 1),     // +30% elf health per extra player
-    enemyDmg: (1 + 0.1 * extra) * (h ? 1.3 : 1),    // +10% elf damage per extra player
+    enemyHp: (1 + 0.4 * extra) * (h ? 1.5 : 1),     // +40% elf health per extra player
+    enemyDmg: (1 + 0.18 * extra) * (h ? 1.3 : 1),   // +18% elf damage per extra player
     bossHp: (1 + 0.75 * extra) * (h ? 1.5 : 1),     // +75% boss health per extra player
     bossDmg: (1 + 0.1 * extra) * (h ? 1.3 : 1),     // +10% boss damage per extra player (more would kill in one blow)
   };
@@ -18,20 +18,21 @@ export function partyScale(partySize = 1) {
    world is re-tuned for the next chapter. Within a chapter foes stay put, so each level, skill and
    weapon makes Santa visibly stronger against them; when a guardian falls they jump to match the
    next chapter. A Santa who out-levels the corruption by more than two levels pulls it up with him,
-   but only about half as fast as he grows, so every level still leaves him stronger than before. */
+   but a little slower than he grows, so every level still leaves him stronger than before. */
 export const TIER_LEVEL = [1, 4, 6, 8, 10, 12, 14];
 // roadside foes at every stage (tuned by simulated fights, see tools/balance-sim.js)
 export const FOE = { hp: 3.2, dmg: 3.3, xp: 1.8 };
 export const hpAt = (L) => Math.pow(1.16, L - 1);   // foe health for a foe of level L
 export const dmgAt = (L) => 1 + 0.19 * (L - 1);     // foe damage
+const FOLLOW = 0.8;
 export function corruption(beaten, playerLevel) {
   const tier = Math.max(0, Math.min(6, beaten || 0));
   // each chapter's foes sit a level above where Santa is expected to arrive (a step up when it begins)
   const base = TIER_LEVEL[tier] + (tier ? 1 : 0);
-  // levels beyond what this chapter expects: foes gain the square root of what the hero has gained since
-  // (+3 damage and +15 health a level), so they follow, and can never overtake him
+  // levels beyond what this chapter expects: foes gain most of what the hero has gained since (+3 damage
+  // and +15 health a level; FOLLOW is the share, and must stay under 1), so they follow, and can never overtake him
   const over = Math.max(0, (playerLevel || 1) - 2 - base), level = base + over / 2;
-  const grow = { hp: Math.sqrt(1 + (3 * over) / (10 + 3 * (base + 1))), dmg: Math.sqrt(1 + (15 * over) / (100 + 15 * (base + 1))) };
+  const grow = { hp: (1 + (3 * over) / (10 + 3 * (base + 1))) ** FOLLOW, dmg: (1 + (15 * over) / (100 + 15 * (base + 1))) ** FOLLOW };
   return {
     tier, level,
     hp: FOE.hp * hpAt(base) * grow.hp * (1 + 0.07 * tier), dmg: FOE.dmg * dmgAt(base) * grow.dmg * (1 + 0.04 * tier), xp: FOE.xp * (1 + 0.15 * (level - 1)), rawHp: hpAt(base) * grow.hp,
