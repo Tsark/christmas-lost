@@ -125,11 +125,16 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - No single blow takes more than 85% of a hero's health (`hurt` in player.js).
 - In multiplayer a spell is sent as `cast` and played on friends' screens as a ghost: all of the light, no damage.
   `aid` carries healing and songs to friends close by.
+- Difficulty levels (`LEVELS` in difficulty.js): Easy, Medium (the tuned game; every bot measurement is at Medium), Hard, Insane,
+  Impossible, and Custom with six sliders (`DIALS`). Picked on the new character screen or under Esc > Difficulty, any time.
+  Saved as `flags.diff`, so in multiplayer the host's counts for everyone. `syncDifficulty` in main.js re-scales foes already
+  out there; a guardian keeps its numbers until the next try. Hard Winter multiplies on top.
+- Tinsel sells ability points (100 cookies each, any number) to heroes of level 20 and up.
 - Difficulty ("corruption"): each guardian beaten re-tunes every foe for the next chapter; within a
   chapter foes stay fixed so the player feels each level-up. A player more than two levels past what
-  the chapter expects pulls foes up by a share of their own growth (`FOLLOW`, 0.8), so a level-up always leaves the player
+  the chapter expects pulls foes up by a share of their own growth (the level's `follow`, 0.8 at Medium), so a level-up always leaves the player
   stronger. Each extra player adds 40% foe health, 18% foe damage and one foe per group. The owner played three versions of
-  this on 2026-12-23: full catch-up with +50%/+25% was too hard, `FOLLOW` 0.5 with +30%/+10% too easy; this is the middle. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
+  this on 2026-12-23: full catch-up with +50%/+25% was too hard, `follow` 0.5 with +30%/+10% too easy; this is the middle. Elites (shielded, swift, splitting, burning), armor reduces a share of damage,
   stun fatigue, capped life-steal, loot rarity follows corruption, level-up = +3 damage, +15 health.
   Tuned with the balance bot: chapter starts cost about 30–55% health per group, ends about 15–20%.
 - Currency is cookies (they also heal). Heroes: Santa (two paths, chosen at level 2), the Elf and the

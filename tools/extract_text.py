@@ -181,6 +181,7 @@ data += strings(J('intro.js'), [(r'^export const INTRO_LINES', 'Opening cutscene
 data += strings(J('mobs.js'), [(r'^export const MOB_TYPES', 'Creatures on the roads (names)'), (r'^// which creature', '-')])
 data += strings(J('caches.js'), [(r'^export const CACHE_KINDS', 'Caches and presents'), (r'^// three looks', '-')])
 data += strings(J('heroes.js'), [(r'^export const HEROES', 'Heroes (character select)'), (r'^export const HERO_ORDER', '-')])
+data += strings(J('difficulty.js'), [(r'^export const LEVELS', 'Difficulty levels'), (r'^// a saved choice', '-')])
 data += strings(J('gear.js'), [(r'^export const RARITY', 'Weapons and armor'), (r'^// \[id, name', 'Weapons and armor'), (r'^export const GEAR', '-')])
 data += strings(J('items.js'), [(r'^export const ITEMS', 'Items'), (r'^export function buildItemArt', '-')])
 data += strings(J('player.js'), [(r'useItem\(id, combat\)', 'Items'), (r'// returns a message when the slot', '-')])

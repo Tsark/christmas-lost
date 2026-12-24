@@ -11,7 +11,7 @@ import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
 import { settings, ACTIONS, keyName, shortKey } from './settings.js';
 import { MapView } from './mapview.js';
-import { partyScale, MODE, corruption, lootBand, TIER_LEVEL, bossRage } from './difficulty.js';
+import { partyScale, MODE, corruption, lootBand, TIER_LEVEL, bossRage, LEVELS, DIALS, levelOf, setLevel } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
@@ -332,7 +332,7 @@ function startGame(cont, hero = 'santa', name = '') {
   }
   if (s) applySave(s);
   // Krampus is the harder replay: his world is a Hard Winter
-  else game.flags = { ...(game.flags || {}), hard: player.char === 'krampus' };
+  else game.flags = { ...(game.flags || {}), hard: player.char === 'krampus', diff: newDiff };
   MODE.hard = !!game.flags.hard;
   refreshSkillUi();
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
@@ -409,7 +409,7 @@ function aboutChar(c) {
   if (!s) return [hero, 'About to set out'];
   const beat = Object.keys(s.flags?.beat || {}).filter((k) => !SECRET_IDS.includes(k)).length;
   const path = c.char === 'santa' && s.p?.path ? `, ${POOL_NAMES[s.p.path]}` : '';
-  return [`${hero}${path}`, `Level ${s.p?.level || 1}  \u00B7  ${s.flags?.won ? 'Found the letters' : `${beat} of 6 keys`}`];
+  return [`${hero}${path}`, `Level ${s.p?.level || 1}  \u00B7  ${levelOf(s.flags?.diff).name}  \u00B7  ${s.flags?.won ? 'Found the letters' : `${beat} of 6 keys`}`];
 }
 function openRoster() {
   const box = $('rosterList'), playing = game.state !== 'title'; box.innerHTML = '';
@@ -467,7 +467,8 @@ function portrait(id, suit = null) {
   return c;
 }
 function openCharSelect(fresh) {
-  if (fresh) $('charName').value = '';
+  if (fresh) { $('charName').value = ''; newDiff = { id: 'medium' }; }
+  $('charDiff').textContent = `Difficulty: ${levelOf(newDiff).name}`;
   const grid = $('charGrid'); grid.innerHTML = '';
   for (const id of HERO_ORDER) {
     const h = HEROES[id], b = document.createElement('div');
@@ -492,10 +493,10 @@ $('btnLoad').addEventListener('click', () => startGame(true));
 $('btnOptions').addEventListener('click', () => openOptions());
 
 /* ---------------------------------------------------------------- Pause, options, map */
-const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false, roster: false };
-const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel', roster: 'roster' };
+const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false, roster: false, diff: false };
+const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel', roster: 'roster', diff: 'diffov' };
 function syncPause() {
-  game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv || overlays.roster);
+  game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv || overlays.roster || overlays.diff);
 }
 function showOverlay(name, on) {
   overlays[name] = on;
@@ -512,6 +513,7 @@ const pauseMenu = {
     $('pauseNote').textContent = game.multiplayer ? 'The world keeps moving in multiplayer!' : 'The game is paused.';
     $('mpStatus').textContent = mp ? mp.status() : '';
     $('pauseTitle').textContent = game.multiplayer ? 'Menu' : 'Paused';
+    document.querySelector('[data-pause="diff"]').textContent = `Difficulty: ${levelOf(game.flags.diff).name}`;
     document.body.classList.toggle('mp', !!(mp && mp.net.active));
     showOverlay('pause', true);
     document.querySelector('[data-pause="resume"]').focus();
@@ -527,6 +529,7 @@ for (const b of document.querySelectorAll('[data-pause]')) {
     else if (a === 'inv') { pauseMenu.close(); openInventory(); }
     else if (a === 'abilities') { pauseMenu.close(); menu.show(); }
     else if (a === 'options') openOptions();
+    else if (a === 'diff') openDiff();
     else if (a === 'chars') { saveHere(); openRoster(); }
     else if (a === 'quit') { saveHere(); if (mp && mp.net.active) mp.leave(); setTimeout(() => location.reload(), 150); }
     else if (a === 'mphost') openMp('host');
@@ -534,6 +537,56 @@ for (const b of document.querySelectorAll('[data-pause]')) {
     else if (a === 'mpshow') openMp('show');
     else if (a === 'mpleave') confirmBox(mp.isGuest() ? 'Leave this world? Your Santa keeps everything earned here and goes back to your own game.' : 'Stop hosting? Everyone in your world will be sent back to their own games.', () => { mp.leave(); pauseMenu.close(); ui.banner('Left multiplayer'); });
   });
+}
+
+/* ---------------------------------------------------------------- Difficulty */
+// A choice made for a new character waits in newDiff; in a game it lives in game.flags.diff, so it is saved
+// with that world and reaches friends with the rest of the host's flags.
+let newDiff = { id: 'medium' };
+const DIFF_COLORS = { easy: '#7dd68a', medium: '#8fc7f0', hard: '#ffd36b', insane: '#ff9a4c', impossible: '#ff6a6a', custom: '#c9a8ff' };
+const diffNow = () => (game.state === 'title' ? newDiff : game.flags.diff) || { id: 'medium' };
+function setDiff(d) { if (game.state === 'title') newDiff = d; else { game.flags.diff = d; syncDifficulty(); } renderDiff(); }
+function openDiff() { renderDiff(); showOverlay('diff', true); }
+function closeDiff() {
+  showOverlay('diff', false);
+  if (game.state === 'title') { $('charDiff').textContent = `Difficulty: ${levelOf(newDiff).name}`; return; }
+  document.querySelector('[data-pause="diff"]').textContent = `Difficulty: ${levelOf(game.flags.diff).name}`;
+  save();
+}
+function renderDiff() {
+  const d = diffNow(), L = levelOf(d), guest = !!(mp && mp.isGuest()), row = $('diffRow'), dials = $('diffDials'); row.innerHTML = '';
+  for (const id in LEVELS) {
+    const b = document.createElement('button'); b.className = 'pbtn ghost' + (id === L.id ? ' on' : ''); b.textContent = LEVELS[id].name; b.style.setProperty('--dc', DIFF_COLORS[id]); b.dataset.diff = id; b.disabled = guest && id !== L.id;
+    // Custom starts from whatever was chosen before it, and remembers its own numbers after that
+    b.addEventListener('click', () => setDiff({ ...diffNow(), id, custom: d.custom || (id === 'custom' ? Object.fromEntries(DIALS.map(([k]) => [k, L[k]])) : undefined) }));
+    row.appendChild(b);
+  }
+  $('diffText').textContent = L.text;
+  dials.innerHTML = ''; dials.classList.toggle('off', L.id !== 'custom');
+  for (const [k, label, lo, hi, step, say] of DIALS) {
+    const n = document.createElement('label'), i = document.createElement('input'), v = document.createElement('b');
+    n.textContent = label; n.htmlFor = i.id = 'dial-' + k; i.type = 'range'; i.min = lo; i.max = hi; i.step = step; i.value = L[k]; i.disabled = guest || L.id !== 'custom'; v.textContent = say(L[k]);
+    i.addEventListener('input', () => { const c = { ...levelOf(diffNow()) }; c[k] = +i.value; v.textContent = say(+i.value); const nd = { id: 'custom', custom: Object.fromEntries(DIALS.map(([q]) => [q, c[q]])) }; if (game.state === 'title') newDiff = nd; else { game.flags.diff = nd; syncDifficulty(); } });
+    dials.append(n, i, v);
+  }
+  $('diffNote').textContent = guest ? 'The host chooses the difficulty of this world.' : game.bossFight ? 'This guardian stays as it is. The change counts from the next try.' : game.state === 'title' ? 'You can change this at any time.' : 'Changes count right away. Extra foes join as groups come back.';
+}
+$('charDiff').addEventListener('click', () => openDiff());
+$('diffDone').addEventListener('click', () => closeDiff());
+// put the world's difficulty into effect; foes already out there change with it
+let diffIn = '';
+function syncDifficulty() {
+  const j = JSON.stringify(game.flags.diff || null);
+  if (j === diffIn) return;
+  const of = () => { const c = corruption(guardiansBeaten(), player.level), p = partyScale(game.partySize); return [c.hp * p.enemyHp, c.dmg * p.enemyDmg]; };
+  const first = diffIn === '', a = of(), L = setLevel(game.flags.diff), b = of(); diffIn = j;
+  for (const e of combat.enemies) if (e.enc && !e.boss && !e.object) {
+    // (exact values are kept beside the rounded ones, so moving a slider back and forth doesn't wear them away)
+    const part = e.hp / e.maxHp, near = (x, y) => x !== undefined && Math.abs(x - y) <= 1;
+    e.hpF = (near(e.hpF, e.maxHp) ? e.hpF : e.maxHp) * (b[0] / a[0]); e.dmgF = (near(e.dmgF, e.dmg) ? e.dmgF : e.dmg) * (b[1] / a[1]);
+    e.maxHp = Math.max(1, Math.round(e.hpF)); e.hp = Math.max(1, part * e.maxHp); e.dmg = Math.max(1, Math.round(e.dmgF));
+  }
+  if (!first && mp && mp.isGuest()) ui.banner(`Difficulty: ${L.name}`);
 }
 
 /* ---------------------------------------------------------------- Multiplayer window */
@@ -736,6 +789,8 @@ const SHOP_GREETS = [
   '"I don\'t take gold. Never have. You can\'t eat it."',
 ];
 const POTION_PRICE = 20;
+// ability points, for heroes who have come far enough
+const POINT_PRICE = 100, POINT_LEVEL = 20;
 let shopTab = 'buy', shopPick = null;
 function restockShop() {
   const [minT, maxT] = lootBand(guardiansBeaten(), 'shop');
@@ -768,9 +823,11 @@ function renderShop() {
     list.appendChild(r);
   };
   const potionIco = () => { const c = document.createElement('canvas'); c.width = 12; c.height = 16; c.getContext('2d').drawImage(ITEMS.potion.art, 0, 0); return c; };
+  const starIco = () => { const s = art.caches.star, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0); return c; };
   if (shopTab === 'buy') {
     row(potionIco(), 'Healing Potion', null, `${POTION_PRICE} cookies`, { potion: true }, shopPick && shopPick.potion);
-    player.shop.items.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `${priceOf(g)} cookies`, { id, i }, shopPick && shopPick.i === i && !shopPick.potion); });
+    row(starIco(), 'Ability Point', player.level >= POINT_LEVEL ? '#ffe066' : '#7a86a0', player.level >= POINT_LEVEL ? `${POINT_PRICE} cookies` : `Level ${POINT_LEVEL}`, { point: true }, shopPick && shopPick.point);
+    player.shop.items.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `${priceOf(g)} cookies`, { id, i }, shopPick && shopPick.i === i && !shopPick.sell); });
     if (!player.shop.items.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Sold out! Tinsel restocks whenever you rest at a fire.</p>');
   } else {
     player.bag.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `+${sellPrice(g)}`, { id, i, sell: true }, shopPick && shopPick.sell && shopPick.i === i); });
@@ -782,6 +839,14 @@ function renderShop() {
   if (shopPick.potion) {
     info.innerHTML = `<h3>Healing Potion</h3><p>${ITEMS.potion.desc}</p><p>You have ${player.inv.potion || 0}.</p>`;
     btn(`Buy for ${POTION_PRICE}`, () => { if (player.cookies < POTION_PRICE) return; player.cookies -= POTION_PRICE; player.inv.potion = (player.inv.potion || 0) + 1; sfx('coin'); save(); renderShop(); }, player.cookies >= POTION_PRICE);
+    return;
+  }
+  if (shopPick.point) {
+    const open = player.level >= POINT_LEVEL;
+    info.innerHTML = `<h3>Ability Point</h3><p>A small bright star, folded in paper. One more point to spend on your snowflakes.</p><p>You have ${player.points} to spend.</p>`;
+    btn(`Buy for ${POINT_PRICE}`, () => { if (player.level < POINT_LEVEL || player.cookies < POINT_PRICE) return; player.cookies -= POINT_PRICE; player.points++; sfx('coin'); sfx('level', 0.4); refreshSkillUi(); save(); renderShop(); }, open && player.cookies >= POINT_PRICE);
+    if (!open) note(`Tinsel only trades these with travelers of level ${POINT_LEVEL} and up.`);
+    else if (player.cookies < POINT_PRICE) note(`You need ${POINT_PRICE - player.cookies} more cookies.`);
     return;
   }
   const g = GEAR[shopPick.id];
@@ -1075,6 +1140,7 @@ function handleMenuKeys() {
   }
   if (input.pressed('pause') || input.pressed('back')) {
     if (overlays.confirm) showOverlay('confirm', false);
+    else if (overlays.diff) closeDiff();
     else if (overlays.roster) showOverlay('roster', false);
     else if (overlays.charsel) showOverlay('charsel', false);
     else if (overlays.mp) showOverlay('mp', false);
@@ -1087,7 +1153,7 @@ function handleMenuKeys() {
     else if (game.state === 'play' && !dialog.open) pauseMenu.open();
     return;
   }
-  if (game.state === 'title' || overlays.options || overlays.pause || overlays.confirm || overlays.roster) return;
+  if (game.state === 'title' || overlays.options || overlays.pause || overlays.confirm || overlays.roster || overlays.diff) return;
   if (menu.open && sky.on && input.pressed('act')) { sky.enter(); return; }
   if (input.pressed('inv')) { if (overlays.inv) showOverlay('inv', false); else if (!menu.open && !overlays.map) openInventory(); return; }
   if (overlays.inv) return;
@@ -1340,6 +1406,7 @@ const BAG_SIZE = 24;
 // how corrupted the world is: one step for each guardian beaten (see difficulty.js)
 function guardiansBeaten() { return BOSS_IDS.filter((id) => game.flags.defeated?.[id]).length; }
 function foeScale() {
+  syncDifficulty();
   const c = corruption(guardiansBeaten(), player.level), p = partyScale(game.partySize);
   return { c, scale: { hp: c.hp, dmg: c.dmg, xp: c.xp, tier: c.tier, elite: c.elite }, party: { ...p, extraPerGroup: p.extraPerGroup + c.extra } };
 }

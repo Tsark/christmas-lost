@@ -13,7 +13,7 @@
 
 const LIB = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
 // (raise the number when old and new versions of the game can no longer play together)
-const PREFIX = 'christmaslost-v5-';
+const PREFIX = 'christmaslost-v6-';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I to mix up
 const ICE = [
   { urls: 'stun:stun.l.google.com:19302' },

@@ -116,6 +116,7 @@
           <button class="pbtn ghost" data-pause="inv">Inventory</button>
           <button class="pbtn ghost" data-pause="map">Map</button>
           <button class="pbtn ghost" data-pause="abilities">Abilities</button>
+          <button class="pbtn ghost" data-pause="diff">Difficulty</button>
           <button class="pbtn ghost" data-pause="chars">Switch Character</button>
           <button class="pbtn ghost" data-pause="options">Options / Keybinds</button>
           <button class="pbtn ghost" data-fs="toggle" hidden>Full Screen</button>
@@ -138,7 +139,7 @@
         <div id="charGrid" class="char-grid"></div>
         <div id="charInfo" class="char-info"></div>
         <label class="mp-label char-name">Name <input id="charName" maxlength="14" autocomplete="off" spellcheck="false"></label>
-        <div class="col-btns row"><button class="pbtn" id="charGo">Begin</button><button class="pbtn ghost" id="charBack">Back</button></div>
+        <div class="col-btns row"><button class="pbtn ghost" id="charDiff"></button><button class="pbtn" id="charGo">Begin</button><button class="pbtn ghost" id="charBack">Back</button></div>
       </div>
     </div>
 
@@ -148,6 +149,17 @@
         <p class="sub2">Each has a game of their own. Switch whenever you like: nobody's progress is lost.</p>
         <div id="rosterList" class="ros-list"></div>
         <div class="col-btns row"><button class="pbtn" id="rosterNew">New Character</button><button class="pbtn ghost" id="rosterBack">Back</button></div>
+      </div>
+    </div>
+
+    <div id="diffov" class="overlay">
+      <div class="panel diff-panel">
+        <h2>Difficulty</h2>
+        <div id="diffRow" class="diff-row"></div>
+        <p id="diffText" class="sub2"></p>
+        <div id="diffDials" class="diff-dials"></div>
+        <p id="diffNote" class="sub2"></p>
+        <div class="col-btns row"><button class="pbtn" id="diffDone">Done</button></div>
       </div>
     </div>
 
