@@ -173,7 +173,7 @@ export function sledGame(S) {
       else if (m.k === 'hb' && S.host()) bots[m.b | 0]?.ride.hurt({ s: +m.s || 0, w: +m.w || 0, kx: +m.kx || 0, ky: +m.ky || 0 });
       else if (m.k === 'ball' && m.id === g.host) { const b = bots[m.b | 0], to = racers().find((q) => q.id === m.to2); if (b && to) ball(b, to); }
     },
-    camera: () => ({ x: ride.x + 100 + ride.sp * 0.2, y: ride.y + 14 + (K.mid(ride.x + 200) - K.mid(ride.x)) * 0.62 }),
+    camera: () => ({ x: ride.x + Math.min(100 + ride.sp * 0.2, H.size()[0] / 2 - 40), y: ride.y + 14 + (K.mid(ride.x + 200) - K.mid(ride.x)) * 0.62 }),
     drawables(cx, cy, W, h) {
       const out = [], T = K.things; for (let i = max(0, ride.i - 4); i < T.length && T[i].x < cx + W + 60; i++) {
         const q = T[i]; if (q.x < cx - 60 || q.y < cy - 40 || q.y > cy + h + 40) continue; const had = ride.had.has(q.id);
@@ -187,7 +187,7 @@ export function sledGame(S) {
     },
     drawOver(ctx, cx, cy, t, text) { for (const b of bots) text(ctx, b.name, round(b.ride.x - cx), round(b.ride.y - cy - 48 - b.ride.z), '#dfe9f8'); },
     hud(ctx, W, h, l, text, huge) {
-      const t = S.time(), list = standing(), n = list.findIndex((q) => q.me) + 1; if (t < 0) { const k = Math.ceil(-t); if (k <= 3) huge(String(k), h * 0.3, '#ffd36b', 32); else huge('Sled Race', h * 0.3, '#d8ecff', 16); text(ctx, H.touch() ? 'Lean to steer. Dash is speed, roll is a hop' : 'Up and down steer. Dash is speed, roll is a hop', W / 2, h * 0.3 + 44, '#dfe9f8'); }
+      const t = S.time(), list = standing(), n = list.findIndex((q) => q.me) + 1; if (t < 0) { const k = Math.ceil(-t); if (k <= 3) huge(String(k), h * 0.3, '#ffd36b', 32); else huge('Sled Race', h * 0.3, '#d8ecff', 16); text(ctx, H.touch() ? 'Lean up or down to steer' : 'Up and down to steer', W / 2, h * 0.3 + 44, '#dfe9f8'); text(ctx, 'Dash is speed', W / 2, h * 0.3 + 56, '#dfe9f8'); text(ctx, 'Roll is a hop', W / 2, h * 0.3 + 68, '#dfe9f8'); }
       const x0 = round(W / 2 - 80), u = (x) => clamp((x - START_X) / (K.FIN - START_X), 0, 1); ctx.fillStyle = '#120c14'; ctx.fillRect(x0 - 1, 25, 162, 5); ctx.fillStyle = '#4a5f8a'; ctx.fillRect(x0, 26, 160, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x0 + 159, 22, 2, 10); for (const q of list.slice().reverse()) { ctx.fillStyle = q.me ? '#ffffff' : '#120c14'; ctx.fillRect(x0 + round(160 * u(pos(q))) - 3, 23, 7, 9); ctx.fillStyle = q.color; ctx.fillRect(x0 + round(160 * u(pos(q))) - 2, 24, 5, 7); }
       if (t >= 0) { ctx.textAlign = 'left'; ctx.font = '16px "Press Start 2P", monospace'; const s = ['', '1st', '2nd', '3rd', '4th'][n], c = ['', '#ffd36b', '#dfe9f8', '#e0a070', '#9fb0c8'][n]; ctx.fillStyle = '#000000'; ctx.fillText(s, 9 + l, h - 33); ctx.fillStyle = c; ctx.fillText(s, 8 + l, h - 34); ctx.font = '8px "Press Start 2P", monospace'; const tm = done.get(S.X.id()) ?? t; text(ctx, `${floor(tm / 60)}:${(tm % 60).toFixed(1).padStart(4, '0')}`, W / 2, 36, '#bcd0ec'); }
       if (ride.boost > 0) for (let i = 0; i < 16; i++) { const y = (i * 53 + floor(now() / 7) * 3) % h, x = W - ((i * 97 + floor(now() / 2)) % (W + 60)); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(round(x), round(y + (x - W / 2) * 0.33), 22, 1); }
