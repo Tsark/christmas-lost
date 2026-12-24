@@ -3,3 +3,5 @@
 *.pdf
 __pycache__/
 Claude outputs/
+.wrangler/
+node_modules/

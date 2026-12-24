@@ -92,8 +92,8 @@ export class Combat {
     let best = null, bd = range;
     for (const e of this.enemies) {
       if (e.dead) continue;
-      if (e.untargetable || e.object) continue; // auto-aim never picks a cache
-      const d = bodyDist(e, x, y);
+      if (e.untargetable || e.object || e.cloaked) continue; // auto-aim never picks a cache
+      const d = bodyDist(e, x, y) + (e.pet ? 45 : 0); // (in PvP: the player rather than their wolf)
       if (d < bd) { bd = d; best = { x: e.x, y: bodyY(e) + 8, e }; }
     }
     return best;

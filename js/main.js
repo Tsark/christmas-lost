@@ -26,6 +26,10 @@ import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
 import { createMultiplayer } from './mp.js';
 import { createRoster } from './roster.js';
+import { createPvp } from './pvp.js';
+import { recordOf } from './pvpnet.js';
+import { pvpOf } from './ranks.js';
+import { emblem, metal } from './emblems.js';
 import { HEROES, HERO_ORDER, buildHeroArt, buildFriendArt, peterPortrait, makeToySoldier } from './heroes.js';
 import { traitsKill } from './traits.js';
 import { GEAR, RARITY, SLOT_NAMES, SPECIALS, ACTIVES, buildGearArt, rollItem, statLines, fits, priceOf, sellPrice, gearStats } from './gear.js';
@@ -77,6 +81,7 @@ const game = {
   flags: {}, checkpoint: null, deadT: 0, paused: false,
   // multiplayer groundwork: party size drives difficulty; menus don't pause the world in multiplayer
   multiplayer: false, partySize: 1,
+  pvp: null, // while in the lobby or an arena (pvp.js)
 };
 
 function init() {
@@ -110,7 +115,7 @@ function init() {
     enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
-  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h) };
+  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h), get pvp() { return game.pvp; }, input };
   game.state = 'title';
   $('loading').remove();
   try { localStorage.removeItem('christmas-lost-save-v1'); } catch { /* ignore */ }
@@ -126,6 +131,8 @@ setTimeout(init, 30);
 const roster = createRoster({ nameOf: (c) => (HEROES[c] || HEROES.santa).name, firstName: () => settings.name });
 const loadSave = () => roster.load();
 function save() {
+  // in the PvP lobby only what was learned, chosen or worn is kept: the story's save stays exactly as it was
+  if (game.pvp) { const old = roster.load(); if (old) roster.write(game.pvp.saveFor(old, player)); return; }
   const s = {
     worldVer: WORLD_VER, checkpoint: game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
     p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, flakes: player.flakes, slots: player.slots,
@@ -133,6 +140,26 @@ function save() {
   };
   const out = mp ? mp.saveFor(s) : s;
   roster.write(out);
+}
+// the hero of a saved game: stats, abilities, gear and bag. True if their points were handed back (a save from before the snowflakes)
+function dressHero(pl, s) {
+  let refunded = false;
+  // own stats first (gear is put on afterwards, on top of them)
+  pl.gear = { weapon: null, hat: null, robe: null, boots: null };
+  pl.slots = [null, null, null, null, null]; pl.flakes = {};
+  const sp = { ...(s.p || {}) };
+  if (!sp.flakes) { // from before the snowflakes: every point comes back, at the new rate
+    const had = (sp.points || 0) + Object.values(sp.ranks || {}).reduce((n, r) => n + r, 0), lv = sp.level || 1;
+    sp.points = POINTS_PER_LEVEL * (lv - 1) + Math.max(0, had - 2 * (lv - 1)); sp.flakes = {}; sp.slots = [null, null, null, null, null];
+    refunded = lv > 1;
+  }
+  delete sp.ranks; const { flakes, slots, ...rest } = sp;
+  Object.assign(pl, { ...rest, gear: undefined });
+  pl.flakes = Object.fromEntries(Object.entries(flakes).filter(([id]) => AB[id])); pl.slots = [0, 1, 2, 3, 4].map((i) => (slots && AB[slots[i]] ? slots[i] : null)); pl.uses = {}; pl.touchKit();
+  pl.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
+  if (!Array.isArray(pl.bag)) pl.bag = [];
+  pl._b.speed = (HEROES[pl.char] || HEROES.santa).stats.speed; // (not in the save: every hero has a pace of their own)
+  return refunded;
 }
 function applySave(s) {
   game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start };
@@ -144,20 +171,7 @@ function applySave(s) {
     const c = game.checkpoint, blocked = (x, y) => world.hitBox(x, y, 6, 4) || world.isIce(x, y);
     for (let k = 0; k < 400 && blocked(c.x, c.y); k++) { const a = k * 2.4, r = 6 + k * 2, x = Math.round(game.checkpoint.x + Math.cos(a) * r), y = Math.round(game.checkpoint.y + Math.sin(a) * r); if (!blocked(x, y)) { game.checkpoint = { x, y }; break; } }
   }
-  // own stats first (gear is put on afterwards, on top of them)
-  player.gear = { weapon: null, hat: null, robe: null, boots: null };
-  player.slots = [null, null, null, null, null]; player.flakes = {};
-  const sp = { ...(s.p || {}) };
-  if (!sp.flakes) { // from before the snowflakes: every point comes back, at the new rate
-    const had = (sp.points || 0) + Object.values(sp.ranks || {}).reduce((n, r) => n + r, 0), lv = sp.level || 1;
-    sp.points = POINTS_PER_LEVEL * (lv - 1) + Math.max(0, had - 2 * (lv - 1)); sp.flakes = {}; sp.slots = [null, null, null, null, null];
-    game.refunded = lv > 1;
-  }
-  delete sp.ranks; const { flakes, slots, ...rest } = sp;
-  Object.assign(player, { ...rest, gear: undefined });
-  player.flakes = Object.fromEntries(Object.entries(flakes).filter(([id]) => AB[id])); player.slots = [0, 1, 2, 3, 4].map((i) => (slots && AB[slots[i]] ? slots[i] : null)); player.uses = {}; player.touchKit();
-  player.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
-  if (!Array.isArray(player.bag)) player.bag = [];
+  if (dressHero(player, s)) game.refunded = true;
   if (!HEROES[player.char] || (HEROES[player.char].locked && !profile[HEROES[player.char].locked])) player.char = 'santa';
   player.cookies = player.cookies || 0;
   // guardian rewards are personal now (each player in a party earns their own)
@@ -183,6 +197,7 @@ const ui = {
 };
 
 function objective() {
+  if (game.pvp) return game.pvp.objective();
   if (!game.flags.firstDone) return 'Follow the claw tracks';
   if (!player.path) return `Open the ability menu (${input.touchMode ? 'tap i' : shortKey('menu')})`;
   if (!game.flags.sawDoor) return 'Follow the claw tracks to the ice cave';
@@ -251,6 +266,7 @@ const menu = {
   toggle() { if (this.open) this.close(); else this.show(); },
   show() {
     if (dialog.open || game.state !== 'play') return;
+    if (game.pvp?.inMatch()) { ui.banner('Abilities are set until the match is over'); return; }
     if (player.level < 2) {
       dialog.show(['You must level up to level 2 before you can learn abilities.']);
       return;
@@ -266,12 +282,13 @@ const menu = {
   },
 };
 const slotAct = (i) => 'a' + (i + 1);
+let subject = null; // { id, pl }: whose abilities are open on the PvP screen
 const sky = createSkyMenu({
-  player: () => player, touch: () => input.touchMode, sfx, keyName: (i) => (input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))),
-  swapWhy: () => (game.bossFight ? 'Not during a guardian fight: your choices are set until it is over.' : null),
-  changed: () => { refreshSkillUi(); save(); }, close: () => menu.close(), confirm: (text, yes) => confirmBox(text, yes),
-  heroSprite: () => { const h = player.char !== 'santa' && art.heroes[player.char]; return (h || art.suits[player.path || 'classic']).set.down[1]; },
-  title: () => HeroName(),
+  player: () => (subject ? subject.pl : player), touch: () => input.touchMode, sfx, keyName: (i) => (input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))),
+  swapWhy: () => (subject ? null : game.pvp?.inMatch() ? 'Not during a match: your choices are set until it is over.' : game.bossFight ? 'Not during a guardian fight: your choices are set until it is over.' : null),
+  changed: () => { if (subject) { keepSubject(); return; } refreshSkillUi(); save(); }, close: () => (subject ? closeSubject() : menu.close()), confirm: (text, yes) => confirmBox(text, yes),
+  heroSprite: () => { const p = subject ? subject.pl : player, h = p.char !== 'santa' && art.heroes[p.char]; return (h || art.suits[p.path || 'classic']).set.down[1]; },
+  title: () => (subject ? subject.name : HeroName()),
 });
 // what the stats panels call things
 function dressPlayer() { player.slotName = (i) => (input.touchMode ? String(i + 1) : shortKey(slotAct(i))); player.passiveName = (id) => AB[id].name; }
@@ -398,6 +415,7 @@ function travel(to) {
 function arrive() {
   let to = null; try { to = sessionStorage.getItem(GO_KEY); sessionStorage.removeItem(GO_KEY); } catch { /* ignore */ }
   if (to === 'new') openCharSelect(true);
+  else if (to === 'pvp') openPvp();
   else if (to && to.startsWith('play:') && roster.find(to.slice(5))) {
     startGame(true);
     // (a browser only allows full screen after a touch, so the first one brings it back)
@@ -492,11 +510,79 @@ $('charBack').addEventListener('click', () => showOverlay('charsel', false));
 $('btnLoad').addEventListener('click', () => startGame(true));
 $('btnOptions').addEventListener('click', () => openOptions());
 
+
+/* ---------------------------------------------------------------- PvP and Mini Games */
+// The screen before the lobby: every character with their level, and (once one is picked) their stats, gear and selected
+// abilities, the ability menu, and the way in. Nothing here plays their story; only abilities bought here are saved.
+let pvpPick = null, pvpBusy = false, pvpWhy = '';
+const pvpHero = (c) => { const s = roster.load(c.id); if (!s) return null; const pl = new Player(0, 0, art); dressHero(pl, s); pl.boons = { ...(s.flags?.beat || {}) }; pl.slotName = player.slotName; pl.passiveName = player.passiveName; pl.hp = pl.maxHp; return pl; };
+const pvpBar = (c) => { const p = !c ? 'They have not set out yet. Play the start of their story first.' : c.level < 2 || !c.path ? 'They need to reach level 2 in the story and choose their path first.' : ''; return p; };
+function openPvp() {
+  const list = roster.all(); pvpWhy = ''; if (!list.some((c) => c.id === pvpPick)) pvpPick = (list.find((c) => c.id === roster.cur) || list[0])?.id || null;
+  renderPvp(); showOverlay('pvp', true);
+}
+function closePvp() { if (pvpBusy) return; showOverlay('pvp', false); }
+function renderPvp() {
+  const box = $('pvpList'), list = roster.all(), top = box.scrollTop; box.innerHTML = '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  if (!list.length) box.appendChild(el('p', 'sub2', 'No characters yet. Start a game first: everybody here comes from the story.'));
+  for (const c of list) {
+    const pl = pvpHero(c), open = c.id === pvpPick, rec = recordOf(c.id), rank = pvpOf(rec.points), card = el('div', 'pv' + (open ? ' open' : '')), head = el('button', 'pv-head');
+    head.setAttribute('aria-expanded', open); head.appendChild(portrait(c.char, c.char === 'santa' ? pl?.path : null));
+    const t = el('div', 'pv-t'); t.appendChild(el('div', 'ros-n', c.name)); t.appendChild(el('div', '', `Level ${pl?.level || 1}  ${heroLabel(c.char)}${c.char === 'santa' && pl?.path ? ', ' + POOL_NAMES[pl.path] : ''}`)); head.appendChild(t);
+    const r = el('div', 'pv-r'), im = emblem(rank.rank), cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; cv.getContext('2d').drawImage(im, 0, 0); r.appendChild(cv); const rt = el('div'); rt.appendChild(el('b', '', `PvP ${rank.level}`)); const ti = el('div', '', rank.title); ti.style.color = metal(rank.rank); rt.appendChild(ti); r.appendChild(rt); head.appendChild(r);
+    head.addEventListener('click', () => { if (pvpBusy) return; pvpPick = open ? null : c.id; pvpWhy = ''; renderPvp(); }); card.appendChild(head);
+    if (open) {
+      const body = el('div', 'pv-body'), why = pvpBar(pl);
+      if (pl) {
+        const a = el('div', 'pv-col'); a.innerHTML = '<h3>Stats</h3>'; const st = el('div', 'pv-stats'); st.innerHTML = statsHtml(pl); a.appendChild(st); body.appendChild(a);
+        const b = el('div', 'pv-col'); b.appendChild(el('h3', '', 'Selected abilities')); const n = slotsAt(pl.level);
+        pl.slots.slice(0, n).forEach((id, i) => { const row = el('div', 'pv-row'), ab = id && AB[id]; const q = document.createElement('canvas'); q.width = q.height = 15; if (ab) q.getContext('2d').drawImage(iconArt(ab.icon), 0, 0); row.appendChild(q); const w = el('div'); w.appendChild(el('div', '', ab ? ab.name : 'Empty slot')); w.appendChild(el('small', '', ab ? (ab.type === 'p' ? 'passive' : input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))) : 'choose one in Abilities')); row.appendChild(w); b.appendChild(row); });
+        b.appendChild(el('h3', '', 'Equipment')); for (const slot of ['weapon', 'hat', 'robe', 'boots']) { const id = pl.gear[slot], g = id && GEAR[id], row = el('div', 'pv-row'); row.appendChild(g ? gearIcon(id, '') : Object.assign(document.createElement('canvas'), { width: 16, height: 16 })); const w = el('div'), nm = el('div', '', g ? g.name : `No ${SLOT_NAMES[slot].toLowerCase()}`); if (g) nm.style.color = RARITY[g.tier].color; w.appendChild(nm); w.appendChild(el('small', '', g ? statLines(g).join(', ') : '')); row.appendChild(w); b.appendChild(row); } body.appendChild(b);
+      }
+      const go = el('div', 'pv-go'); if (why || pvpWhy) go.appendChild(el('p', 'sub2 pv-why', why || pvpWhy)); const pts = pl ? pl.points : 0;
+      const ab = el('button', 'pbtn ghost', pts ? `Abilities (${pts} to spend)` : 'Abilities'); ab.disabled = !!why; ab.addEventListener('click', () => openSubject(c, pl)); const j = el('button', 'pbtn', pvpBusy ? 'Finding the lobby...' : 'Join Lobby'); j.id = 'pvpJoin'; j.disabled = !!why || pvpBusy; j.addEventListener('click', () => joinPvp(c, pl)); go.append(ab, j); body.appendChild(go); card.appendChild(body);
+    }
+    box.appendChild(card);
+  }
+  box.scrollTop = top;
+}
+// the ability menu for a character who isn't being played. Every change goes straight into their save
+function openSubject(c, pl) { subject = { id: c.id, name: c.name, pl }; sky.show(); }
+function keepSubject() { const s = roster.load(subject.id), p = subject.pl; if (s) roster.keep(subject.id, { ...s, p: { ...s.p, points: p.points, flakes: p.flakes, slots: p.slots, ranks: undefined } }); }
+function closeSubject() { subject = null; sky.hide(); renderPvp(); }
+let pvpOne = null;
+function pvpMake() {
+  return createPvp({
+    game, get player() { return player; }, combat, art, scenery: () => overworld.art, ui, chat, input, sfx, Player, touch: () => input.touchMode,
+    setWorld: (w) => { world = w; combat.world = w; game.zone = null; smoke.length = 0; }, size: () => [VW, VH, safe.l], look: (x, y) => { game.cam.x = x - VW / 2; game.cam.y = y - 18 - VH / 2; game.lead = { x: 0, y: 0 }; }, eye: () => ({ x: game.cam.x + VW / 2, y: game.cam.y + VH / 2 }),
+    refresh: () => refreshSkillUi(), talk: (lines) => dialog.show(lines), leave: (why) => leavePvp(why),
+    closeMenus: () => { if (menu.open) menu.close(); for (const k of ['inv', 'pause', 'confirm', 'options']) if (overlays[k]) showOverlay(k, false); if (dialog.open) { dialog.open = false; dialog.done = null; $('dialog').classList.remove('on'); } },
+  });
+}
+async function joinPvp(c, pl) {
+  if (pvpBusy) return; pvpBusy = true; pvpWhy = ''; renderPvp(); unlockAudio();
+  const one = (pvpOne = pvpOne || pvpMake());
+  try { await one.connect({ id: c.id, name: c.name, char: pl.char, path: pl.path, level: pl.level }); } catch (e) { pvpBusy = false; pvpWhy = e.message || String(e); one.stop(); renderPvp(); return; }
+  pvpBusy = false; showOverlay('pvp', false); roster.select(c.id); document.activeElement?.blur?.();
+  game.state = 'play'; $('title').classList.add('off'); document.body.classList.add('playing', 'pvp');
+  if (input.touchMode) { if (!installed()) goFullscreen(); else screen.orientation?.lock?.('landscape')?.catch?.(() => {}); }
+  applySave(roster.load()); player.noPotion = true; one.start(); refreshSkillUi();
+}
+// back to the main menu (the page starts afresh, so nothing of the lobby can leak into a story)
+function leavePvp(why) {
+  if (!game.pvp) return; save(); game.pvp.stop(); if (why) { ui.banner(why); chat.add(why, 'sys'); }
+  try { sessionStorage.setItem(GO_KEY, 'pvp'); } catch { /* ignore */ }
+  setTimeout(() => location.reload(), why ? 2600 : 150);
+}
+$('btnPvp').addEventListener('click', () => openPvp());
+$('pvpBack').addEventListener('click', () => closePvp());
+
 /* ---------------------------------------------------------------- Pause, options, map */
-const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false, roster: false, diff: false };
-const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel', roster: 'roster', diff: 'diffov' };
+const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false, roster: false, diff: false, pvp: false };
+const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel', roster: 'roster', diff: 'diffov', pvp: 'pvpov' };
 function syncPause() {
-  game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv || overlays.roster || overlays.diff);
+  game.paused = !game.multiplayer && !game.pvp && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv || overlays.roster || overlays.diff);
 }
 function showOverlay(name, on) {
   overlays[name] = on;
@@ -504,15 +590,17 @@ function showOverlay(name, on) {
   syncPause();
 }
 function saveHere() {
+  if (game.pvp) { save(); return; }
   if (game.inCave) game.checkpoint = { ...doorSpot };
   else if (game.state === 'play' && !player.dead) game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
   save();
 }
 const pauseMenu = {
   open() {
-    $('pauseNote').textContent = game.multiplayer ? 'The world keeps moving in multiplayer!' : 'The game is paused.';
+    const pv = game.pvp; document.querySelector('[data-pause="pvpquit"]').textContent = pv?.match?.seat ? 'Give Up the Match' : 'Back to the Lobby'; document.querySelector('[data-pause="pvpquit"]').hidden = !pv?.inMatch() || !!pv.match.over;
+    $('pauseNote').textContent = pv ? (pv.match?.seat ? 'The match goes on! Giving up counts as a loss.' : 'The lobby carries on around you.') : game.multiplayer ? 'The world keeps moving in multiplayer!' : 'The game is paused.';
     $('mpStatus').textContent = mp ? mp.status() : '';
-    $('pauseTitle').textContent = game.multiplayer ? 'Menu' : 'Paused';
+    $('pauseTitle').textContent = game.multiplayer || pv ? 'Menu' : 'Paused';
     document.querySelector('[data-pause="diff"]').textContent = `Difficulty: ${levelOf(game.flags.diff).name}`;
     document.body.classList.toggle('mp', !!(mp && mp.net.active));
     showOverlay('pause', true);
@@ -529,6 +617,8 @@ for (const b of document.querySelectorAll('[data-pause]')) {
     else if (a === 'inv') { pauseMenu.close(); openInventory(); }
     else if (a === 'abilities') { pauseMenu.close(); menu.show(); }
     else if (a === 'options') openOptions();
+    else if (a === 'pvpquit') { pauseMenu.close(); game.pvp?.quit(); }
+    else if (a === 'pvpleave') { const go = () => leavePvp(''); if (game.pvp?.match?.seat && !game.pvp.match.over) confirmBox('Leave in the middle of a match? It counts as a loss.', go); else go(); }
     else if (a === 'diff') openDiff();
     else if (a === 'chars') { saveHere(); openRoster(); }
     else if (a === 'quit') { saveHere(); if (mp && mp.net.active) mp.leave(); setTimeout(() => location.reload(), 150); }
@@ -681,6 +771,7 @@ $('optClose').addEventListener('click', () => closeOptions());
 function openMap() {
   if (game.state !== 'play' && game.state !== 'dead') return;
   if (game.inCave) { ui.banner("The map can't see inside the cave"); return; }
+  if (game.pvp) { ui.banner('Four roads lead from the village: one to each sigil'); return; }
   $('mapHint').textContent = input.touchMode ? '' : `Press ${shortKey('map')} to close`;
   showOverlay('map', true);
   mapView.render($('mapc'), player, world.zones, game.t);
@@ -691,6 +782,7 @@ $('mapClose').addEventListener('click', () => showOverlay('map', false));
 let invSel = 'potion';
 function openInventory() {
   if (game.state !== 'play') return;
+  if (game.pvp?.inMatch()) { ui.banner('Gear is set until the match is over'); return; }
   $('invHint').textContent = input.touchMode ? '' : `Press ${shortKey('inv')} to close`;
   renderInventory();
   showOverlay('inv', true);
@@ -877,7 +969,7 @@ $('confirmNo').addEventListener('click', () => { showOverlay('confirm', false); 
 // Plain text: a speech bubble over Santa's head (other players will see it in multiplayer).
 // "/" commands: testing tools. In multiplayer, only the host's world will obey them.
 const chat = new Chat({
-  onSay: (text) => { player.bubble = { text, t: 6 }; chat.add(text, 'say', mp && mp.net.active ? mp.name : 'Santa'); if (mp) mp.say(text); },
+  onSay: (text) => { player.bubble = { text, t: 6 }; if (game.pvp) { chat.add(text, 'say', game.pvp.name); game.pvp.say(text); return; } chat.add(text, 'say', mp && mp.net.active ? mp.name : 'Santa'); if (mp) mp.say(text); },
   onCommand: (line) => runCommand(line),
 });
 // on phones the keyboard only opens if focus happens inside the tap itself
@@ -957,6 +1049,7 @@ function runCommand(line) {
   const [cmd0, ...args] = line.trim().split(/\s+/);
   const cmd = (cmd0 || '').toLowerCase(), a0 = (args[0] || '').toLowerCase(), num = Number(args[0]);
   if (game.state === 'title') return 'Start or load a game first.';
+  if (game.pvp) return 'Commands are switched off in the PvP lobby.';
   if (mp && mp.isGuest()) return 'Only the host can use commands in multiplayer.';
   switch (cmd) {
     case 'help': case '?':
@@ -1139,10 +1232,12 @@ function handleMenuKeys() {
     return;
   }
   if (input.pressed('pause') || input.pressed('back')) {
+    if (subject) { if (overlays.confirm) showOverlay('confirm', false); else if (!sky.stepBack()) closeSubject(); return; }
     if (overlays.confirm) showOverlay('confirm', false);
     else if (overlays.diff) closeDiff();
     else if (overlays.roster) showOverlay('roster', false);
     else if (overlays.charsel) showOverlay('charsel', false);
+    else if (overlays.pvp) closePvp();
     else if (overlays.mp) showOverlay('mp', false);
     else if (overlays.shop) showOverlay('shop', false);
     else if (overlays.options) closeOptions();
@@ -1721,7 +1816,7 @@ function update(dt) {
   if (overlays.map && Math.floor(game.t * 4) !== Math.floor((game.t - dt) * 4)) mapView.render($('mapc'), player, world.zones, game.t);
   if (game.paused) { updateHudDom(); return; }
   game.playT = (game.playT || 0) + dt;
-  if (!game.inCave && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) mapView.reveal(player.x, player.y, 320);
+  if (!game.inCave && !game.pvp && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) mapView.reveal(player.x, player.y, 320);
 
   // the mouse aims attacks at the cursor while clicking or holding
   const m = input.click || (input.mouseDown && !input.touchMode ? input.mouse : null);
@@ -1732,7 +1827,8 @@ function update(dt) {
   const busy = dialog.open || game.finale?.stage === 'credits';
   const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
-  player.update(dt, input, world, busy, combat);
+  const pvp = game.pvp; if (pvp) pvp.before(dt);
+  player.update(dt, input, world, busy || !!pvp?.frozen(), combat);
   if (player.itemMsg) { ui.banner(player.itemMsg); player.itemMsg = null; }
   if (player.lastBlocked) {
     player.lastBlocked = null;
@@ -1740,8 +1836,8 @@ function update(dt) {
     ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Nothing is in that slot yet (${how})`);
   }
   if (game.inCave && (game.finale?.stage === 'end' || game.finale?.stage === 'credits')) combat.update(dt, player);
-  else if (!busy) {
-    if (!game.inCave) { manageEncounters(); manageBoss(); manageCaches(); }
+  else if (!busy || pvp) {
+    if (!game.inCave && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
     combat.update(dt, player);
     for (const ev of combat.events) {
       if (ev.type === 'kill') onKill(ev.e);
@@ -1759,11 +1855,12 @@ function update(dt) {
     }
     combat.events.length = 0;
   }
+  if (pvp) pvp.after(dt);
   if (game.inCave) updateFinale(dt);
   if (game.scene) game.scene.t += dt;
   game.fadeA = Math.max(0, (game.fadeA || 0) - dt * 0.8);
 
-  if (player.dead && game.state === 'play') {
+  if (player.dead && game.state === 'play' && !pvp) {
     game.state = 'dead'; game.deadT = 0;
     const dp = $('death').querySelectorAll('p');
     if (dp.length > 1) { dp[0].textContent = `${HeroName()} falls in the snow...`; dp[1].textContent = `The spirit of Christmas lifts ${heroName() === 'Santa' ? 'him' : heroName()} back to ${heroHis()} feet.`; }
@@ -1796,6 +1893,7 @@ function update(dt) {
   game.lead.y += (clamp(player.vy * 0.18, -24, 24) - game.lead.y) * lk;
   let fx = player.x + (game.bossFight ? 0 : game.lead.x), fy = player.y - 18 + (game.bossFight ? 0 : game.lead.y);
   const bf = game.bossFight?.boss;
+  const at = pvp?.camera(); if (at) { fx = at.x; fy = at.y - 18; }
   const focus = bf || (game.inCave && game.finale?.stage !== 'approach' && game.finale?.stage !== 'approach2' ? game.krampus : null);
   if (focus && !focus.dead) {
     fx += clamp((focus.x - player.x) * 0.4, -VW * 0.3, VW * 0.3);
@@ -1810,6 +1908,7 @@ function update(dt) {
   else if (bf && bf.krampus) music(bf.phase >= 4 && !(bf.phase === 5 && bf.pending3) ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
   else if (game.inCave) music(game.finale?.peter ? 'peter' : 'lair', 1.5);
   else if (bf && !bf.dead) music(bf.phase === 3 && !bf.pending3 ? 'boss3' : bf.phase >= 2 ? 'boss2' : 'boss');
+  else if (pvp) music(...pvp.song());
   else if (game.victoryT > 0) music('victory');
   else music(regionSong(dt), 1.5);
 
@@ -1819,11 +1918,12 @@ function update(dt) {
   if (ui.bannerT > 0 && (ui.bannerT -= dt) <= 0) $('banner').classList.remove('on');
 
   let near = null;
-  if (!dialog.open && !player.dead) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present])) { near = it; break; }
+  if (!dialog.open && !player.dead && !pvp?.inMatch()) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present])) { near = it; break; }
   const fighting = combat.enemies.some((e) => isFighting(e) && Math.hypot(e.x - player.x, e.y - player.y) < 260);
   ui.prompt(near ? (fighting && near.rest ? (input.touchMode ? 'Tap \u270B to set your respawn here' : `[${shortKey('act')}] Set respawn here`) : input.touchMode ? `Tap \u270B to ${near.label}` : `[${shortKey('act')}] ${near.label}`) : '');
   if (near && !dialog.open && !talking && !cine && input.pressed('act')) {
-    if (near.rest) { if (fighting) claimFire(); else rest(near); }
+    if (pvp && pvp.act(near)) { /* a sigil, or somebody to talk to */ }
+    else if (near.rest) { if (fighting) claimFire(); else rest(near); }
     else if (near.door) onDoor(near);
     else if (near.present) openPresent(near.present);
     else if (near.shop) openShop();
@@ -1837,8 +1937,9 @@ function update(dt) {
 const flakes = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), s: 0.2 + Math.random() * 0.8, ph: Math.random() * 6 }));
 
 function render() {
-  let cx = Math.round(clamp(game.cam.x, 0, world.W - VW));
-  let cy = Math.round(clamp(game.cam.y, 0, world.H - VH));
+  // (a small arena on a very wide screen: keep it in the middle)
+  let cx = Math.round(world.W < VW ? (world.W - VW) / 2 : clamp(game.cam.x, 0, world.W - VW));
+  let cy = Math.round(world.H < VH ? (world.H - VH) / 2 : clamp(game.cam.y, 0, world.H - VH));
   game.view.x = cx; game.view.y = cy;
   if (combat.shakeA > 0) { cx += Math.round((Math.random() - 0.5) * combat.shakeA * 2); cy += Math.round((Math.random() - 0.5) * combat.shakeA * 2); }
   ctx.globalAlpha = 1;
@@ -1850,7 +1951,8 @@ function render() {
   const playing = game.state !== 'title';
   const list = world.visibleProps(cx, cy, VW, VH).map((p) => ({ y: p.flat ? -1e9 + p.y : p.y, p }));
   if (playing) {
-    list.push({ y: player.y, who: player });
+    if (!game.pvp?.hidden()) list.push({ y: player.y, who: player });
+    if (game.pvp) for (const d of game.pvp.drawables(cx, cy, VW, VH)) list.push(d);
     if (mp) for (const d of mp.drawables()) list.push(d);
     for (const d of combat.drawables()) list.push(d);
   }
@@ -1877,7 +1979,7 @@ function render() {
     ctx.globalAlpha = 1;
   }
   // deep among the trees: a faint Santa drawn over everything so he is never lost
-  if (playing && coverCount >= 2 && !player.dead) {
+  if (playing && coverCount >= 2 && !player.dead && !game.pvp?.hidden()) {
     const gc = ghostCv || (ghostCv = Object.assign(document.createElement('canvas'), { width: 72, height: 72 })), gx = gc.getContext('2d');
     gx.clearRect(0, 0, 72, 72);
     player.draw(gx, Math.round(player.x) - 36, Math.round(player.y) - 54, game.t);
@@ -1899,15 +2001,16 @@ function render() {
   drawLighting(cx, cy);
   if (outside && weather) weather.draw(ctx, cx, cy, VW, VH, lastLights.map((v) => ({ x: v.x, y: v.y, r: v.r, cold: v.L.cold })), playing ? { x: player.x - cx, y: player.y - 18 - cy, r: 105 } : null);
   // while the night hushes around a spell, whoever cast it stays lit
-  if (playing && combat.fx.hushA > 0.12 && !game.scene && !player.dead) player.draw(ctx, cx, cy, game.t);
+  if (playing && combat.fx.hushA > 0.12 && !game.scene && !player.dead && !game.pvp?.hidden()) player.draw(ctx, cx, cy, game.t);
   if (playing) combat.drawOver(ctx, cx, cy, game.t);
-  if (playing && mp && !game.scene) mp.drawOver(ctx, cx, cy);
+  if (game.pvp) { game.pvp.drawStorm(ctx, cx, cy, game.t); game.pvp.drawOver(ctx, cx, cy, game.t); }
+  else if (playing && mp && !game.scene) mp.drawOver(ctx, cx, cy);
   if (playing && player.bubble && !game.scene) drawBubble(ctx, player.x - cx, player.y - cy - 40, player.bubble.text, Math.min(1, player.bubble.t * 2));
   if (playing && game.inCave) drawFinaleOver(cx, cy);
   if (playing && combat.flashA > 0) { ctx.fillStyle = `rgba(${combat.flashRGB},${combat.flashA})`; ctx.fillRect(0, 0, VW, VH); }
   if (!game.bossFight) drawForeground(cx, cy, playing);
   if (outside && weather) weather.drawNear(ctx, VW, VH);
-  if (playing && !game.scene && game.finale?.stage !== 'end') { combat.drawNumbers(ctx, cx, cy); drawHud(); }
+  if (playing && !game.scene && game.finale?.stage !== 'end') { combat.drawNumbers(ctx, cx, cy); if (game.pvp) game.pvp.drawHud(ctx); else drawHud(); }
   if (game.scene) drawScene();
   if (game.fadeA > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, game.fadeA * 1.4)})`; ctx.fillRect(0, 0, VW, VH); }
 }
@@ -1967,8 +2070,8 @@ function drawLighting(cx, cy) {
   lctx.clearRect(0, 0, VW, VH);
   const kp = game.inCave && game.bossFight ? game.bossFight.boss.phase : 0;
   // the night slowly turns a sickly red as the corruption spreads
-  const ct = game.inCave ? 0 : guardiansBeaten();
-  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp >= 5 ? 0.86 : kp >= 4 ? 0.8 : kp >= 2 ? 0.7 : 0.62})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
+  const ct = game.inCave || game.pvp ? 0 : guardiansBeaten();
+  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp >= 5 ? 0.86 : kp >= 4 ? 0.8 : kp >= 2 ? 0.7 : 0.62})` : game.pvp ? `rgba(${world.tint || '8,11,36'},${world.dark})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
   lctx.fillRect(0, 0, VW, VH);
   const vg = lctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
   vg.addColorStop(0, 'rgba(4,6,20,0)');
@@ -1990,7 +2093,8 @@ function drawLighting(cx, cy) {
     hole(x, y, r * 1.15, L.c ? 0.45 : 1);
     vis.push({ L, x, y, r });
   }
-  if (game.state !== 'title') hole(player.x - cx, player.y - 18 - cy, 105, 0.72);
+  if (game.state !== 'title' && !game.pvp?.hidden()) hole(player.x - cx, player.y - 18 - cy, 105, 0.72);
+  if (game.pvp) for (const q of game.pvp.lights(cx, cy)) hole(q.x, q.y, 95, 0.66);
   if (mp && game.state !== 'title') for (const q of mp.lightSpots(cx, cy)) hole(q.x, q.y, 95, 0.66);
   lastLights = vis;
   ctx.drawImage(light, 0, 0);
@@ -2126,9 +2230,9 @@ let lastHidden = 0;
 function hiddenTick() {
   const now = performance.now(), dt = Math.min(0.1, (now - lastHidden) / 1000);
   lastHidden = now;
-  if (!document.hidden || !mp || !mp.net.active || game.state === 'title' || game.state === 'intro') return;
+  if (!document.hidden || !(game.pvp || (mp && mp.net.active)) || game.state === 'title' || game.state === 'intro') return;
   try {
-    player.invuln = Math.max(player.invuln, 0.5); // nobody is at the controls
+    if (!game.pvp) player.invuln = Math.max(player.invuln, 0.5); // nobody is at the controls
     if (cine) mp.update(dt); else update(dt);
   } catch (e) { reportOnce(e); }
   input.endFrame();
@@ -2140,7 +2244,7 @@ try {
 // a phone that dims and sleeps drops out of the game: ask it to stay awake while friends are connected
 let awake = null;
 setInterval(async () => {
-  const want = !!(mp && mp.net.active) && !document.hidden;
+  const want = !!(game.pvp || (mp && mp.net.active)) && !document.hidden;
   if (want && !awake && navigator.wakeLock) { try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { /* not allowed: fine */ } }
   else if (!want && awake) { awake.release().catch(() => {}); awake = null; }
 }, 4000);

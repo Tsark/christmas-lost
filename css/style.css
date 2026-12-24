@@ -384,3 +384,23 @@ body.has-active .gear-slot { display: flex !important; }
   #nextIntro { left: auto; right: calc(14px + var(--sr)); bottom: 70px; transform: none; animation: none; }
   #skipIntro { right: calc(14px + var(--sr)); bottom: auto; top: 12px; }
 }
+
+/* PvP and Mini Games: the character screen, and what the lobby hides */
+.pvp-only { display: none; }
+body.pvp .pvp-only:not([hidden]) { display: block; }
+body.pvp #mapBtn, body.pvp #wallet, body.pvp .item-slot, body.pvp [data-pause="save"], body.pvp [data-pause="map"], body.pvp [data-pause="diff"], body.pvp [data-pause="chars"], body.pvp [data-pause="quit"], body.pvp #pause .mp-row { display: none !important; }
+#tree { z-index: 10; }
+.pvp-panel { width: min(860px, 96vw); }
+.pv-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 66vh; overflow: auto; text-align: left; }
+.pv { border: 3px solid #3a4358; background: rgba(5,8,20,0.7); }
+.pv.open { border-color: #ffd36b; }
+.pv-head { display: flex; align-items: center; gap: 14px; width: 100%; padding: 6px 10px; background: none; border: 0; color: #9fb0c8; font: inherit; font-size: clamp(7px, 1vw, 10px); line-height: 1.9; text-align: left; cursor: pointer; }
+.pv-head:hover { background: rgba(120,150,210,0.12); } .pv-head:focus-visible { outline: 3px solid #ffd36b; outline-offset: -3px; }
+.pv-head > canvas { width: 62px; height: 62px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.pv-t { flex: 1; min-width: 0; } .pv-r { display: flex; align-items: center; gap: 10px; color: #f5f1ea; text-align: left; } .pv-r canvas { width: 39px; height: 39px; image-rendering: pixelated; }
+.pv-body { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 26px; padding: 4px 16px 14px; border-top: 2px solid #26304a; font-size: clamp(7px, 0.95vw, 10px); color: #cfdcf0; }
+.pv-col h3 { font-size: clamp(8px, 1.1vw, 11px); color: #ffd36b; margin: 14px 0 10px; font-weight: normal; } .pv-stats h3 { color: #9fb0c8; font-size: inherit; margin: 12px 0 8px; } .pv-stats h3:first-child { margin-top: 0; }
+.pv-row { display: flex; align-items: center; gap: 12px; margin-bottom: 9px; line-height: 1.6; } .pv-row canvas { width: 32px; height: 32px; image-rendering: pixelated; background: #131c36; border: 2px solid #3a4358; flex: none; } .pv-row small { color: #8fa3c0; font-size: 0.86em; }
+.pv-go { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; align-items: center; position: sticky; bottom: 0; background: #0a0f22; padding: 10px 0 4px; } .pv-go .pbtn { font-size: 11px; padding: 12px 16px; } .pv-go .pbtn:disabled { opacity: 0.5; cursor: default; } .pv-why { flex: 1 1 200px; margin: 0; color: #ffb08a; }
+@media (max-width: 720px), (max-height: 460px) { .pv-list { max-height: 62vh; } .pv-head > canvas { width: 44px; height: 44px; } .pv-r canvas { width: 26px; height: 26px; } .pv-body { padding: 2px 10px 8px; gap: 4px 16px; } .pv-row canvas { width: 24px; height: 24px; } .pv-go .pbtn { font-size: 9px; padding: 10px 12px; } }
+body.pvp-watch #skillbar, body.pvp-watch #lvl, body.pvp-watch #stickzone, body.pvp-watch #btns > :not(.b-attack) { display: none !important; }

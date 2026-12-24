@@ -1,0 +1,9 @@
+{
+  // The lobby server for PvP (server/lobby.js), published by Cloudflare. The game itself is on GitHub Pages.
+  "name": "christmas-lost",
+  "main": "server/lobby.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }, { "name": "BOOK", "class_name": "Book" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby", "Book"] }]
+}

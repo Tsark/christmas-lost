@@ -1403,7 +1403,7 @@ export function buildWorld() {
 
   const start = dests.find((d) => d.id === 'workshop').start;
   return {
-    W: WW, H: WH, props, fgTrees: [], maxPropH, zones, hub, lights, smokes, interact, dests, pois, caches, presents, secrets, peterHouse,
+    W: WW, H: WH, art, props, fgTrees: [], maxPropH, zones, hub, lights, smokes, interact, dests, pois, caches, presents, secrets, peterHouse,
     zone: (id) => zones.find((z) => z.id === id),
     // a guardian's arena or a secret boss's clearing
     bossZone: (id) => dests.find((d) => d.id === id && d.boss) || secrets.find((z) => z.id === id && z.boss),

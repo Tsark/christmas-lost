@@ -70,6 +70,11 @@ export class Fx {
     if (!this.hushed) this.hushed = Object.assign(Object.create(this), { soft: true, hush() {}, finale() {}, aurora() {}, pillar() {}, light() {} });
     return this.hushed;
   }
+  // an opponent's spells (PvP) must be seen to be dodged: full strength, only the darkened night and the sky stay out of it
+  foe() {
+    if (!this.foes) this.foes = Object.assign(Object.create(this), { hush() {}, finale() {}, aurora() {} });
+    return this.foes;
+  }
   clear() { this.list = []; this.sp = []; this.lamps = []; this.hushA = this.hushTo = 0; }
   // the night draws in around a spell, so that its light has something to shine against
   hush(x, y, r, a, c, t) { r *= 0.65; a *= 0.8; if (a >= this.hushTo - 0.12) { this.hx = x; this.hy = y; this.hr = r; this.hc = c; this.hushTo = a; this.hushT = t; } }

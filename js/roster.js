@@ -34,6 +34,8 @@ export function createRoster({ nameOf, firstName }) {
       change((d) => { const c = d.list.find((q) => q.id === cur); if (c) { c.played = Date.now(); c.char = s.p?.char || c.char; } });
       return ok;
     },
+    // a change to somebody who isn't being played (their abilities, from the PvP screen)
+    keep: (id, s) => !!R.find(id) && put(`${SAVE}:${id}`, s),
     select(id) { if (!R.find(id)) return false; cur = id; change((d) => { d.cur = id; }); return true; },
     // a name nobody has yet: Santa, Santa 2, Santa 3...
     freeName(char) { const used = new Set(read().list.map((c) => c.name)), n = nameOf(char); let k = 1, s = n; while (used.has(s)) s = `${n.slice(0, 11)} ${++k}`; return s; },

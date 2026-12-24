@@ -85,7 +85,7 @@ export function traitsHurt(P, dmg, sx, sy, C) {
     P.angelN--; P.invuln = 0.7; const X = P.angelX, r = 58 * X.S.sig.wide; X.circle(P.x, P.y, r, X.S.dmg * 0.8 * X.S.sig.mul, { hold: 0.5, kb: 260, noheal: true }); X.blast(P.x, P.y, r); C.fx.motes(P.x, P.y - 10, 26, 30, PALS.lamp.x, { up: 60 }); sfx('spell', 0.9); sfx('bell', 0.5);
     return -1;
   }
-  if (k('bristle')) { const e = foe(); if (e && !P.byShot) { const a = atan2(e.y - P.y, e.x - P.x); C.damage(e, P.power * 0.6 * k('bristle'), a, 260, { stun: 0.35, by: 'fur' }); C.fx.slash(P.x, P.y - 12, a, 1, 22, PALS.moon, 0.22); } }
+  if (k('bristle') && !P.noThorns) { const e = foe(); if (e && !P.byShot) { const a = atan2(e.y - P.y, e.x - P.x); C.damage(e, P.power * 0.6 * k('bristle'), a, 260, { stun: 0.35, by: 'fur' }); C.fx.slash(P.x, P.y - 12, a, 1, 22, PALS.moon, 0.22); } }
   return dmg;
 }
 // a blow that would be the last. True if it isn't

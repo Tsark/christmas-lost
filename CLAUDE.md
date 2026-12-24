@@ -43,7 +43,13 @@ Christmas Eve 2026 is the deadline for the family to play it.
   then print `script.html` to PDF (headless Edge: `msedge --headless=new --print-to-pdf=...`). PDFs are
   git-ignored. When new text is added, add its section to both tools.
 
+- PvP on this computer: `npx wrangler dev --port 8787` beside the game's own server (the game looks for the lobby on port
+  8787 when it runs on localhost). `__game.pvp` is the live session (`.debug`), `__game.input` the controls.
+
 ## Code map (js/)
+- PvP: `pvp.js` (lobby, sigils, matches, stand-in foes, HUD), `pvpnet.js` (the line to the server; `LOBBY` is its address),
+  `ranks.js` (titles, points, kinds of match; shared with the server), `land.js` (the lobby island and four arenas),
+  `critters.js` (wildlife and villagers), `emblems.js` (a symbol per title). `server/lobby.js` is the server.
 - `main.js`: game loop, menus, dialogs, cutscene scenes (vision, finale, epilogue), bosses' start/end,
   encounters, saves, shop, inventory, chat commands, lighting.
 - `world.js`: the world (procedural from fixed seeds). Places, roads, rivers, bridges, forest, lore
@@ -167,7 +173,22 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Movement must stay fluid (quick turns, buffered inputs, roll and dash chaining). The big "floating"
   foreground trees were removed on purpose; don't bring them back.
 
+- PvP (built 2026-12-24; "PvP and Mini Games" in the main menu): pick a character, see stats, gear and abilities, join the lobby
+  (Merrymeet, an island ringed by a river). Sigils: north Duel (levels evened), east Open Duel (real levels), west Teams (2v2),
+  south Free-for-all (3-6). Platforms beside them are for onlookers, who are carried along unseen. Bosses and mini games come later.
+  - "Evened" means the base health and damage of level 20; abilities, slots and gear are always the player's own (the owner's
+    rule: that is what playing the campaign is for). No potions. A blizzard closes in after three minutes. Leaving is a loss.
+  - The server (Cloudflare Worker + two Durable Objects, free plan) relays messages, runs queues and results and stores points; it
+    never simulates a fight. Pushing to `main` publishes it (Cloudflare is connected to the repository) and briefly drops
+    everyone, who reconnect. If old and new games can't play together, raise `PVP_VERSION` in ranks.js.
+  - Each opponent is a `Rival` in `combat.enemies`; what hits it is sent to them, and their game applies it. `TUNE` in pvp.js
+    holds the balance. `ease` keeps finished snowflakes from ending a fight at once. Aim: equal heroes fight for 30-70 s.
+  - Points are only ever gained. Captain ranks below Commander. Each character has its own PvP level, known to the server by a
+    secret kept in localStorage `christmas-lost-pvp-v1`; never show or send it to other players.
+  - Story saves: from the lobby only abilities, slots, gear and bag are written (`saveFor` in pvp.js).
+
 ## Not done yet / known gaps
+- PvP was tuned with bots on one computer; heroes have not been balanced against each other by people.
 - The owner reviews the script PDF and sends edits by line number or by quoting the text.
 - Nothing has been play-tested by hand end to end; fights were tested by simulation. Multiplayer was tested with
   four browsers on one computer, not across real networks.

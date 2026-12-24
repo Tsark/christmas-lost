@@ -13,7 +13,7 @@ const diff = (a, b) => atan2(sin(a - b), cos(a - b));
 export class Cast {
   constructor(P, C, world, id, mask, aimAt, slot = null, ghost = null) {
     const ab = AB[id], S = build(ab, mask);
-    Object.assign(this, { P, C, world, ab, S, mask, slot, ghost: !!ghost, fx: ghost ? C.fx.quiet() : C.fx, pal: ab.pal, p: S.p, tier: S.tier });
+    Object.assign(this, { P, C, world, ab, S, mask, slot, ghost: !!ghost, fx: ghost ? (ghost.foe ? C.fx.foe() : C.fx.quiet()) : C.fx, pal: ab.pal, p: S.p, tier: S.tier });
     // a friend's spell never shakes your screen, flashes it or makes time catch
     if (ghost) this.C = Object.assign(Object.create(C), { shake() {}, flash() {}, stop() {} });
     this.x = P.x; this.y = P.y;

@@ -320,6 +320,7 @@ export class Player {
   useItem(id, combat) {
     const it = ITEMS[id];
     if (!it || !it.use) return;
+    if (this.noPotion && id === 'potion') { this.itemMsg = 'No potions here: win it fair'; return; }
     if (!(this.inv[id] > 0)) { this.itemMsg = `No ${it.name.toLowerCase()}s left`; return; }
     if (id === 'potion' && this.cd.potion > 0) return;
     const why = it.use(this, combat);
@@ -722,7 +723,7 @@ export class Player {
     if (g.resist) d = Math.max(1, Math.round(d * (1 - g.resist)));
     if (g.specials.has('iceguard') && Math.random() < 1 / 7) { combat.ring(this.x, this.y - 14, 20, '#e3f3ff', '#9fdcff'); combat.number(this.x, this.y - 40, 0, '#bfe9ff'); this.invuln = 0.35; sfx('freeze', 0.5); return true; }
     d = Math.min(d, Math.max(1, Math.round(this.maxHp * 0.85))); // no single blow is ever the whole story
-    const prick = (g.specials.has('thorns') ? 0.5 : 0) + this.pas('thorns');
+    const prick = this.noThorns ? 0 : (g.specials.has('thorns') ? 0.5 : 0) + this.pas('thorns'); // (two thorny players must not prick each other for ever)
     if (prick) {
       const foe = combat.enemies.find((e) => !e.dead && !e.object && Math.hypot(e.x - sx, e.y - sy) < 30 && Math.hypot(e.x - this.x, e.y - this.y) < 70);
       if (foe) combat.damage(foe, d * prick, Math.atan2(foe.y - this.y, foe.x - this.x), 60, { slow: this.pas('thornSlow') ? 1.5 : 0 });

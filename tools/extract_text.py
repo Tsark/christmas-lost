@@ -61,6 +61,7 @@ def human(s):
     if CODEY.search(t) and ' ' not in t: return False
     if re.search(r'=>|\bfunction\b|\bconst\b|\breturn\b|px\b|;$|^\.|\$\{[^}]*\(|^[\w-]+:[\w-]+$', t) and not re.search(r'[.!?"]$', t): return False
     if ' ' not in t and not re.search(r'[.!?:]$', t) and not t[0].isupper(): return False
+    if re.search(r'\bpbtn\b|^sub2\b|^grayscale\(', t): return False  # style names
     if t in {'Santa', 'Krampus', "Peter's letter", "Peter's father"}: return False  # speaker names are shown with their lines
     return True
 
@@ -182,6 +183,13 @@ data += strings(J('mobs.js'), [(r'^export const MOB_TYPES', 'Creatures on the ro
 data += strings(J('caches.js'), [(r'^export const CACHE_KINDS', 'Caches and presents'), (r'^// three looks', '-')])
 data += strings(J('heroes.js'), [(r'^export const HEROES', 'Heroes (character select)'), (r'^export const HERO_ORDER', '-')])
 data += strings(J('difficulty.js'), [(r'^export const LEVELS', 'Difficulty levels'), (r'^// a saved choice', '-')])
+PVP = 'PvP: the lobby and the matches'
+data += strings(J('main.js'), [(r'^/\* -+ PvP and Mini Games', PVP), (r'^/\* -+ Pause, options, map', '-')])
+data += strings(J('ranks.js'), [(r'^export const TITLES', 'PvP: titles and kinds of match'), (r'^export const ARENAS', '-')])
+data += strings(J('land.js'), [(r'^const HOMES', PVP), (r'^/\* -+ the arenas', '-'), (r'^export const ARENA_NAMES', PVP), (r'^// where fighter number', '-')])
+data += strings(J('critters.js'), [(r'^const TALK', 'PvP: what the people of Merrymeet say'), (r'^export function createLife', '-')])
+data += strings(J('pvp.js'), [(r'^export function createPvp', PVP)])
+data += strings(J('pvpnet.js'), [(r'^const WHY', PVP), (r'^// what: ', '-')])
 data += strings(J('gear.js'), [(r'^export const RARITY', 'Weapons and armor'), (r'^// \[id, name', 'Weapons and armor'), (r'^export const GEAR', '-')])
 data += strings(J('items.js'), [(r'^export const ITEMS', 'Items'), (r'^export function buildItemArt', '-')])
 data += strings(J('player.js'), [(r'useItem\(id, combat\)', 'Items'), (r'// returns a message when the slot', '-')])

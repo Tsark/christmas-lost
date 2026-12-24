@@ -28,6 +28,7 @@
           <button id="btnLoad" class="pbtn" hidden></button>
           <button id="btnChars" class="pbtn ghost" hidden>Characters</button>
           <button id="btnStart" class="pbtn">Start Game</button>
+          <button id="btnPvp" class="pbtn ghost">PvP and Mini Games</button>
           <button id="btnOptions" class="pbtn ghost">Options</button>
           <button id="btnFs" class="pbtn ghost" data-fs="toggle" hidden>Full Screen</button>
         </div>
@@ -112,6 +113,7 @@
         <p class="sub2" id="pauseNote"></p>
         <div class="col-btns">
           <button class="pbtn" data-pause="resume">Resume</button>
+          <button class="pbtn ghost pvp-only" data-pause="pvpquit">Back to the Lobby</button>
           <button class="pbtn ghost" data-pause="save">Save Game</button>
           <button class="pbtn ghost" data-pause="inv">Inventory</button>
           <button class="pbtn ghost" data-pause="map">Map</button>
@@ -127,6 +129,7 @@
             <button class="pbtn ghost mp-on" data-pause="mpshow">Show My Code</button>
             <button class="pbtn ghost mp-on" data-pause="mpleave">Leave Multiplayer</button>
           </div>
+          <button class="pbtn ghost pvp-only" data-pause="pvpleave">Leave the Lobby</button>
           <button class="pbtn ghost" data-pause="quit">Save &amp; Return to Main Menu</button>
         </div>
       </div>
@@ -149,6 +152,15 @@
         <p class="sub2">Each has a game of their own. Switch whenever you like: nobody's progress is lost.</p>
         <div id="rosterList" class="ros-list"></div>
         <div class="col-btns row"><button class="pbtn" id="rosterNew">New Character</button><button class="pbtn ghost" id="rosterBack">Back</button></div>
+      </div>
+    </div>
+
+    <div id="pvpov" class="overlay">
+      <div class="panel pvp-panel">
+        <h2>PvP and Mini Games</h2>
+        <p class="sub2">Choose who goes to the lobby. Four kinds of match are waiting there, and more games will come.</p>
+        <div id="pvpList" class="pv-list"></div>
+        <div class="col-btns row"><button class="pbtn ghost" id="pvpBack">Back</button></div>
       </div>
     </div>
 
