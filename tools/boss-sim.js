@@ -6,7 +6,7 @@
 // It starts fights and moves the hero about: back up the save first, and reload afterwards.
 import { setupSim } from './balance-sim.js';
 // the Santa expected at each stage: level, and gear rarity
-const FAR = new Set(['magic', 'elf', 'snowman']);
+const FAR = new Set(['magic', 'elf', 'snowman', 'lostboy', 'huntsman']);
 const STAGE = [[4, 1], [6, 2], [8, 2], [10, 3], [12, 3], [13, 4], [15, 4]];
 
 export async function setupBossSim({ blind = true } = {}) {

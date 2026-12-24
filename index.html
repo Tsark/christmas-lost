@@ -25,8 +25,9 @@
         <h1>Christmas<br>Lost</h1>
         <p class="sub">A Christmas Eve story</p>
         <div id="menu" class="main-menu">
+          <button id="btnLoad" class="pbtn" hidden></button>
+          <button id="btnChars" class="pbtn ghost" hidden>Characters</button>
           <button id="btnStart" class="pbtn">Start Game</button>
-          <button id="btnLoad" class="pbtn">Load Saved Game</button>
           <button id="btnOptions" class="pbtn ghost">Options</button>
           <button id="btnFs" class="pbtn ghost" data-fs="toggle" hidden>Full Screen</button>
         </div>
@@ -115,6 +116,7 @@
           <button class="pbtn ghost" data-pause="inv">Inventory</button>
           <button class="pbtn ghost" data-pause="map">Map</button>
           <button class="pbtn ghost" data-pause="abilities">Abilities</button>
+          <button class="pbtn ghost" data-pause="chars">Switch Character</button>
           <button class="pbtn ghost" data-pause="options">Options / Keybinds</button>
           <button class="pbtn ghost" data-fs="toggle" hidden>Full Screen</button>
           <div class="mp-row">
@@ -135,7 +137,17 @@
         <p class="sub2">Pick your hero. Friends can each bring their own hero into the same world.</p>
         <div id="charGrid" class="char-grid"></div>
         <div id="charInfo" class="char-info"></div>
+        <label class="mp-label char-name">Name <input id="charName" maxlength="14" autocomplete="off" spellcheck="false"></label>
         <div class="col-btns row"><button class="pbtn" id="charGo">Begin</button><button class="pbtn ghost" id="charBack">Back</button></div>
+      </div>
+    </div>
+
+    <div id="roster" class="overlay">
+      <div class="panel char-panel">
+        <h2>Your characters</h2>
+        <p class="sub2">Each has a game of their own. Switch whenever you like: nobody's progress is lost.</p>
+        <div id="rosterList" class="ros-list"></div>
+        <div class="col-btns row"><button class="pbtn" id="rosterNew">New Character</button><button class="pbtn ghost" id="rosterBack">Back</button></div>
       </div>
     </div>
 

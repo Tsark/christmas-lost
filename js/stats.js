@@ -3,7 +3,7 @@
 import { SLOT_KEYS, slotsAt } from './abilities.js';
 const r = Math.round, pct = (x) => r(x * 100) + '%';
 // the default attack: [name, damage, finishing blow or 0, seconds between, kind]
-const BASIC = { classic: ['Cane Swing', 1, 0, 0.38, 'm'], crunch: ['Candy Cane Combo', 1.5, 2.55, 0.36, 'm'], magic: ['Frost Bolt', 1.1, 0, 0.34, 'r'], elf: ['Toy Bow', 0.95, 0, 0.32, 'r'], reindeer: ['Antler Toss', 1.4, 2.94, 0.38, 'm'], krampus: ['Chain Lash', 1.3, 0, 0.42, 'm'], yeti: ['Big Paws', 1.5, 2, 0.47, 'm'], snowman: ['Coal Toss', 1, 0, 0.36, 'r'] };
+const BASIC = { classic: ['Cane Swing', 1, 0, 0.38, 'm'], crunch: ['Candy Cane Combo', 1.5, 2.55, 0.36, 'm'], magic: ['Frost Bolt', 1.1, 0, 0.34, 'r'], elf: ['Toy Bow', 0.95, 0, 0.32, 'r'], reindeer: ['Antler Toss', 1.4, 2.94, 0.38, 'm'], krampus: ['Chain Lash', 1.3, 0, 0.42, 'm'], yeti: ['Big Paws', 1.5, 2, 0.47, 'm'], snowman: ['Coal Toss', 1, 0, 0.36, 'r'], direwolf: ['Bite, Bite, Claw', 1.25, 2.5, 0.33, 'm'], lostboy: ['Folded Stars', 1.05, 0, 0.36, 'r'], huntsman: ['Knife', 1.25, 1.6, 0.29, 'm'] };
 const added = (v, d = 0) => (Math.abs(v) < 0.05 ? '' : (v > 0 ? '+' : '') + (d ? v.toFixed(d) : r(v)));
 export function heroStats(P) {
   const K = P.kit().pas, k = (n) => K[n] || 0, g = P.gs(), B = BASIC[P.path || 'classic'], all = 1 + k('all'), kind = (q) => 1 + k(q === 'm' ? 'melee' : 'ranged');
@@ -11,8 +11,9 @@ export function heroStats(P) {
   const base = natural * B[1], one = (hit(B[1], B[4]) * blade) / Math.pow(bolts, 0.42);
   const attack = [[B[0], String(r(base)), added(one - base)]];
   if (B[2]) attack.push(['Finishing blow', String(r(natural * B[2])), added(hit(B[2] + (P.path === 'crunch' ? 1.5 : 1.4) * k('hook'), B[4]) * blade - natural * B[2])]);
+  if (P.path === 'huntsman') { const b = natural * 1.2; attack.push(['Bow', String(r(b)), added(hit(1.2, 'r') - b)]); }
   if (bolts > 1) attack.push(['Bolts at once', String(bolts), '']);
-  attack.push(['Attacks a second', (1 / B[3]).toFixed(1), added(((1 + k('atk')) - 1) / B[3], 1)]);
+  attack.push(['Attacks a second', (1 / B[3]).toFixed(1), added(((1 + k('atk')) * (1 + k('katk')) - 1) / B[3], 1)]);
   if (k('crit')) attack.push(['Lucky blows', pct(k('crit')), '']);
   const abil = [];
   SLOT_KEYS.slice(0, slotsAt(P.level)).forEach((s, i) => {

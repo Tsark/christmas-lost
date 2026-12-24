@@ -4,16 +4,20 @@
 import { PixBuf, col } from './util.js';
 import { mirror, whiteOf } from './chars.js';
 import { drawKrampus } from './finale.js';
+import { buildHeroes3 } from './heroes3.js';
 
 export const HEROES = {
   santa: { name: 'Santa', blurb: 'Two paths to choose from at level 2: Christmas Crunch (swords, up close) or Arctic Magic (wands, from afar).', stats: { maxHp: 100, power: 10, armor: 0, speed: 104 } },
   elf: { name: 'Elf', path: 'elf', blurb: 'Quick and clever. Shoots a toy bow, sets traps and builds wind-up helpers. Uses wands. Light-Footed: dash and roll recharge 20% faster.', stats: { maxHp: 88, power: 10, armor: 0, speed: 116 } },
   reindeer: { name: 'Reindeer', path: 'reindeer', blurb: 'Big, tough and fast to charge. Fights with its antlers and hooves. Uses swords. Thick Hide: takes 15% less damage.', stats: { maxHp: 125, power: 11, armor: 2, speed: 108 } },
+  direwolf: { name: 'Dire Wolf', path: 'direwolf', blurb: 'Huge, scarred and moonlit. Bites, claws, drags and flings its foes, and howls for a pack of its own (up to three wolves). Uses swords. Pack Leader: hits 8% harder for each wolf at its side.', stats: { maxHp: 128, power: 12, armor: 1, speed: 114 } },
+  lostboy: { name: 'The Lost Boy', path: 'lostboy', blurb: 'Small and quiet, with a lantern. Folded stars, paper birds and forgotten toys look after him, and nothing in the dark seems to mind him. Uses wands. Night Owl: whatever he lights or wakes lasts 20% longer.', stats: { maxHp: 92, power: 10, armor: 0, speed: 108 } },
+  huntsman: { name: 'The Huntsman', path: 'huntsman', blurb: 'A knife up close, a bow from afar: he changes from one to the other by himself. Nets, traps and a storm of arrows. Uses swords. Quick Hands: the first hit after changing weapons lands 40% harder.', stats: { maxHp: 106, power: 10, armor: 1, speed: 108 } },
   krampus: { name: 'Krampus', path: 'krampus', locked: 'krampus', lock: 'Win the game to unlock (for a harder replay).', blurb: 'The harder replay: a Hard Winter, where every foe and guardian is tougher (and drops more cookies). Lashes with long chains, drags foes in and pounces from the dark. Uses swords.', stats: { maxHp: 120, power: 12, armor: 1, speed: 104 } },
   yeti: { name: 'Yeti', path: 'yeti', locked: 'yeti', lock: 'Find and defeat the Yeti in its secret lair.', blurb: 'Slow, huge and hard to stop. Swats with big paws, hurls boulders of snow and shakes the ground. Uses swords. Thick Fur: takes 20% less damage.', stats: { maxHp: 150, power: 12, armor: 2, speed: 96 } },
   snowman: { name: 'Evil Snowman', path: 'snowman', locked: 'snowman', lock: 'Find and defeat the Evil Snowman in its secret lair.', blurb: 'Throws burning coal and carrots from afar, builds snowlings to fight beside it and melts away from danger. Uses wands. Made of Snow: heals while standing still.', stats: { maxHp: 95, power: 11, armor: 0, speed: 100 } },
 };
-export const HERO_ORDER = ['santa', 'elf', 'reindeer', 'krampus', 'yeti', 'snowman'];
+export const HERO_ORDER = ['santa', 'elf', 'reindeer', 'direwolf', 'lostboy', 'huntsman', 'krampus', 'yeti', 'snowman'];
 
 const K = (h) => col(h);
 const O = K('#1f1a1c');
@@ -245,6 +249,10 @@ function pack(down, up, right) {
   for (const d in set) flash[d] = set[d].map(whiteOf);
   return { set, flash };
 }
+let built = null;
+const three = () => (built = built || buildHeroes3());
+export const buildFriendArt = () => three().friends;
+export { peterPortrait } from './heroes3.js';
 export function buildHeroArt() {
   const P = [0, 1, 2, 3];
   return {
@@ -253,6 +261,7 @@ export function buildHeroArt() {
     krampus: pack(P.map((p) => krShadow(p, 1)), P.map((p) => krShadow(p, -1)), P.map((p) => krShadow(p, 1))),
     yeti: pack(P.map((p) => ytFront(p, false)), P.map((p) => ytFront(p, true)), P.map(ytSide)),
     snowman: pack(P.map((p) => smFront(p, false)), P.map((p) => smFront(p, true)), P.map(smSide)),
+    ...three().heroes,
   };
 }
 

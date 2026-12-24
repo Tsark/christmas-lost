@@ -3,6 +3,9 @@ import { AB, SLOT_KEYS, slotsAt, usable, build, PALS, POINTS_PER_LEVEL } from '.
 import { countBits, FULL } from './flake.js';
 import { Cast, CAST } from './casts.js';
 import './casts2.js';
+import './casts3.js';
+import { traitsUpdate, traitsStrike, traitsHurt, traitsLast } from './traits.js';
+import { starShot, arrowShot } from './friends.js';
 import { sfx } from './audio.js';
 import { ITEMS, START_INVENTORY } from './items.js';
 import { gearStats, GEAR, ACTIVES } from './gear.js';
@@ -101,6 +104,7 @@ export class Player {
   recharge() { return (this.boons?.laptop ? 0.9 : 1) * (1 - this.gs().cdr) * (1 - Math.min(0.4, this.pas('cdr'))) * (this.path === 'magic' ? 0.9 : 1); }
   // everything that makes a blow of ours land harder (called for every blow, whatever threw it)
   striking(e, raw, o, combat) {
+    if (o.plain) return raw; // (a bite's afterpain, an echo: already counted)
     let m = 1 + this.pas('all') + (this.songT > 0 ? 0.15 : 0);
     if (e.boss) m += this.pas('bossMul');
     if (e.stunT > 0) m += this.pas('held');
@@ -115,7 +119,7 @@ export class Player {
     let ice = this.pas('froze') > 0 && Math.random() < this.pas('froze');
     if (this.pas('cold') && ++this.coldN >= Math.max(4, Math.round(10 / this.pas('cold')))) { this.coldN = 0; ice = true; }
     if (ice && !e.object) { o.stun = Math.max(o.stun || 0, 0.9); o.frost = true; combat.fx.wave(e.x, e.y, 20, AB.coldsnap.pal, { w: 3 }); combat.fx.spikes([[e.x - 7, e.y, 12], [e.x, e.y + 2, 18], [e.x + 7, e.y, 13]], AB.coldsnap.pal, 0.6); sfx('freeze', 0.3); }
-    return raw * m;
+    return raw * m * traitsStrike(this, e, raw * m, o, combat);
   }
   // extra cookies found (lucky hats, the Elf's deep pockets)
   cookieBonus() { return (this.has('luck') ? 0.5 : 0) + this.pas('luck') + (this.char === 'krampus' ? 0.5 : 0); }
@@ -195,6 +199,7 @@ export class Player {
     }
     this.hp = Math.min(this.maxHp, this.hp + (this.pas('regen') + (this.moving ? this.pas('moveRegen') : 0)) * dt);
     if (this.gs().regen && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.gs().regen * dt);
+    if (combat) traitsUpdate(this, dt, combat, frozen);
     if (this.leapT > 0) { this.updateLeap(dt, combat, world); return; }
     const rad = this.pas('aura');
     if (rad && combat) {
@@ -261,7 +266,7 @@ export class Player {
     this.slowT = Math.max(0, (this.slowT || 0) - dt * (1 + 5 * this.pas('steady')));
     if (this.breathT > 0) this.dirAim = this.aimAngle(combat, 170, input.aimAt);
     const debuff = this.slowT > 0 ? 0.55 : 1;
-    const boon = (this.boons?.phone ? 1.1 : 1) * (this.burstT > 0 ? 1.35 : 1);
+    const boon = (this.boons?.phone ? 1.1 : 1) * (this.burstT > 0 ? 1.35 : 1) * (this.traitSpeed || 1);
     const tx = m.x * this.speed * slow * debuff * boon, ty = m.y * this.speed * slow * debuff * boon;
     // velocity moves toward the target at a fixed rate: quick to build, a short natural slide to a stop,
     // an extra-strong pull when turning back, and leftover speed from a dash or roll bleeds off smoothly
@@ -374,6 +379,7 @@ export class Player {
   spell(id, mask, combat, world, aimAt, slot = null, ghost = null) {
     const X = new Cast(this, combat, world, id, mask, aimAt, slot, ghost), { S, fx, ab } = X;
     if (!ghost) {
+      this.fromHiding();
       if (S.guard) { this.guardT = Math.max(this.guardT || 0, 1.6); this.guardV = S.guard; }
       if (S.firm) this.firmT = 1.8; if (S.cleanse) this.slowT = 0;
       if (ab.kind === 'r') this.dir = dirOf(X.ang);
@@ -421,7 +427,7 @@ export class Player {
     this.stepSide = -(this.stepSide || 1);
     sfx(onIce ? 'stepIce' : 'step', 0.5);
     const a = Math.atan2(this.vy, this.vx), px = -Math.sin(a) * 3 * this.stepSide, py = Math.cos(a) * 2 * this.stepSide;
-    if (!onIce) { this.prints.push({ x: this.x + px, y: this.y + py, t: 7 }); if (this.prints.length > 80) this.prints.shift(); }
+    if (!onIce && this.char !== 'lostboy') { this.prints.push({ x: this.x + px, y: this.y + py, t: 7 }); if (this.prints.length > 80) this.prints.shift(); }
     combat.parts.push({ x: this.x + px, y: this.y, vx: -this.vx * 0.15 + (Math.random() - 0.5) * 12, vy: -8 - Math.random() * 10, life: 0.3, max: 0.3, c: '#eef3fa', size: 1, grav: 60 });
   }
   skid(combat) {
@@ -469,7 +475,62 @@ export class Player {
     this.dir = dirOf(a);
   }
 
+  // a pose held for a moment (its own picture, where the hero has one)
+  strikePose(p, t) { this.pose = p; this.poseT = t; }
+  // out of hiding: the next blow is the one that was waited for
+  fromHiding() { if (this.unseen) { this.ambush = this.waitM; this.ambushT = 1.6; this.unseen = false; this.stillT = 0; } }
   basicAttack(combat, aimAt) {
+    this.fromHiding();
+    const ember = this.has('ember') ? 1.15 : 1, cleave = this.has('cleave'); // (gear)
+    if (this.char === 'direwolf') {
+      // Bite, bite, and a raking claw. Each lunge carries it a little way into the foe.
+      const ang = this.aimAngle(combat, 66, aimAt), pal = PALS.moon;
+      this.dir = dirOf(ang); this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0; this.comboT = 0.65; this.attackAng = ang;
+      const claw = this.combo === 2, moon = this.pas('moon') && (this.moonN = (this.moonN || 0) + 1) % 5 === 0, big = claw || moon;
+      this.attackT = claw ? 0.24 : 0.18; this.strikePose('act', claw ? 0.22 : 0.16); this.cd.basic = this.cdMax.basic = (claw ? 0.46 : 0.27) * this.attackPace();
+      if (!this.run) { this.vx += Math.cos(ang) * (claw ? 150 : 110); this.vy += Math.sin(ang) * (claw ? 120 : 90); }
+      sfx('swing', claw ? 1.2 : 0.6); if (!claw) sfx('land', 0.35);
+      const r = (claw ? 52 : 42) + (cleave ? 6 : 0) + (moon ? 8 : 0), half = (claw ? 1.35 : 0.85) + (cleave ? 0.5 : 0) + (moon ? 0.4 : 0), mult = this.meleeMult() * (claw ? 2.5 + this.pas('hook') : 1.25) * (moon ? 1 + this.pas('moon') : 1) * ember;
+      const n = combat.hitArc(this.x, this.y - 12, ang, r, half, this.power * mult, claw ? 210 : 70, this.mOpts({ melee: true }));
+      const bx = this.x + Math.cos(ang) * 28, by = this.y - 12 + Math.sin(ang) * 20;
+      if (claw) combat.fx.claws(this.x, this.y - 12, ang, r, pal, 0.26); else combat.fx.jaws(bx, by, ang, moon ? 24 : 12, moon ? PALS.gold : pal, moon ? 0.34 : 0.2);
+      if (n && big) { combat.stop(0.03); combat.shake(2); combat.fx.sparks(bx, by, 14, 110, pal.x); }
+      if (moon && n) { combat.fx.blast(bx, by + 12, 30, PALS.gold, 0.5, 1, { small: true, cold: false }); sfx('bigHit', 0.8); if (this.pas('feast')) { const h = Math.min(this.maxHp - this.hp, this.maxHp * this.pas('feast')); this.hp += h; if (h >= 1) combat.number(this.x, this.y - 42, h, '#7dff9a'); } }
+      if (this.has('ember')) combat.burst(bx, by, ['#ff8a2a', '#ffd36b'], 5, 50);
+      if (claw && this.has('quake')) { combat.hitCircle(this.x, this.y - 6, 48, this.power * this.meleeMult() * 0.7, 120, this.mOpts({ stun: 0.3 })); combat.ring(this.x, this.y - 2, 48, '#d4a84a', '#ffffff'); }
+      return;
+    }
+    if (this.char === 'lostboy') {
+      // Folded Stars: they drift toward whoever they were meant for
+      const ang = this.aimAngle(combat, 200, aimAt), pal = PALS.lamp;
+      this.dir = dirOf(ang); this.cd.basic = this.cdMax.basic = 0.36 * this.attackPace(); this.castT = 0.2; this.strikePose('cast', 0.24); sfx('magic', 0.35); sfx('bell', 0.1);
+      const star = (a, m, wish) => combat.shoot({ x: this.x + Math.cos(a) * 10, y: this.y - 18 + Math.sin(a) * 6, ang: a, speed: wish ? 420 : 215, dmg: this.power * m * this.kindMult('r'), team: 'player', kind: wish ? 'wish' : 'star', life: wish ? 0.75 : 1.3, seek: wish ? 0 : 2.6, pal, glowR: wish ? 13 : 8, trail: wish ? 1 : 0.5, rad: wish ? 8 : 6, slow: this.has('frost') ? 2 : 0, pierce: wish || this.has('pierce'), chain: this.has('chain'), freeze: this.has('frost') ? 0.15 : 0, draw: starShot(wish) });
+      star(ang + (Math.random() - 0.5) * 0.12, 1.05);
+      if (this.pas('wish') && (this.wishN = (this.wishN || 0) + 1) % 10 === 0) {
+        for (const o of [-0.16, 0, 0.16]) star(ang + o, 0.9 * this.pas('wish'), true);
+        combat.fx.wave(this.x, this.y, 26, PALS.star, { w: 3 }); sfx('spell', 0.4); sfx('coin', 0.3);
+        if (this.pas('wishcd')) { const s = SLOT_KEYS.filter((q) => this.uses[q]?.t > 0).sort((a, b) => this.uses[b].t - this.uses[a].t)[0]; if (s) { const u = this.uses[s]; u.t = Math.max(0.01, u.t - 3 * this.pas('wishcd')); this.cd[s] = u.n > 0 ? 0 : u.t; } }
+      }
+      return;
+    }
+    if (this.char === 'huntsman') {
+      // Knife and Bow: whichever suits the distance
+      const close = combat.enemies.some((e) => !e.dead && !e.untargetable && Math.hypot(e.x - this.x, e.y - this.y) < 54 + (e.hitRect ? e.hitRect.w / 2 : e.T?.big ? 8 : 0) && (!aimAt || Math.cos(Math.atan2(e.y - this.y, e.x - this.x) - this.aimAngle(combat, 60, aimAt)) > 0.2));
+      const swap = this.arm && this.arm !== (close ? 'knife' : 'bow') ? 1.4 : 1; this.arm = close ? 'knife' : 'bow';
+      const ang = this.aimAngle(combat, close ? 62 : 230, aimAt); this.dir = dirOf(ang);
+      if (swap > 1) { combat.fx.sparks(this.x + Math.cos(ang) * 12, this.y - 16, 10, 70, PALS.gold.x); sfx('zing', 0.35); }
+      if (close) {
+        this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0; this.comboT = 0.6; this.attackT = 0.18; this.attackAng = ang; this.strikePose('act', 0.18);
+        this.cd.basic = this.cdMax.basic = (0.29 * this.attackPace()) / (1 + this.pas('katk'));
+        const big = this.combo === 2, r = (big ? 46 : 40) + (cleave ? 6 : 0), half = 1.1 + (cleave ? 0.5 : 0), m = this.power * this.meleeMult() * (1.25 + (big ? 0.35 + this.pas('hook') : 0)) * swap * ember, cut = (k, o) => combat.hitArc(this.x, this.y - 12, ang, r, half, m * k, 80, this.mOpts({ melee: true, ...o }));
+        sfx('swing', 0.6); cut(1); combat.fx.slash(this.x, this.y - 13, ang + (this.combo - 1) * 0.3, 1, r, PALS.steel, 0.16, this);
+        if (Math.random() < this.pas('twice')) combat.later(0.09, () => { const deep = this.pas('deep'); cut(deep ? 1 + 0.4 * deep : 1, { deep: !!deep }); combat.fx.slash(this.x, this.y - 13, ang, 1.1, r + 4, deep ? PALS.gold : PALS.steel, 0.2, this); sfx('zing', 0.3); });
+      } else {
+        this.cd.basic = this.cdMax.basic = 0.42 * this.attackPace(); this.castT = 0.16; this.strikePose('cast', 0.22); sfx('swing', 0.45);
+        this.shaft(combat, ang, 1.2 * swap, swap > 1);
+      }
+      return;
+    }
     if (this.char === 'krampus') {
       // Chain Lash: a long, narrow lash that slows
       const ang = this.aimAngle(combat, 70, aimAt);
@@ -523,7 +584,7 @@ export class Player {
       sfx('swing', big ? 1.3 : 0.8);
       this.cd.basic = this.cdMax.basic = (big ? 0.5 : 0.32) * this.attackPace();
       const mult = this.meleeMult() * 1.4 * (big ? 2.1 + this.pas('hook') : 1) * (this.has('ember') ? 1.15 : 1);
-      const cleave = this.has('cleave');
+
       combat.hitArc(this.x, this.y - 12, ang, (big ? 48 : 40) + (cleave ? 6 : 0), (big ? 1.4 : 1.2) + (cleave ? 0.5 : 0), this.power * mult, big ? 300 : 140, this.mOpts({}));
       if (big) combat.shake(2);
       return;
@@ -551,7 +612,7 @@ export class Player {
     sfx('swing', big ? 1.3 : 0.8);
     this.cd.basic = this.cdMax.basic = (crunch ? (big ? 0.48 : 0.3) : 0.38) * this.attackPace();
     const mult = this.meleeMult() * (big ? 1.7 + this.pas('hook') : 1) * (crunch ? 1.5 : 1) * (this.has('ember') ? 1.15 : 1);
-    const cleave = this.has('cleave'), reach = (crunch ? (big ? 46 : 38) : (big ? 36 : 30)) + (cleave ? 6 : 0), half = (big ? 1.4 : 1.1) + (cleave ? 0.5 : 0);
+    const reach = (crunch ? (big ? 46 : 38) : (big ? 36 : 30)) + (cleave ? 6 : 0), half = (big ? 1.4 : 1.1) + (cleave ? 0.5 : 0);
     const n = combat.hitArc(this.x, this.y - 12, ang, reach, half, this.power * mult, big ? 230 : 110, this.mOpts({}));
     combat.fx.slash(this.x, this.y - 13, ang, half, reach, big ? PALS.gold : PALS.pepper, big ? 0.26 : 0.2, this);
     if (big && n) { combat.fx.wave(this.x + Math.cos(ang) * 26, this.y + Math.sin(ang) * 18, 28, PALS.gold); combat.fx.sparks(this.x + Math.cos(ang) * 28, this.y - 12 + Math.sin(ang) * 18, 14, 110, PALS.pepper.x); combat.stop(0.03); }
@@ -564,6 +625,14 @@ export class Player {
     if (big) combat.shake(2);
   }
 
+  /* ---------------- the Huntsman ---------------- */
+  shaft(combat, ang, m, glow) {
+    const dmg = this.power * m * this.kindMult('r'), split = this.pas('split3') && (this.splitN = (this.splitN || 0) + 1) % 4 === 0, P = this;
+    const arrow = (x, y, a, d, o = {}) => combat.shoot({ x, y, ang: a, speed: 340, dmg: d, team: 'player', kind: 'shaft', life: 1.0, rad: 6, pal: PALS.gold, trail: glow || split ? 0.6 : 0, glowR: glow || split ? 7 : 0, pierce: this.has('pierce'), chain: this.has('chain'), draw: arrowShot(glow || split ? '#ffd36b' : null), ...o,
+      hitFn: (e, p) => { combat.damage(e, d, Math.atan2(p.vy, p.vx), 80, { arrow: true, slow: P.has('frost') ? 1.5 : 0, stun: P.has('frost') && Math.random() < 0.15 ? 1 : 0, frost: P.has('frost') }); if (o.then) o.then(e, p); } });
+    const then = split ? (e, p) => { const back = Math.atan2(p.vy, p.vx); for (const q of [-0.6, 0, 0.6]) arrow(p.x, p.y, back + q, dmg * 0.45 * this.pas('split3'), { life: 0.45, seek: this.pas('curve') ? 7 : 0, hitSet: new Set([e]), pierce: true, chain: false }); combat.fx.sparks(p.x, p.y, 10, 90, PALS.gold.x); } : null;
+    arrow(this.x + Math.cos(ang) * 12, this.y - 16 + Math.sin(ang) * 6, ang, dmg, { then });
+  }
   /* ---------------- the Elf ---------------- */
   shootArrow(combat, ang, dmg, glow) {
     const trick = Math.random() < this.pas('ricochet');
@@ -637,6 +706,7 @@ export class Player {
   hurt(dmg, sx, sy, combat) {
     if (this.god) { if (!(this.invuln > 0)) { combat.number(this.x, this.y - 40, 0, '#9fdcff'); this.invuln = 0.4; } return false; } // /god
     if (this.invuln > 0 || this.dead || this.dashT > 0 || this.rollT > 0) return false;
+    dmg = traitsHurt(this, dmg, sx, sy, combat); if (dmg < 0) return false;
     if (this.guardT > 0) dmg *= 1 - Math.min(0.6, this.guardV || 0);
     if (this.pas('resist')) dmg *= 1 - Math.min(0.4, this.pas('resist'));
     if (this.pas('bossResist') && combat.enemies.some((e) => e.boss)) dmg *= 1 - this.pas('bossResist');
@@ -672,7 +742,8 @@ export class Player {
     this.sqx = 1.2; this.sqy = 0.85;
     combat.number(this.x, this.y - 40, d, '#ff6b5e');
     combat.shake(3);
-    if (this.hp <= 0 && this.pas('last') && !(this.lastCd > 0)) {
+    if (this.hp <= 0 && traitsLast(this, combat)) { /* one deep breath, and up again */ }
+    else if (this.hp <= 0 && this.pas('last') && !(this.lastCd > 0)) {
       this.lastCd = 90 / this.pas('last'); this.hp = Math.round(this.maxHp * 0.12); this.invuln = 1.6; combat.fx.finale(this.x, this.y, AB.lastlight, 70); combat.fx.blast(this.x, this.y, 60, PALS.hearth, 1, 3, { cold: false }); combat.hitCircle(this.x, this.y - 6, 60, 1, 260, { stun: 1 }); sfx('finale', 1);
     } else if (this.hp <= 0 && this.pas('rebuild') && !(this.pieceCd > 0)) {
       this.pieceCd = 60; this.hp = Math.round(this.maxHp * Math.min(0.8, this.pas('rebuild'))); this.invuln = 1.8; combat.fx.blast(this.x, this.y, 60, PALS.frost, 1, 3); combat.hitCircle(this.x, this.y - 6, 60, 1, 260, { stun: 1, frost: true }); sfx('shatter', 1); sfx('finale', 0.7);
@@ -721,13 +792,15 @@ export class Player {
       ctx.restore();
       return;
     }
-    const f = this.moving ? frames[ph] : frames[1];
+    const act = this.pose && hero && hero.poses && hero.poses[this.pose];
+    const f = act && !(this.flash > 0) ? act[this.dir][0] : this.moving ? frames[ph] : frames[1];
     // walking bobs on every other frame; standing still, Santa breathes slowly
     const bob = this.moving ? (ph % 2 === 1 ? -1 : 0) : Math.sin(t * 2.2) > 0.6 ? -1 : 0;
     const blink = this.invuln > 0 && this.flash <= 0 && this.dashT <= 0 && Math.floor(this.invuln * 16) % 2 === 0;
     const caneBehind = this.attackT > 0 && Math.sin(this.attackAng) < -0.3;
     if (caneBehind) this.drawSwing(ctx, sx, sy - 15);
-    ctx.globalAlpha = blink ? 0.45 : 1;
+    if (this.char === 'lostboy') { ctx.globalAlpha = 0.16 + 0.03 * Math.sin(t * 2.6); ctx.fillStyle = '#ffd98a'; for (const r of [22, 15, 9]) for (let q = -r; q <= r; q += 2) { const w = Math.round(Math.sqrt(r * r - q * q)); ctx.fillRect(sx - w, sy - 1 + Math.round(q * 0.5), w * 2, 1); } } // lamplight on the snow
+    ctx.globalAlpha = blink ? 0.45 : this.unseen ? 0.4 : 1;
     if (Math.abs(this.sqx - 1) > 0.02 || Math.abs(this.sqy - 1) > 0.02) {
       // squash & stretch around his feet
       ctx.save(); ctx.translate(sx, sy - z); ctx.scale(this.sqx, this.sqy); ctx.drawImage(f, -hw, -35 + bob); ctx.restore();
@@ -738,7 +811,7 @@ export class Player {
       const a = this.age2 = (this.age2 || 0) + 0.3;
       for (const o of [0, Math.PI]) { ctx.save(); ctx.translate(sx + Math.cos(a + o) * 8, sy - 14 + Math.sin(a + o) * 5); ctx.rotate(a + o + Math.PI / 2); ctx.drawImage(art.cane, -3, -22); ctx.restore(); }
     }
-    if (this.castT > 0) {
+    if (this.castT > 0 && !(hero && hero.poses)) {
       const a = ANG[this.dir], hx = sx + Math.cos(a) * 9, hy = sy - 16 + Math.sin(a) * 5;
       ctx.fillStyle = 'rgba(190,235,255,0.9)'; ctx.fillRect(Math.round(hx) - 2, Math.round(hy) - 2, 4, 4);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2);
@@ -750,6 +823,7 @@ export class Player {
   }
 
   drawSwing(ctx, sx, sy) {
+    if (this.char === 'direwolf' || this.char === 'huntsman' || this.char === 'lostboy') return; // (drawn as light, by fx)
     const p = Math.min(1, 1 - this.attackT / 0.22);
     const half = this.combo === 2 && this.path === 'crunch' ? 1.4 : 1.1;
     const a = this.attackAng - half + 2 * half * p;

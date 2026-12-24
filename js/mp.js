@@ -11,9 +11,10 @@
 //  - a dropped connection is not a goodbye: the guest reconnects by itself and carries on where it was.
 import { Net, prettyCode } from './net.js';
 import { drawBubble } from './chat.js';
+import { drawFriend, LOOKS, SHOTS } from './friends.js';
 
 const STATE_HZ = 15, WORLD_HZ = 10, FLAGS_EVERY = 1.5, ENCS_EVERY = 1;
-const STATE_KEYS = ['char', 'x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging'];
+const STATE_KEYS = ['char', 'x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging', 'pose', 'unseen'];
 const round = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
 
 // a deep "true wins" merge for the world flags (beaten, broken, opened...)
@@ -79,9 +80,12 @@ export function createMultiplayer(H) {
     if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return;
     for (const k of STATE_KEYS) if (k in s && k !== 'x' && k !== 'y') r.pl[k] = s[k];
     r.tx = s.x; r.ty = s.y; r.cave = !!s.cave;
+    // their helpers and companions, so you see the whole party: [look, x, y, left, moving, size, sitting]
+    const old = r.crew || [];
+    r.crew = (Array.isArray(s.crew) ? s.crew : []).slice(0, 9).filter((q) => LOOKS[q[0]] && Number.isFinite(q[1]) && Number.isFinite(q[2])).map((q, i) => { const o = old[i] && old[i].look === LOOKS[q[0]] && Math.hypot(old[i].x - q[1], old[i].y - q[2]) < 120 ? old[i] : { x: q[1], y: q[2], anim: i }; return Object.assign(o, { look: LOOKS[q[0]], tx: q[1], ty: q[2], left: !!q[3], moving: !!q[4], big: Math.min(2, Math.max(0.5, (q[5] || 10) / 10)), sit: !!q[6] }); });
     if (Math.hypot(r.pl.x - s.x, r.pl.y - s.y) > 300) { r.pl.x = s.x; r.pl.y = s.y; }
   }
-  function myState() { const p = P(), o = { t: 'st' }; for (const k of STATE_KEYS) o[k] = round(p[k]); o.name = M.name; o.cave = !!G.inCave; return o; }
+  function myState() { const p = P(), o = { t: 'st' }; for (const k of STATE_KEYS) o[k] = round(p[k]); o.name = M.name; o.cave = !!G.inCave; const crew = C.sentries.filter((s) => !(s.born > 0)).slice(0, 9); if (crew.length) o.crew = crew.map((s) => [Math.max(0, LOOKS.indexOf(s.look)), Math.round(s.x), Math.round(s.y - (s.z || 0) * 0.5), s.left ? 1 : 0, s.moving ? 1 : 0, Math.round((s.big || 1) * 10), s.sit ? 1 : 0]); return o; }
 
   /* ------------------------------------------------ enemies: hits, kills, health */
   const byId = () => { const m = new Map(); for (const e of C.enemies) { const id = netId(e); if (id && !e.dead) m.set(id, e); } return m; };
@@ -255,7 +259,7 @@ export function createMultiplayer(H) {
       case 'fx': {
         if (host) net.send({ ...m, except: from });
         applying = true;
-        origShoot({ x: m.x, y: m.y, ang: m.ang, speed: m.speed, kind: m.kind, size: m.size, life: m.life, team: 'fx', dmg: 0 });
+        origShoot({ x: m.x, y: m.y, ang: m.ang, speed: m.speed, kind: m.kind, size: m.size, life: m.life, team: 'fx', dmg: 0, draw: SHOTS[m.kind] });
         applying = false;
         return;
       }
@@ -269,6 +273,7 @@ export function createMultiplayer(H) {
         if (host) net.send({ ...m, except: from });
         const me = P(); if (me.dead || Math.hypot(me.x - m.x, me.y - m.y) > (m.r || 100)) return;
         if (m.heal > 0) { me.hp = Math.min(me.maxHp, me.hp + me.maxHp * Math.min(0.3, m.heal)); C.fx.motes(me.x, me.y - 6, 8, 14, ['#7dff9a', '#ffffff'], { flake: 0 }); }
+        if (m.sh > 0) { me.shield = Math.min(me.maxHp * 0.3, Math.max(me.shield || 0, 0) + me.maxHp * Math.min(0.12, m.sh)); me.shieldT = Math.max(me.shieldT, 2.5); }
         if (m.song > 0) me.songT = Math.max(me.songT || 0, Math.min(20, m.song));
         return;
       }
@@ -350,6 +355,7 @@ export function createMultiplayer(H) {
       const pl = r.pl;
       pl.x += (r.tx - pl.x) * Math.min(1, dt * 12); pl.y += (r.ty - pl.y) * Math.min(1, dt * 12);
       if (pl.moving) pl.anim += dt * 8;
+      for (const q of r.crew || []) { q.x += (q.tx - q.x) * Math.min(1, dt * 12); q.y += (q.ty - q.y) * Math.min(1, dt * 12); if (q.moving) q.anim += dt * 12; else if (!q.look.startsWith('wolf')) q.anim += dt * 2; }
       if (r.bubble && (r.bubble.t -= dt) <= 0) r.bubble = null;
     }
     if (!net.active) return;
@@ -378,7 +384,7 @@ export function createMultiplayer(H) {
     }
   };
   // y-sorted drawables for the other Santas
-  M.drawables = () => others().map((r) => ({ y: r.pl.y, draw: (ctx, cx, cy, t) => { ctx.save(); if (r.away) ctx.filter = 'grayscale(1) opacity(0.5)'; r.pl.draw(ctx, cx, cy, t); ctx.restore(); } }));
+  M.drawables = () => others().flatMap((r) => (r.away ? [] : r.crew || []).map((q) => ({ y: q.y, draw: (ctx, cx, cy) => drawFriend(ctx, H.art, q, cx, cy) }))).concat(others().map((r) => ({ y: r.pl.y, draw: (ctx, cx, cy, t) => { ctx.save(); if (r.away) ctx.filter = 'grayscale(1) opacity(0.5)'; r.pl.draw(ctx, cx, cy, t); ctx.restore(); } })));
   // names and speech bubbles over the other Santas (after the night lighting, so they're readable)
   M.drawOver = (ctx, cx, cy) => {
     ctx.save();

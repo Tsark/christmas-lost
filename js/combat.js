@@ -1,4 +1,6 @@
 // Enemies, projectiles, hit detection, ability effects (hail, snowman sentries) and combat juice.
+import { drawFriend } from './friends.js';
+import { friendFell } from './traits.js';
 import { drawNumber } from './chars.js';
 import { sfx } from './audio.js';
 import { MOB_TYPES, familyType } from './mobs.js';
@@ -107,7 +109,7 @@ export class Combat {
     if (this.hero) { opts = { ...opts }; raw = this.hero.striking(e, raw, opts, this); } // passives, luck and cold
     if (e.brittleT > 0) raw *= 1 + (e.brittleV || 0.15);
     if (e.onHit) { raw = e.onHit(raw, opts, this); if (raw <= 0) return; }
-    if (e.affix === 'shield' && e.state !== 'recover' && !(e.stunT > 0)) {
+    if (e.affix === 'shield' && !opts.deep && e.state !== 'recover' && !(e.stunT > 0)) {
       // its shield is up: most of the blow glances off (catch it just after it strikes, or stun it)
       raw *= 0.25; this.burst(e.x, e.y - 14, ['#7fd0ff', '#ffffff'], 4, 50); sfx('freeze', 0.25);
     }
@@ -221,9 +223,12 @@ export class Combat {
     }
   }
   hurtSentry(s, dmg) {
-    if (s.hp <= 0) return;
+    if (s.hp <= 0 || s.born > 0) return;
+    if (s.wolf && s.X.S.twin) dmg *= 0.6;
+    if (this.hero && this.hero.sheltering && Math.hypot(this.hero.x - s.x, this.hero.y - s.y) < 90) dmg *= 0.4;
     s.hp -= dmg; s.flash = 0.12;
     this.number(s.x, s.y - 30, Math.round(dmg), '#bfd2e6');
+    if (s.hp <= 0 && this.hero && friendFell(this.hero, s, this)) return;
     if (s.hp <= 0) {
       this.burst(s.x, s.y - 12, ['#ffffff', '#d8eeff', '#2a4a7a'], 26, 90); sfx('shatter', 0.6);
       if (s.X && s.X.S.hburst) { s.X.blast(s.x, s.y, 50); s.X.circle(s.x, s.y, 54, s.X.S.dmg * 4, { kb: 220 }); this.shake(4); sfx('boom', 0.8); }
@@ -295,6 +300,9 @@ export class Combat {
   }
   // a decoy draws foes to it
   lure(e) {
+    if (e.boss) return null;
+    // a foe with a wolf (or a bear) at its heels turns on it for a moment
+    if (e.tauntT > 0) { const s = e.taunt; if (s && s.hp > 0) return (s.me = Object.assign(s.me || { dead: false, slowT: 0, hurt: () => false }, { x: s.x, y: s.y })); e.tauntT = 0; }
     if (!this.decoys.length || e.boss) return null;
     const d = this.decoys.find((q) => Math.hypot(q.x - e.x, q.y - e.y) < 230);
     return d ? (d.me = d.me || { x: d.x, y: d.y, dead: false, slowT: 0, hurt: () => false }) : null;
@@ -314,6 +322,8 @@ export class Combat {
       // in multiplayer every foe goes after the nearest Santa (remote Santas can't be hurt here: their own game does that)
       const pl = this.lure(e) || (this.pickTarget ? this.pickTarget(e, player) : player);
       if (e.brittleT > 0) e.brittleT -= dt;
+      if (e.tauntT > 0) e.tauntT -= dt;
+      if (e.air && (e.air.t += dt) >= e.air.max) { const f = e.air.land; e.air = null; if (f) f(e); if (e.dead) continue; } // tossed up, and down again
       e.flash = Math.max(0, e.flash - dt); e.slowT = Math.max(0, e.slowT - dt); e.alertT = Math.max(0, e.alertT - dt);
       e.cdT = Math.max(0, e.cdT - dt);
       e.fl -= dt; if (e.fl <= 0) { e.fl = 0.08 + Math.random() * 0.25; e.hot = e.hot ? 0 : 1; }
@@ -334,7 +344,7 @@ export class Combat {
         if (e.t <= 0) { e.t = 1.5 + Math.random() * 2.5; e.wx = e.hx + (Math.random() - 0.5) * 90; e.wy = e.hy + (Math.random() - 0.5) * 60; }
         const wx = e.wx - e.x, wy = e.wy - e.y, wl = Math.hypot(wx, wy);
         if (wl > 3) { mvx = (wx / wl) * spd * 0.35; mvy = (wy / wl) * spd * 0.35; }
-        if (!pl.dead && d < AGGRO) this.aggro(e.enc);
+        if (!pl.dead && !pl.unseen && d < AGGRO) this.aggro(e.enc);
       } else if (e.state === 'chase') {
         if (pl.dead || (!e.minion && Math.hypot(e.x - e.hx, e.y - e.hy) > 560)) e.state = 'return';
         else if (T.ranged) {
@@ -401,6 +411,7 @@ export class Combat {
 
     // snowman sentries throw snowballs at the nearest foe
     for (const s of this.sentries) {
+      if (s.think) { s.flash = Math.max(0, s.flash - dt); s.think(s, dt, player, this); continue; }
       s.cd -= dt; s.flash = Math.max(0, s.flash - dt);
       // follow a step behind Santa; puff back to his side if it falls far behind
       const back = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] }[player.dir] || [0, 1], side = (s.k % 2 ? -1 : 1) * (14 + (s.k >> 1) * 14);
@@ -486,7 +497,8 @@ export class Combat {
         this.hurtSentry(this.sentries.find((sn) => Math.hypot(sn.x - p.x, sn.y - 12 - p.y) < 9), p.dmg);
         p.life = 0; this.burst(p.x, p.y, ['#ffffff', '#d8eeff'], 8, 60);
       } else if (Math.hypot(player.x - p.x, player.y - 14 - p.y) < (p.hr || 10)) {
-        if (player.hurt(p.dmg, p.x, p.y, this)) { p.life = 0; this.burst(p.x, p.y, ['#ff8a2a', '#ffd36b'], 10, 70); }
+        player.byShot = true; const hit = player.hurt(p.dmg, p.x, p.y, this); player.byShot = false;
+        if (hit) { p.life = 0; this.burst(p.x, p.y, ['#ff8a2a', '#ffd36b'], 10, 70); }
       }
     }
     for (const p of this.proj) if (p.life <= 0 && p.onEnd) { const f = p.onEnd; p.onEnd = null; f(p); }
@@ -541,16 +553,12 @@ export class Combat {
     } });
     for (const a of this.arenaProps) out.push({ y: a.y, draw: (ctx, cx, cy, t) => a.draw(ctx, cx, cy, t, this) });
     for (const s of this.sentries) out.push({ y: s.y, draw: (ctx, cx, cy) => {
-      const img = this.art[s.look === 'soldier' ? 'soldier' : 'snowman'], sx = Math.round(s.x - cx), sy = Math.round(s.y - cy);
-      const hop = s.moving ? Math.round(Math.abs(Math.sin(s.anim)) * 3) : 0;
-      ctx.drawImage(this.art.shadowS, sx - 8, sy - 3);
-      if (s.flash > 0) ctx.globalAlpha = 0.5;
-      ctx.drawImage(img, sx - (img.width >> 1), sy - img.height + 1 - hop);
-      ctx.globalAlpha = 1;
+      if (s.born > 0) return; // (on its way)
+      const sx = Math.round(s.x - cx), sy = Math.round(s.y - cy), tall = drawFriend(ctx, this.art, s, cx, cy);
       if (s.hp < s.maxHp) {
         const w = 16, f = Math.max(0, s.hp / s.maxHp);
-        ctx.fillStyle = '#120c14'; ctx.fillRect(sx - w / 2 - 1, sy - img.height - 6, w + 2, 4);
-        ctx.fillStyle = '#bfe9ff'; ctx.fillRect(sx - w / 2, sy - img.height - 5, Math.max(1, Math.round(w * f)), 2);
+        ctx.fillStyle = '#120c14'; ctx.fillRect(sx - w / 2 - 1, sy - tall - 6, w + 2, 4);
+        ctx.fillStyle = '#bfe9ff'; ctx.fillRect(sx - w / 2, sy - tall - 5, Math.max(1, Math.round(w * f)), 2);
       }
     } });
     return out;
@@ -576,7 +584,7 @@ export class Combat {
       for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; ctx.fillRect(Math.round(ax + Math.cos(a) * e.T.aoe), Math.round(sy + Math.sin(a) * e.T.aoe * 0.6), 2, 2); }
     }
     // fliers hover above their shadows; glitch bugs flicker sideways
-    const lift = e.T.float ? 5 + Math.round(Math.sin(t * 4 + e.x) * 2) : 0;
+    const lift = (e.T.float ? 5 + Math.round(Math.sin(t * 4 + e.x) * 2) : 0) + (e.air ? Math.round(Math.sin(Math.min(1, e.air.t / e.air.max) * Math.PI) * e.air.h) : 0);
     const jit = e.T.jitter && e.hot && Math.random() < 0.35 ? (Math.random() < 0.5 ? -2 : 2) : 0;
     if (e.elite) {
       const c = AFFIX_INFO[e.affix].color;

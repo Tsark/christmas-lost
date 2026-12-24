@@ -17,6 +17,7 @@ export class Cast {
     // a friend's spell never shakes your screen, flashes it or makes time catch
     if (ghost) this.C = Object.assign(Object.create(C), { shake() {}, flash() {}, stop() {} });
     this.x = P.x; this.y = P.y;
+    if (P.char === 'lostboy' && S.dur) S.dur *= 1.2; // Night Owl
     this.base = ghost ? 0 : P.power * P.kindMult(ab.kind);
     const reach = S.len || S.r || 120;
     if (ghost) { this.ang = ghost.ang; this.tx = ghost.tx; this.ty = ghost.ty; }
@@ -40,11 +41,11 @@ export class Cast {
     if (S.edge && o.edge) d *= 1 + S.edge;
     if (S.bossMul && e.boss) d *= 1 + S.bossMul;
     if (S.heldMul && e.stunT > 0) d *= 1 + S.heldMul;
-    const hold = o.hold ?? S.hold ?? 0, opts = { stun: hold || undefined, frost: o.frost ?? this.cold, slow: max(o.slow || 0, S.linger || 0) || undefined, ability: true };
+    const hold = o.hold ?? S.hold ?? 0, opts = { stun: hold || undefined, frost: o.frost ?? this.cold, slow: max(o.slow || 0, S.linger || 0) || undefined, ability: true, by: o.by };
     const kb = o.kb ?? S.kb;
     if (S.brittle && !e.object) { e.brittleT = 3; e.brittleV = S.brittle; }
     if (!e.boss && !e.object && kb > 0) { if (S.wall) e.wallD = d * S.wall; if (S.domino) { e.domD = d * S.domino; e.domSet = new Set([e]); } }
-    this.C.damage(e, d, ang, kb, this.ab.kind === 'm' ? P.mOpts(opts) : opts);
+    this.C.damage(e, d, ang, kb, this.ab.kind === 'm' && !o.by ? P.mOpts({ ...opts, melee: true }) : opts);
     if (S.spread && hold > 0) for (const q of this.C.enemies) if (q !== e && !q.dead && !q.object && !(q.stunT > 0) && hypot(q.x - e.x, q.y - e.y) < 40) { q.stunT = max(q.stunT, hold * 0.6 * (q.boss ? 0.25 : 1)); q.frost = !!opts.frost; }
     if (e.dead && S.refund && this.slot) P.cd[this.slot] = max(0, P.cd[this.slot] - 1);
   }
@@ -74,6 +75,7 @@ export class Cast {
   }
   heal(f, P = this.P) {
     if (this.ghost) return;
+    f *= 1 + this.P.pas('healed');
     const v = P.maxHp * f, room = P.maxHp - P.hp, got = min(room, v);
     P.hp += got;
     if (got >= 1) this.C.number(P.x, P.y - 42, got, '#7dff9a');
@@ -101,8 +103,8 @@ export class Cast {
     const S = this.S, X = this;
     this.C.shoot({
       x: o.x ?? this.P.x + cos(o.ang) * 10, y: o.y ?? this.P.y - 16 + sin(o.ang) * 6, ang: o.ang, speed: o.speed || 300, life: o.life || 1, size: o.size || 4, kind: 'spell', team: this.ghost ? 'fx' : 'player', noNet: true, dmg: this.base * (o.m || 0),
-      pierce: o.pierce ?? S.pierce, seek: S.homing && !o.straight ? 3 : 0, pal: o.pal || this.pal, glowR: o.glowR || 7 + this.tier * 2, trail: o.trail ?? 0.55 + this.tier * 0.12, draw: o.look, hr: o.hr, rad: o.rad, ghostly: o.ghostly, turn: o.turn, accel: o.accel, maxSpeed: o.maxSpeed, spin: R() * 6, dmgM: o.m,
-      hitFn: (e, p) => { X.strike(e, p.dmgM, atan2(p.vy, p.vx), { hold: o.hold ?? S.hold, slow: o.slow, frost: o.frost, kb: o.kb ?? max(60, S.kb), edge: p.age > (o.life || 1) * 0.6 }); X.landed(1); X.fx.sparks(p.x, p.y, 7 + X.tier * 3, 80, X.pal.x, { flake: 0.25 }); if (o.hit) o.hit(e, p); else if (S.chain && !p.leapt && (X.leaps = (X.leaps || 0) + 1) < 4) { p.leapt = true; X.leap(e, p.dmgM); } },
+      pierce: o.pierce ?? S.pierce, seek: o.seek ?? (S.homing && !o.straight ? 3 : 0), pal: o.pal || this.pal, glowR: o.glowR || 7 + this.tier * 2, trail: o.trail ?? 0.55 + this.tier * 0.12, draw: o.look, hr: o.hr, rad: o.rad, ghostly: o.ghostly, turn: o.turn, accel: o.accel, maxSpeed: o.maxSpeed, spin: R() * 6, dmgM: o.m,
+      hitFn: (e, p) => { X.strike(e, p.dmgM, atan2(p.vy, p.vx), { hold: o.hold ?? S.hold, slow: o.slow, frost: o.frost, kb: o.kb ?? max(60, S.kb), edge: p.age > (o.life || 1) * 0.6, by: o.by }); X.landed(1); X.fx.sparks(p.x, p.y, 7 + X.tier * 3, 80, X.pal.x, { flake: 0.25 }); if (o.hit) o.hit(e, p); else if (S.chain && !p.leapt && (X.leaps = (X.leaps || 0) + 1) < 4) { p.leapt = true; X.leap(e, p.dmgM); } },
       onEnd: o.end,
     });
   }

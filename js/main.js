@@ -25,7 +25,9 @@ import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
 import { createMultiplayer } from './mp.js';
-import { HEROES, HERO_ORDER, buildHeroArt, makeToySoldier } from './heroes.js';
+import { createRoster } from './roster.js';
+import { HEROES, HERO_ORDER, buildHeroArt, buildFriendArt, peterPortrait, makeToySoldier } from './heroes.js';
+import { traitsKill } from './traits.js';
 import { GEAR, RARITY, SLOT_NAMES, SPECIALS, ACTIVES, buildGearArt, rollItem, statLines, fits, priceOf, sellPrice, gearStats } from './gear.js';
 
 const $ = (id) => document.getElementById(id);
@@ -37,7 +39,6 @@ let VW = 480, VH = 300;
 let ghostCv = null;
 let weather = null, lastLights = [], lastWeatherT = 0;
 const FG_PARALLAX = 1.3;
-const SAVE_KEY = 'christmas-lost-save-v2';
 const WORLD_VER = 3; // 2: the guardian roads were tripled in length (2026-12-21); 3: roads, rivers and bridges relaid (2026-12-22)
 
 const safe = { l: 0, r: 0 }, safeProbe = document.createElement('div');
@@ -82,7 +83,7 @@ function init() {
   const santa = buildSanta();
   const santaFlash = {};
   for (const d in santa) santaFlash[d] = santa[d].map(whiteOf);
-  art = { santa, santaFlash, heroes: buildHeroArt(), soldier: makeToySoldier(), elf: buildElf(), mobs: buildMobArt(), caches: buildCacheArt(), gear: buildGearArt(), ...buildCombatArt(), ...buildHudArt(), snowman: makeSnowman().img };
+  art = { santa, santaFlash, heroes: buildHeroArt(), friends: buildFriendArt(), soldier: makeToySoldier(), elf: buildElf(), mobs: buildMobArt(), caches: buildCacheArt(), gear: buildGearArt(), ...buildCombatArt(), ...buildHudArt(), snowman: makeSnowman().img };
   // a suit for each ability path
   art.suits = { classic: { set: santa, flash: santaFlash } };
   for (const k of ['crunch', 'magic']) { const st = buildSanta(k), fl = {}; for (const d in st) fl[d] = st[d].map(whiteOf); art.suits[k] = { set: st, flash: fl }; }
@@ -115,14 +116,15 @@ function init() {
   try { localStorage.removeItem('christmas-lost-save-v1'); } catch { /* ignore */ }
   setupTitle();
   setupFullscreen(() => input.touchMode);
+  arrive();
   requestAnimationFrame(frame);
 }
 setTimeout(init, 30);
 
 /* ---------------------------------------------------------------- Saving */
-function loadSave() {
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; }
-}
+// every character keeps a game of their own (see roster.js); these work on the one being played
+const roster = createRoster({ nameOf: (c) => (HEROES[c] || HEROES.santa).name, firstName: () => settings.name });
+const loadSave = () => roster.load();
 function save() {
   const s = {
     worldVer: WORLD_VER, checkpoint: game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
@@ -130,7 +132,7 @@ function save() {
       inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length } },
   };
   const out = mp ? mp.saveFor(s) : s;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(out)); } catch { /* private mode: no saving */ }
+  roster.write(out);
 }
 function applySave(s) {
   game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start };
@@ -233,10 +235,10 @@ const dialog = {
   },
 };
 // the hero's name, for gameplay text (the cutscenes stay Santa's story whoever you play)
-const HERO_NAMES = { santa: 'Santa', elf: 'the Elf', reindeer: 'the Reindeer', krampus: 'Krampus', yeti: 'the Yeti', snowman: 'the Evil Snowman' };
+const HERO_NAMES = { santa: 'Santa', elf: 'the Elf', reindeer: 'the Reindeer', krampus: 'Krampus', yeti: 'the Yeti', snowman: 'the Evil Snowman', direwolf: 'the Dire Wolf', lostboy: 'the Lost Boy', huntsman: 'the Huntsman' };
 const heroName = () => HERO_NAMES[player.char] || 'Santa';
 const HeroName = () => { const n = heroName(); return n[0].toUpperCase() + n.slice(1); };
-const heroHis = () => (!player.char || player.char === 'santa' || player.char === 'krampus' ? 'his' : 'their');
+const heroHis = () => (!player.char || player.char === 'santa' || player.char === 'krampus' || player.char === 'lostboy' || player.char === 'huntsman' ? 'his' : 'their');
 const heroText = (s) => s.replace(/^\{N\}/, HeroName()).replace(/\{N\}/g, heroName()).replace(/\{his\}/g, heroHis());
 function setScene(kind) {
   game.scene = kind ? { kind, t: 0 } : null;
@@ -294,7 +296,7 @@ function refreshSkillUi() {
       el.title = name;
     }
   };
-  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.char === 'krampus' ? '\u26D3' : player.char === 'yeti' ? '\u{1F43E}' : player.char === 'snowman' ? '\u2B24' : player.path === 'magic' ? '\u2726' : '\u2694', false, 'Attack');
+  set('attack', player.char === 'elf' ? '\u27B6' : player.char === 'reindeer' ? '\u{1F98C}' : player.char === 'krampus' ? '\u26D3' : player.char === 'yeti' ? '\u{1F43E}' : player.char === 'snowman' ? '\u2B24' : player.char === 'direwolf' ? '\u{1F43A}' : player.char === 'lostboy' ? '\u2605' : player.char === 'huntsman' ? '\u{1F3F9}' : player.path === 'magic' ? '\u2726' : '\u2694', false, 'Attack');
   const n = slotsAt(player.level);
   SLOT_KEYS.forEach((s, i) => {
     const id = i < n && player.slots[i], ab = id && AB[id];
@@ -308,12 +310,13 @@ function refreshSkillUi() {
 }
 
 /* ---------------------------------------------------------------- Title */
-function startGame(cont, hero = 'santa') {
+function startGame(cont, hero = 'santa', name = '') {
   if (game.state !== 'title') return;
   document.activeElement?.blur?.();
   const s = cont ? loadSave() : null;
-  if (!cont) {
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  if (!s) {
+    // (a character who never got past the opening has nothing saved yet: they simply begin again)
+    if (cont && roster.me()) hero = roster.me().char; else roster.create(name, HEROES[hero] ? hero : 'santa');
     // a new hero: their own starting stats, and (for the Elf and the Reindeer) their one ability path
     const H = HEROES[hero] || HEROES.santa;
     player.char = HEROES[hero] ? hero : 'santa';
@@ -334,7 +337,7 @@ function startGame(cont, hero = 'santa') {
   refreshSkillUi();
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
   if (!s) startIntro();
-  else { ui.banner(`Welcome back, ${heroName()}`); if (game.refunded) { game.refunded = false; setTimeout(() => dialog.show(['The abilities have changed. Every one is a snowflake now, and all of your points are back in your hands.', `${input.touchMode ? 'Tap the glowing i button' : 'Press ' + shortKey('menu')} to look up at the sky and choose.`]), 1500); } }
+  else { ui.banner(`Welcome back, ${roster.me()?.name || heroName()}`); if (game.refunded) { game.refunded = false; setTimeout(() => dialog.show(['The abilities have changed. Every one is a snowflake now, and all of your points are back in your hands.', `${input.touchMode ? 'Tap the glowing i button' : 'Press ' + shortKey('menu')} to look up at the sky and choose.`]), 1500); } }
 }
 // the opening cutscene plays first on a new game; Esc or the Skip button jumps ahead
 let intro = null;
@@ -371,13 +374,77 @@ $('nextIntro').addEventListener('click', (e) => { e.stopPropagation(); (cine || 
 // a tap anywhere on the scene also continues (phones have no mouse click)
 $('c').addEventListener('pointerdown', (e) => { if ((intro || cine) && e.pointerType !== 'mouse') input.anyTapIntro = true; });
 function setupTitle() {
-  const has = !!loadSave();
-  $('btnLoad').disabled = !has;
-  (has ? $('btnLoad') : $('btnStart')).focus();
+  const me = roster.me() || roster.all()[0], any = !!me;
+  if (me) roster.select(me.id);
+  $('btnLoad').hidden = $('btnChars').hidden = !any;
+  $('btnLoad').textContent = any ? `Continue: ${me.name}` : '';
+  $('btnStart').textContent = any ? 'New Character' : 'Start Game';
+  $('btnStart').classList.toggle('ghost', any);
+  (any ? $('btnLoad') : $('btnStart')).focus();
 }
-$('btnStart').addEventListener('click', () => {
-  if (loadSave()) confirmBox('Start a new game? Your saved game will be replaced.', () => openCharSelect());
-  else openCharSelect();
+$('btnStart').addEventListener('click', () => openCharSelect(true));
+
+/* ---------------------------------------------------------------- Saved characters */
+// Changing character loads the page afresh, so nothing of one game can leak into another.
+const GO_KEY = 'christmas-lost-go';
+function travel(to) {
+  if (game.state !== 'title') saveHere();
+  if (to.startsWith('play:')) roster.select(to.slice(5));
+  try { sessionStorage.setItem(GO_KEY, to); } catch { /* ignore */ }
+  if (mp && mp.net.active) mp.leave();
+  setTimeout(() => location.reload(), 150);
+}
+// just loaded, on the way to somebody
+function arrive() {
+  let to = null; try { to = sessionStorage.getItem(GO_KEY); sessionStorage.removeItem(GO_KEY); } catch { /* ignore */ }
+  if (to === 'new') openCharSelect(true);
+  else if (to && to.startsWith('play:') && roster.find(to.slice(5))) {
+    startGame(true);
+    // (a browser only allows full screen after a touch, so the first one brings it back)
+    if (input.touchMode && !installed()) addEventListener('pointerup', () => goFullscreen(), { once: true });
+  }
+}
+function aboutChar(c) {
+  const s = roster.load(c.id), hero = heroLabel(c.char);
+  if (!s) return [hero, 'About to set out'];
+  const beat = Object.keys(s.flags?.beat || {}).filter((k) => !SECRET_IDS.includes(k)).length;
+  const path = c.char === 'santa' && s.p?.path ? `, ${POOL_NAMES[s.p.path]}` : '';
+  return [`${hero}${path}`, `Level ${s.p?.level || 1}  \u00B7  ${s.flags?.won ? 'Found the letters' : `${beat} of 6 keys`}`];
+}
+function openRoster() {
+  const box = $('rosterList'), playing = game.state !== 'title'; box.innerHTML = '';
+  const btn = (text, cls, fn) => { const b = document.createElement('button'); b.className = 'pbtn ' + cls; b.textContent = text; b.addEventListener('click', fn); return b; };
+  for (const c of roster.all()) {
+    const here = playing && c.id === roster.cur, row = document.createElement('div'); row.className = 'ros' + (here ? ' here' : '');
+    const suit = c.char === 'santa' ? roster.load(c.id)?.p?.path : null;
+    row.appendChild(portrait(c.char, suit));
+    const t = document.createElement('div'); t.className = 'ros-t'; const n = document.createElement('div'); n.className = 'ros-n'; n.textContent = c.name; t.appendChild(n);
+    for (const l of aboutChar(c)) { const d = document.createElement('div'); d.textContent = l; t.appendChild(d); }
+    row.appendChild(t);
+    const bs = document.createElement('div'); bs.className = 'ros-b';
+    if (here) { const h = document.createElement('div'); h.className = 'ros-here'; h.textContent = 'Playing now'; bs.appendChild(h); }
+    else bs.appendChild(btn('Play', '', () => {
+      const go = () => { if (playing) travel('play:' + c.id); else { roster.select(c.id); showOverlay('roster', false); startGame(true); } };
+      if (playing && mp && mp.net.active) confirmBox(`Switching to ${c.name} leaves multiplayer. Go on?`, go); else go();
+    }));
+    const small = document.createElement('div'); small.className = 'ros-s';
+    small.appendChild(btn('Rename', 'ghost', () => {
+      const i = document.createElement('input'); i.maxLength = 14; i.value = c.name; i.autocomplete = 'off'; i.spellcheck = false; i.setAttribute('aria-label', 'Name');
+      let done = false; const end = (ok) => { if (done) return; done = true; if (ok) roster.rename(c.id, i.value); if (!playing) setupTitle(); openRoster(); };
+      i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); }); i.addEventListener('blur', () => end(true));
+      n.textContent = ''; n.appendChild(i); i.focus(); i.select();
+    }));
+    if (!here) small.appendChild(btn('Delete', 'ghost', () => confirmBox(`Delete ${c.name}? Everything ${c.name} has done will be gone for good.`, () => { roster.remove(c.id); if (!playing) setupTitle(); if (roster.all().length) openRoster(); else showOverlay('roster', false); })));
+    bs.appendChild(small); row.appendChild(bs); box.appendChild(row);
+  }
+  showOverlay('roster', true);
+}
+$('btnChars').addEventListener('click', () => openRoster());
+$('rosterBack').addEventListener('click', () => showOverlay('roster', false));
+$('rosterNew').addEventListener('click', () => {
+  if (game.state === 'title') { showOverlay('roster', false); openCharSelect(true); return; }
+  const go = () => travel('new');
+  if (mp && mp.net.active) confirmBox('Making a new character leaves multiplayer. Go on?', go); else go();
 });
 
 /* ---------------------------------------------------------------- Character select */
@@ -386,41 +453,49 @@ const PROFILE_KEY = 'christmas-lost-profile-v1';
 const profile = (() => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'); } catch { return {}; } })();
 const saveProfile = () => { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* ignore */ } };
 let charPick = 'santa';
-function portrait(id) {
-  const c = document.createElement('canvas'); c.width = 32; c.height = 48;
+// the name under a hero in the menus
+// (once the story has been finished, the boy has his name back, and a new glove. Nothing ever explains it.)
+const heroLabel = (id) => (id === 'lostboy' && profile.krampus ? 'Peter' : (HEROES[id] || HEROES.santa).name);
+function portrait(id, suit = null) {
+  const c = document.createElement('canvas'); c.width = id === 'direwolf' ? 50 : 32; c.height = 48;
   const g = c.getContext('2d');
-  const set = id === 'santa' ? art.santa : art.heroes[id]?.set;
+  const set = id === 'santa' ? (art.suits[suit] || art.suits.classic).set : art.heroes[id]?.set;
+  if (id === 'lostboy' && profile.krampus) { const f = peterPortrait(); g.drawImage(f, 16 - (f.width >> 1), 48 - f.height - 4); return c; }
+  if (id === 'direwolf') { const f = set.right[1]; g.drawImage(f, 0, 48 - f.height - 4); return c; }
   if (set) { const f = set.down[1]; g.drawImage(f, 16 - (f.width >> 1), 48 - f.height - 4); }
   else { g.fillStyle = '#ffffff'; g.font = '24px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillText('?', 16, 36); }
   return c;
 }
-function openCharSelect() {
+function openCharSelect(fresh) {
+  if (fresh) $('charName').value = '';
   const grid = $('charGrid'); grid.innerHTML = '';
   for (const id of HERO_ORDER) {
     const h = HEROES[id], b = document.createElement('div');
     const locked = !!h.locked && !profile[h.locked];
     b.className = 'char-card' + (locked ? ' locked' : '') + (id === charPick ? ' sel' : '');
     b.appendChild(portrait(id));
-    const n = document.createElement('div'); n.textContent = h.name; b.appendChild(n);
+    const n = document.createElement('div'); n.textContent = heroLabel(id); b.appendChild(n);
     if (locked) { const l = document.createElement('div'); l.className = 'lock'; l.textContent = h.lock; b.appendChild(l); }
     else if (h.locked) { const l = document.createElement('div'); l.className = 'lock new'; l.textContent = id === 'krampus' ? 'Unlocked: Hard Winter' : 'Unlocked!'; b.appendChild(l); }
     if (!locked) b.addEventListener('click', () => { charPick = id; openCharSelect(); });
     grid.appendChild(b);
   }
   $('charInfo').textContent = HEROES[charPick].blurb;
+  $('charName').placeholder = roster.freeName(charPick);
   showOverlay('charsel', true);
   $('charGo').focus();
 }
-$('charGo').addEventListener('click', () => { showOverlay('charsel', false); startGame(false, charPick); });
+$('charGo').addEventListener('click', () => { showOverlay('charsel', false); startGame(false, charPick, $('charName').value); });
+$('charName').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('charGo').click(); else if (e.key === 'Escape') showOverlay('charsel', false); });
 $('charBack').addEventListener('click', () => showOverlay('charsel', false));
 $('btnLoad').addEventListener('click', () => startGame(true));
 $('btnOptions').addEventListener('click', () => openOptions());
 
 /* ---------------------------------------------------------------- Pause, options, map */
-const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false };
-const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel' };
+const overlays = { pause: false, options: false, map: false, confirm: false, inv: false, mp: false, shop: false, charsel: false, roster: false };
+const overlayEl = { pause: 'pause', options: 'options', map: 'mapov', confirm: 'confirm', inv: 'invov', mp: 'mpov', shop: 'shopov', charsel: 'charsel', roster: 'roster' };
 function syncPause() {
-  game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv);
+  game.paused = !game.multiplayer && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv || overlays.roster);
 }
 function showOverlay(name, on) {
   overlays[name] = on;
@@ -452,6 +527,7 @@ for (const b of document.querySelectorAll('[data-pause]')) {
     else if (a === 'inv') { pauseMenu.close(); openInventory(); }
     else if (a === 'abilities') { pauseMenu.close(); menu.show(); }
     else if (a === 'options') openOptions();
+    else if (a === 'chars') { saveHere(); openRoster(); }
     else if (a === 'quit') { saveHere(); if (mp && mp.net.active) mp.leave(); setTimeout(() => location.reload(), 150); }
     else if (a === 'mphost') openMp('host');
     else if (a === 'mpjoin') openMp('join');
@@ -465,7 +541,7 @@ let mpMode = null;
 function openMp(mode) {
   mpMode = mode;
   const hosting = mp.isHost(), code = mp.net.code ? 'XMAS-' + mp.net.code : '';
-  $('mpName').value = settings.name || 'Santa';
+  $('mpName').value = settings.name || roster.me()?.name || 'Santa';
   $('mpMsg').textContent = '';
   $('mpNameRow').style.display = mode === 'show' ? 'none' : '';
   $('mpCodeRow').style.display = mode === 'join' ? '' : 'none';
@@ -586,7 +662,7 @@ function describeGear(g, worn) {
   }
   if (g.special) lines.push(`<div class="spec">${SPECIALS[g.special]}</div>`);
   if (g.active) lines.push(`<div class="act">Ability (${input.touchMode ? 'the star button' : shortKey('gear')}): ${ACTIVES[g.active].name}. ${ACTIVES[g.active].desc}</div>`);
-  if (!fits(g, player.path)) lines.push(`<div class="worse">${{ crunch: 'Christmas Crunch Santa fights with swords.', magic: 'Arctic Magic Santa casts with wands.', elf: 'The Elf works with wands.', reindeer: 'The Reindeer fights with swords.' }[player.path]}</div>`);
+  if (!fits(g, player.path)) lines.push(`<div class="worse">${{ crunch: 'Christmas Crunch Santa fights with swords.', magic: 'Arctic Magic Santa casts with wands.', elf: 'The Elf works with wands.', reindeer: 'The Reindeer fights with swords.' }[player.path] || `${HeroName()} ${['direwolf', 'huntsman', 'krampus', 'yeti'].includes(player.path) ? 'fights with swords' : 'works with wands'}.`}</div>`);
   return lines.join('');
 }
 let invPick = null; // { from: 'bag'|'worn'|'potion', id, slot }
@@ -999,6 +1075,8 @@ function handleMenuKeys() {
   }
   if (input.pressed('pause') || input.pressed('back')) {
     if (overlays.confirm) showOverlay('confirm', false);
+    else if (overlays.roster) showOverlay('roster', false);
+    else if (overlays.charsel) showOverlay('charsel', false);
     else if (overlays.mp) showOverlay('mp', false);
     else if (overlays.shop) showOverlay('shop', false);
     else if (overlays.options) closeOptions();
@@ -1009,7 +1087,7 @@ function handleMenuKeys() {
     else if (game.state === 'play' && !dialog.open) pauseMenu.open();
     return;
   }
-  if (game.state === 'title' || overlays.options || overlays.pause || overlays.confirm) return;
+  if (game.state === 'title' || overlays.options || overlays.pause || overlays.confirm || overlays.roster) return;
   if (menu.open && sky.on && input.pressed('act')) { sky.enter(); return; }
   if (input.pressed('inv')) { if (overlays.inv) showOverlay('inv', false); else if (!menu.open && !overlays.map) openInventory(); return; }
   if (overlays.inv) return;
@@ -1034,6 +1112,7 @@ function onKill(e) {
   });
   if (player.pas('killHeal')) { player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.pas('killHeal')); combat.fx.motes(player.x, player.y - 6, 5, 12, ['#7dff9a', '#ffffff'], { flake: 0 }); }
   if (player.pas('chase')) player.burstT = 1.5;
+  traitsKill(player, e, combat);
   if (e.boss) { onBossDefeated(e); return; }
   if (first) {
     game.flags.firstDone = true;
@@ -1432,7 +1511,7 @@ function onSecretSpot(it) {
     combat.burst(z.x, z.y, ['#ffe9a0', '#ffffff', '#bfe9ff'], 24, 70); sfx('magic', 0.8);
     if (first) {
       player.rewarded.pond = true;
-      const id = ['crunch', 'reindeer', 'krampus', 'yeti'].includes(player.path) ? 'wishblade' : 'wishwand';
+      const id = ['crunch', 'reindeer', 'krampus', 'yeti', 'direwolf', 'huntsman'].includes(player.path) ? 'wishblade' : 'wishwand';
       combat.dropItem(z.x, z.y + 20, id);
       sfx('level', 0.8);
       dialog.show([`${HeroName()} tosses a cookie onto the ice. It slides to the very middle, right above the sleeping star...`, 'The ice glows from underneath. When the light fades, something lies on the ice that was not there before.']);

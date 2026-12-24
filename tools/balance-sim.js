@@ -4,7 +4,7 @@
 export async function setupSim() {
   const G = window.__game, P = G.player, C = G.combat, W = G.world;
   const S = await import('/js/abilities.js'), GE = await import('/js/gear.js'), D = await import('/js/difficulty.js'), { HEROES } = await import('/js/heroes.js');
-  const FAR = new Set(['magic', 'elf', 'snowman']);
+  const FAR = new Set(['magic', 'elf', 'snowman', 'lostboy', 'huntsman']);
   const BOSS_IDS = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'];
   const closeD = () => { if (G.dialog.open) { G.dialog.open = false; document.getElementById('dialog').classList.remove('on'); } };
 
@@ -19,6 +19,7 @@ export async function setupSim() {
     elf: ['volley', 'fletch', 'windup', 'nimble', 'snare'], reindeer: ['kick', 'gore', 'tines', 'wcoat', 'buckstomp'],
     krampus: ['sack', 'chainhook', 'claws', 'hide', 'thrash'], yeti: ['boulder', 'pound', 'paws', 'fur', 'roar'],
     snowman: ['carrots', 'snowlings', 'coal', 'bigsnow', 'melt'],
+    direwolf: ['pack', 'rush', 'longteeth', 'thickruff', 'upheaval'], lostboy: ['birds', 'catchball', 'wishing', 'toys', 'nightlight'], huntsman: ['longshot', 'knives', 'markedquarry', 'heavydraw', 'storm'],
   };
   function gearFor(tier, path) {
     const out = { weapon: null, hat: null, robe: null, boots: null };

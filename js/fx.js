@@ -170,6 +170,26 @@ export class Fx {
       ctx.globalAlpha = 1;
     } });
   }
+  // three claws raking through the air
+  claws(x, y, ang, r, pal, max = 0.28, n = 3) {
+    this.add({ max, draw: (ctx, cx, cy, u) => {
+      const c = Math.cos(ang), s = Math.sin(ang), head = Math.min(1, u * 3);
+      for (let k = 0; k < n; k++) { const off = (k - (n - 1) / 2) * r * 0.24; for (let i = 0; i < 22 * head; i++) { const f = i / 22, side = (f - 0.5) * r * 1.15, d = r * (0.52 + 0.3 * Math.sin(f * Math.PI)) + off * 0.75, w = Math.max(1, Math.round(Math.sin(f * Math.PI) * r * 0.075 * (1 - u))), px = Math.round(x - cx + c * d - s * side), py = Math.round(y - cy + (s * d + c * side) * 0.85); ctx.globalAlpha = (1 - u) * 0.5; ctx.fillStyle = pal.c; ctx.fillRect(px - w - 1, py - w - 1, w * 2 + 3, w * 2 + 3); ctx.globalAlpha = 1 - u; ctx.fillStyle = k === 1 ? '#ffffff' : pal.hi; ctx.fillRect(px - (w >> 1), py - (w >> 1), w + 1, w + 1); } }
+      ctx.globalAlpha = 1;
+    } });
+  }
+  // jaws snapping shut
+  jaws(x, y, ang, r, pal, max = 0.22) {
+    this.add({ max, draw: (ctx, cx, cy, u) => {
+      const c = Math.cos(ang), s = Math.sin(ang), gap = r * 0.75 * Math.max(0, 1 - u * 3.2), a = Math.min(1, (1 - u) * 2.4), n = Math.min(8, Math.max(5, Math.round(r / 3))), P = (f, h) => [Math.round(x - cx + c * f - s * h), Math.round(y - cy + (s * f + c * h) * 0.9)];
+      for (const q of [-1, 1]) {
+        for (let i = 0; i <= n * 4; i++) { const f = (i / (n * 4) - 0.5) * 2 * r, h = q * (gap + r * 0.5 * (1 - (f / r) ** 2) + 2), [px, py] = P(f, h); ctx.globalAlpha = a * 0.4; ctx.fillStyle = pal.c; ctx.fillRect(px - 2, py - 2, 5, 5); ctx.globalAlpha = a; ctx.fillStyle = pal.hi; ctx.fillRect(px, py, 2, 2); }
+        for (let i = 0; i < n; i++) { const f = ((i + 0.5) / n - 0.5) * 1.8 * r, top = gap + r * 0.5 * (1 - (f / r) ** 2) + 1, L = r * (i % 3 === 1 ? 0.62 : 0.4); for (let k = 0; k < L; k++) { const [px, py] = P(f, q * (top - k)), w = Math.max(1, Math.round((1 - k / L) * Math.min(3, r / 9))); ctx.globalAlpha = a; ctx.fillStyle = k < 2 ? pal.c : '#ffffff'; ctx.fillRect(px - (w >> 1), py - (w >> 1), w, w); } }
+      }
+      glow(ctx, x - cx, y - cy, r * 1.2, pal.c, a * 0.5);
+      ctx.globalAlpha = 1;
+    } });
+  }
   // the ability's own shape, huge and made of light. move(u) -> [dx, dy, scale, turn]
   spirit(src, x, y, pal, max, move, o = {}) {
     const art = ghostOf(src, pal.c), P = o.follow;

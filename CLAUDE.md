@@ -23,8 +23,10 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - `window.__game` exposes `{ mp, game, player, world, intro, cine, weather, step(dt, n), stepCine(dt, n), art,
   combat, dialog, refreshSkillUi, onDoor, enterCave, startGame(cont, hero) }`. `step` runs `n` updates and one render, which
   is the reliable way to test when the preview pane is hidden (it gets throttled).
-- localStorage keys: `christmas-lost-save-v2` (the save), `christmas-lost-settings-v1` (keys, volume,
-  name), `christmas-lost-profile-v1` (unlocked heroes).
+- localStorage keys: `christmas-lost-characters-v1` (who there is, and who is being played), `christmas-lost-save-v2:<id>`
+  (each character's saved game), `christmas-lost-settings-v1` (keys, volume, name), `christmas-lost-profile-v1` (unlocked
+  heroes). A plain `christmas-lost-save-v2` is the single save from before 2026-12-23: it was copied into the first
+  character and is left alone as a spare.
 - Admin commands in the chat box (Y or /): `/help` lists them. Useful: `/tp <place>`, `/boss <id>`,
   `/phase <n>` (Krampus has 2–5), `/god`, `/level <n>`, `/give <item|1-5|cookies n>`, `/spawn`, `/cave`,
   `/keys`, `/unbeat`, `/weather`, `/points <n>`, `/flake <ability|all>` (completes snowflakes), `/path <crunch|magic|reset>`. Only the host can use them in multiplayer.
@@ -50,11 +52,13 @@ Christmas Eve 2026 is the deadline for the family to play it.
   does change, raise `WORLD_VER` in main.js: older saves are then moved to the nearest free spot. Order of
   building: roads, crossings, rivers through the crossings, bridges, wider stairs. `F.road` marks each road's
   shoulder: nothing that blocks the way may stand on it.
-- `player.js` (heroes' moves and abilities), `abilities.js` (all 96 abilities as data: names, words, numbers,
-  branches), `flake.js` (snowflake shapes and icons), `skymenu.js` (the night-sky ability menu), `stats.js` (the stats
-  panel, shared by the menu and the inventory), `casts.js` + `casts2.js` (what each spell does), `fx.js` (the light:
+- `player.js` (heroes' moves and abilities), `abilities.js` (all 132 abilities as data: names, words, numbers,
+  branches; `txt` renames a branch whose usual words don't fit), `flake.js` (snowflake shapes and icons), `skymenu.js` (the night-sky ability menu), `stats.js` (the stats
+  panel, shared by the menu and the inventory), `casts.js` + `casts2.js` + `casts3.js` (what each spell does; the third is the Dire Wolf, the Lost Boy and the Huntsman),
+  `traits.js` (what those three heroes' passives do from moment to moment), `friends.js` (the wolf pack and the lost toys: how they
+  think, and how any companion is drawn), `roster.js` (saved characters), `fx.js` (the light:
   runes, blasts, pillars, auroras), `heroes.js`
-  (hero stats and sprites), `combat.js` (foes, elites, projectiles, damage), `bosses.js` + `bossart.js`
+  (hero stats and sprites; `heroes3.js` draws the three newest and their companions), `combat.js` (foes, elites, projectiles, damage), `bosses.js` + `bossart.js`
   (six guardians and two secret bosses), `finale.js` (Krampus, his drawing, Peter's father, flashbacks),
   `intro.js` (opening cutscene and the epilogue), `cine.js` (the animated scenes at the cave: the vision in the
   ice, meeting Krampus, and the three summer memories), `fullscreen.js` (full screen; iPhones need the Home
@@ -129,6 +133,16 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Currency is cookies (they also heal). Heroes: Santa (two paths, chosen at level 2), the Elf and the
   Reindeer (one path each), Krampus (unlocked by winning; his games are a "Hard Winter"), the Yeti and the
   Evil Snowman (unlocked by beating them in their secret lairs).
+- Three more heroes, built on 2026-12-23 so the family could test them: the Dire Wolf (the owner's favorite; melee, up to three wolf
+  companions that foes turn on), the Lost Boy (magic) and the Huntsman (knife within reach, bow beyond it, by himself). Free
+  and unlocked for everyone for now. In the Steam version (November 2027) they are meant to be a paid pack: don't add payment
+  until the owner asks.
+- The Lost Boy is Peter's ghost. Players are never told: he is only ever "the Lost Boy", his magic is sweet and tender (never
+  necromancy), he leaves no footprints, and Catch, Downhill and Wishing Stars quietly echo the glove, the bike and the arrows.
+  Once the story has been finished (`profile.krampus`), the hero menu shows him with the new glove and the name Peter
+  (`heroLabel` in main.js). Nothing explains it, and no text may.
+- Saved characters: any number, each with a name, a hero and a whole game of their own. Switching (title screen, or Esc > Switch
+  Character) saves and reloads the page, so nothing of one game can leak into another. Unlocks and settings are shared.
 - Multiplayer: join codes from the Esc menu. A guest keeps their own character, XP and items; the world
   (keys, bosses, enemies) is the host's. Joiners arrive at the central clearing, at level 2 at least.
 - Roads run smooth and direct; bridges cross rivers squarely, at the angle of the road. Hills can be walked up
@@ -147,5 +161,6 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - The owner reviews the script PDF and sends edits by line number or by quoting the text.
 - Nothing has been play-tested by hand end to end; fights were tested by simulation. Multiplayer was tested with
   four browsers on one computer, not across real networks.
-- The bots use one fixed build per path; other builds haven't been measured. Helpers (snowmen, soldiers) are only
-  seen by the player who made them.
+- The bots use one fixed build per path; other builds haven't been measured. Friends see each other's helpers and companions
+  (`crew` in mp.js), but only their owner's game decides what they hit. The three newest heroes were tuned with practice
+  dummies and the bots, not by people.
