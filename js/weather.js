@@ -50,7 +50,7 @@ export class Weather {
     return this.segs.find((s) => t >= s.t0 && t < s.t1) || this.segs[this.segs.length - 1];
   }
   get name() { return this.forced ? this.forced.name : this.segAt(this.clock).name; }
-  // an admin override (/weather): hold one weather for a few minutes
+  // used while testing: hold one weather for a few minutes
   force(name) { if (!WEATHERS[name]) return false; this.forced = { name, until: this.clock + 240, from: { ...this.p }, t0: this.clock }; return true; }
   sync(seed, clock) { if (seed !== this.seed) { this.seed = seed; this.segs = []; this.R = rng(seed); } this.clock = clock; }
 

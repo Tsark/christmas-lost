@@ -516,19 +516,15 @@ export class Krampus extends Boss {
     }
     if (this.state === 'howl') for (let k = 0; k < 3; k++) ringDots(ctx, sx, sy - 30, 20 + ((t * 80 + k * 20) % 60), 'rgba(255,60,60,0.5)', 32);
     for (const w of this.waves) ringDots(ctx, sx, sy, w.r, 'rgba(40,20,50,0.95)', 90, 3, 0.8);
-    const pose = this.manAlpha >= 1 ? null : this.bound ? 'bound' : this.state === 'read' ? 'read'
+    const pose = this.bound ? 'bound' : this.state === 'read' ? 'read'
       : this.state === 'swipe1' ? 'raise' : this.swipeFlash > 0 || this.state === 'swipe2' || this.state === 'swipe3' ? 'swipe' : this.state === 'crouch' ? 'crouch'
       : this.state === 'tail' ? 'sweep' : this.state === 'gather' || this.state === 'howl' || this.trans3 > 0 ? 'howl' : 'walk';
-    if (pose) {
-      ctx.globalAlpha = 1 - (this.manAlpha || 0);
-      drawKrampus(ctx, sx + (this.trans3 > 0 ? Math.sin(this.age * 70) * 2 : 0), sy, {
-        dir: this.dir === 'right' ? 1 : -1, anim: this.anim, lift: this.lift + (this.lift3 || 0), pose, t, moving: this.moving,
-        flash: this.flash > 0 || (this.transT > 0 && Math.floor(this.age * 12) % 2 === 0), eyes: true, letter: this.holdingLetter,
-      });
-      ctx.globalAlpha = 1;
-    }
+    drawKrampus(ctx, sx + (this.trans3 > 0 ? Math.sin(this.age * 70) * 2 : 0), sy, {
+      dir: this.dir === 'right' ? 1 : -1, anim: this.anim, lift: this.lift + (this.lift3 || 0), pose, t, moving: this.moving,
+      flash: this.flash > 0 || (this.transT > 0 && Math.floor(this.age * 12) % 2 === 0), eyes: true, letter: this.holdingLetter,
+    });
     // the binding: ribbons of golden light wrapping round and round
-    if (this.bound && (this.ribbon || 0) > 0 && !(this.manAlpha >= 1)) {
+    if (this.bound && (this.ribbon || 0) > 0) {
       const n = Math.floor(this.ribbon * 60);
       for (let i = 0; i < n; i++) {
         const a = i * 0.45 + t * 1.5, yy = sy - 10 - (i / 60) * 40;
@@ -536,8 +532,5 @@ export class Krampus extends Boss {
         ctx.fillRect(Math.round(sx + Math.cos(a) * 26), Math.round(yy + Math.sin(a) * 6), 2, 2);
       }
     }
-    const fd = this.dir === 'right' ? 1 : -1;
-    if (this.manAlpha > 0) drawFather(ctx, sx, sy, t, this.manAlpha, fd);
-    if (this.giftsGiven) drawGifts(ctx, Math.round(sx + fd * 34), Math.round(sy + 2), t);
   }
 }

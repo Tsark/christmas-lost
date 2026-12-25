@@ -1,6 +1,6 @@
 // PvP levels, titles and points, and the kinds of match and mini game. Shared by the game and the lobby server (server/lobby.js), so both always agree.
 // Points are only ever gained. A win against someone stronger is worth more; whoever loses still earns a little.
-export const PVP_VERSION = 2; // raise it when old and new games can no longer play together
+export const PVP_VERSION = 3; // raise it when old and new games can no longer play together
 export const TITLES = [
   [1, 'Recruit'], [2, 'Soldier'], [4, 'Fighter'], [6, 'Warrior'], [8, 'Veteran'], [10, 'Vanguard'], [12, 'Gladiator'], [15, 'Captain'],
   [18, 'Commander'], [21, 'General'], [24, 'High General'], [28, 'Warlord'], [32, 'High Warlord'], [36, 'Supreme Commander'],

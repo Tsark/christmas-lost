@@ -1,9 +1,9 @@
 // The ability menu: a winter night, with a snowflake for every ability. Choose one and it fills the sky;
 // learn it with one tap on its center, then double-tap its branches and their forks to buy them (or tap once and
 // confirm). Undo takes purchases back, newest first. Drag flakes into the bar at the bottom to use them.
-import { AB, poolOf, POOL_NAMES, PERKS, SLOT_KEYS, SLOT_LEVELS, slotsAt, branch, facts, blockWhy } from './abilities.js';
+import { AB, poolOf, POOL_NAMES, PERKS, SLOT_KEYS, SLOT_LEVELS, slotsAt, branch, blockWhy } from './abilities.js';
 import { drawFlake, nodes, partBit, has, disc, poly, hexPts, stroke, FULL, countBits, rgba, iconArt } from './flake.js';
-import { statsHtml } from './stats.js';
+import { statsHtml, abilityRows, rowsHtml } from './stats.js';
 import { rng, hexRgb } from './util.js';
 
 const $ = (id) => document.getElementById(id), R = Math.random, esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -103,16 +103,17 @@ export function createSkyMenu(H) {
       list().forEach((id, i) => { const [x, y] = place(i), m = mask(id); o.push(at(x * K - 90, (y + L.r * 1.12) * K + 3, 180, `${esc(AB[id].name)}${m & 1 ? '' : AB[id].type === 'p' ? '<br><i>passive</i>' : ''}`, m & 1 ? 'nm own' : 'nm')); });
       const n = slotsAt(p.level);
       for (let i = 0; i < 5; i++) { const id = p.slots[i], lab = i >= n ? `level ${SLOT_LEVELS[i]}` : id && AB[id].type === 'p' ? 'passive' : H.touch() ? i + 1 : H.keyName(i); o.push(at(L.slotX(i) * K - 45, (L.slotY + L.slot) * K - 3, 90, `<b>${lab}</b>`, 'key')); }
-      const why = H.swapWhy(), hint = M.msg || (why ? why : M.pick ? (M.pick.slot ? `${AB[M.pick.id].name}: choose another slot, or take it out.` : `Choose a slot for ${AB[M.pick.id].name}.`) : M.hover ? AB[M.hover].desc : compact ? 'Tap a snowflake to open it.' : 'Drag snowflakes into the slots to use them. Only selected abilities count.');
+      const why = H.swapWhy(), hint = M.msg || (why ? why : M.pick ? (M.pick.slot ? `${AB[M.pick.id].name}: choose another slot, or take it out.` : `Choose a slot for ${AB[M.pick.id].name}.`) : compact ? 'Tap a snowflake to open it.' : 'Drag snowflakes into the slots to use them. Only selected abilities count.');
       o.push(`<div class="sk-hint">${esc(hint)}</div>`);
+      if (M.hover && !compact && !M.drag) o.push(card(M.hover, list().indexOf(M.hover)));
       o.push(`<div class="sk-foot">${M.pick ? (M.pick.slot ? '<button class="pbtn" data-do="off">Take out</button>' : '') + '<button class="pbtn ghost" data-do="nopick">Cancel</button>' : ''}${compact && M.pick ? '' : compact ? '<button class="pbtn ghost" data-do="stats">Stats</button>' : '<button class="pbtn ghost" data-do="reset">Start over</button>'}<button class="pbtn ghost" data-do="close">Close</button></div>`);
     } else {
       const ab = AB[M.cur], m = mask(ab.id), si = p.slots.indexOf(ab.id), cast = ab.type === 'p' ? (si >= 0 ? 'Passive, selected' : 'Passive') : si >= 0 ? `Cast with: ${H.keyName(si)}` : m & 1 ? 'Not in a slot yet' : 'Not learned yet';
       o.push(`<div class="sk-head big"><button class="pbtn ghost" data-do="back">Back</button><div><h2>${esc(ab.name)}</h2><em>${esc(cast)}</em></div><span class="sk-pts">${pts} point${pts === 1 ? '' : 's'}</span>${undoable() ? '<button class="pbtn ghost undo" data-do="undo">Undo</button>' : ''}</div>`);
       if (!compact) o.push(`<p class="sk-desc">${esc(ab.desc)} Upgrades: ${ab.br.map((_, i) => branch(ab, i).name).join(', ')}.</p>`);
       for (let a = 0; a < 6; a++) { const [x, y] = [L.bx + Math.cos(-Math.PI / 2 + (a * Math.PI) / 3) * L.br * 1.13, L.by + Math.sin(-Math.PI / 2 + (a * Math.PI) / 3) * L.br * 1.13], n = has(m, a, -1) ? 1 + [0, 1, 2].filter((f) => has(m, a, f)).length : 0, side = a === 0 || a === 3 ? 0 : a < 3 ? 1 : -1, w = 150; o.push(at(side > 0 ? x * K : side < 0 ? x * K - w : x * K + 16, y * K - (a === 0 ? -14 : a === 3 ? 58 : 12), w, `${esc(branch(ab, a).name)}<br><b>${n} of 4</b>`, 'arm' + (n ? ' own' : ''), side < 0 ? 'right' : 'left')); }
-      const s = M.sel || M.hover || (compact && !(m & 1) ? [-1, -1] : null); if (s) o.push(tip(ab, m, s, pts));
-      const free = s && M.sel && !blockWhy(m, s[0], s[1], pts);
+      const s = M.sel || M.hover || [-1, -1]; o.push(tip(ab, m, s, pts, !M.sel && !M.hover));
+      const free = M.sel && !blockWhy(m, s[0], s[1], pts);
       o.push(`<div class="sk-buy">${M.msg ? `<span class="sk-say">${esc(M.msg)}</span>` : ''}${free ? '<button class="pbtn gold" data-do="buy">Confirm purchase</button><button class="pbtn ghost" data-do="cancel">Cancel</button>' : m & 1 && !M.sel ? `<button class="pbtn ${si >= 0 ? 'ghost' : 'gold'}" data-do="${si >= 0 ? 'unequip' : 'equip'}">${si >= 0 ? 'Take out of its slot' : 'Select this ability'}</button>` : M.sel ? '<button class="pbtn ghost" data-do="cancel">Cancel</button>' : ''}</div>`);
     }
     if (!compact || M.stats) o.push(`<aside class="sk-stats ${compact ? 'over' : ''} ${M.view === 'all' ? '' : 'short'}"><div class="who"><canvas id="skyHero" width="24" height="36"></canvas><div><b>${esc(H.title())}</b><em>Level ${p.level}</em><small>${esc(POOL_NAMES[p.path])}</small></div></div>${statsHtml(p)}<p class="perk">${esc((PERKS[p.path] || [])[1] || '')}</p>${compact ? '<button class="pbtn ghost" data-do="stats">Close</button>' : ''}</aside>`);
@@ -120,14 +121,20 @@ export function createSkyMenu(H) {
     const hc = $('skyHero'); if (hc) { const im = H.heroSprite(); if (im) { hc.width = im.width; hc.height = im.height; hc.getContext('2d').drawImage(im, 0, 0); } }
   }
   // what a part does, and what it changes
-  function tip(ab, m, s, pts) {
+  function tip(ab, m, s, pts, idle) {
     const [a, f] = s, B = a < 0 ? null : branch(ab, a), name = a < 0 ? ab.name : f < 0 ? B.name : B.forks[f][0], body = a < 0 ? (compact ? ab.desc : 'The heart of the ability.') : f < 0 ? B.stem : B.forks[f][1], why = blockWhy(m, a, f, pts), own = why === 'Yours';
-    let ch = '';
-    if (a < 0 && !own) ch = facts(ab, 1).map(([, l, v]) => `<div class="st"><span>${esc(l)}</span><span>${esc(v)}</span></div>`).join('');
-    else if (!own) { const need = m | 1 | (f >= 0 ? partBit(a, -1) : 0), now = new Map(facts(ab, need).map((q) => [q[0], q])), next = facts(ab, need | partBit(a, f)); ch = next.filter((q) => !now.has(q[0]) || now.get(q[0])[2] !== q[2]).map((q) => `<div class="st"><span>${esc(q[1])}</span><span>${now.has(q[0]) ? esc(now.get(q[0])[2]) + ' > ' : ''}<i>${esc(q[2])}</i></span></div>`).join(''); }
-    const [x, y] = spot(s), w = compact ? 210 : 250, right = x * K < (W - L.pw) * 0.5, rx = W - L.pw - w - 14;
-    let px = compact ? (right ? rx : 14) : x * K + 26 > rx ? x * K - w - 30 : x * K + 26, py = compact ? 58 : Math.min(y * K + 14, HH - 250); if (!compact && a < 0) { px = L.bx * K + L.br * K * 0.32; py = L.by * K + 30; }
-    return `<div class="sk-tip" style="left:${Math.round(px)}px;top:${Math.round(py)}px;width:${w}px"><b>${esc(name)}</b><p>${esc(body)}</p>${ch}<em>${own ? 'Yours' : why ? esc(why) : `Costs 1 point. ${H.touch() ? (a < 0 ? 'Tap the center to learn it.' : 'Double-tap to buy.') : a < 0 ? 'Click to learn it.' : 'Double-click to buy.'}`}</em></div>`;
+    // the true totals, everything counted: what it would come to, and by how much that differs from now
+    const need = m | 1 | (f >= 0 ? partBit(a, -1) : 0), rows = a < 0 ? abilityRows(P(), ab, own ? null : 0, m | 1, true) : own ? abilityRows(P(), ab, m & ~partBit(a, f), m) : abilityRows(P(), ab, need, need | partBit(a, f)), ch = rowsHtml(rows);
+    const [x, y] = spot(s), w = compact ? (idle && own ? 178 : 210) : 250, right = x * K < (W - L.pw) * 0.5, rx = W - L.pw - w - 14;
+    let px = compact ? (right ? rx : 14) : x * K + 26 > rx ? x * K - w - 30 : x * K + 26, py = compact ? 58 : Math.min(y * K + 14, HH - 170 - rows.length * 22); if (!compact && a < 0) { px = 20; py = 136; }
+    return `<div class="sk-tip${idle ? ' idle' : ''}" style="left:${Math.round(px)}px;top:${Math.round(py)}px;width:${w}px"><b>${esc(name)}</b>${idle && own && compact ? '' : `<p>${esc(body)}</p>`}${ch}<em>${own ? (a < 0 ? 'Your totals now' : 'Yours: this is what it adds') : why ? esc(why) : `Costs 1 point. ${H.touch() ? (a < 0 ? 'Tap the center to learn it.' : 'Double-tap to buy.') : a < 0 ? 'Click to learn it.' : 'Double-click to buy.'}`}</em></div>`;
+  }
+
+  // the sky, with the pointer resting on a snowflake: what it does now (or would, once learned)
+  function card(id, i) {
+    const ab = AB[id], m = mask(id), own = m & 1, rows = abilityRows(P(), ab, own ? null : 0, m | 1, true), [x, y] = place(i), w = 270, h = 130 + rows.length * 22;
+    const px = x * K + L.r * K + 12 + w > W - L.pw ? x * K - L.r * K - 12 - w : x * K + L.r * K + 12;
+    return `<div class="sk-tip" style="left:${Math.round(Math.max(8, px))}px;top:${Math.round(Math.max(8, Math.min(y * K - 60, HH - h)))}px;width:${w}px"><b>${esc(ab.name)}</b><p>${esc(ab.desc)}</p>${rowsHtml(rows)}<em>${own ? 'Your totals now. Click to open.' : 'Once learned. Click to open.'}</em></div>`;
   }
 
   /* ---- doing things ---- */

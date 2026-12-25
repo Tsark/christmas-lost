@@ -125,6 +125,11 @@ export class Player {
   setMight(e, o, combat) {
     const S = this.gs().specials; let m = this.bless?.power || 0;
     if (S.has('champion')) m += 0.12;
+    if (S.has('radiant') && this.hp > this._hpMax * 0.75) m += 0.2;
+    if (S.has('lastember')) m += 0.3 * (1 - Math.min(1, this.hp / (this._hpMax || this.maxHp)));
+    if (S.has('shadow') && e.hp < e.maxHp / 3) m += 0.35;
+    if (this.dawnT > 0) m += 0.08 * this.dawnN;
+    if (S.has('midnight') && (this.strokeN = (this.strokeN || 0) + 1) % 12 === 0) { m += 3; o.lucky = true; combat.fx.wave(e.x, e.y, 34, PALS.moon, { w: 5 }); combat.burst(e.x, e.y - 12, ['#c9d4ff', '#ffffff', '#9fb0ff'], 16, 120); sfx('bell', 0.8); }
     if (S.has('frostbite') && (e.slowT > 0 || e.stunT > 0)) m += 0.15;
     if (this.feastT > 0) m += 0.15;
     if (this.wakeT > 0) m += 0.05 * this.wakeN;
@@ -132,15 +137,17 @@ export class Player {
     if (S.has('timber') && (this.timberN = (this.timberN || 0) + 1) % 5 === 0) { m += 1; o.lucky = true; combat.burst(e.x, e.y - 12, ['#e0b070', '#ffffff', '#8a5a3a'], 9, 90); sfx('bigHit', 0.4); }
     return m;
   }
-  // a defeated foe (Wolfwinter)
+  // a defeated foe (Wolfwinter, and what the shadow left)
   setKill(combat) {
+    if (this.has('shadow') && !this.dead) { this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.04); combat.fx.motes(this.x, this.y - 6, 4, 12, ['#ff5a3c', '#ffb04a']); }
     if (!this.has('packheart')) return;
     this.heartN = Math.min(5, (this.heartT > 0 ? this.heartN : 0) + 1); this.heartT = 6; combat.fx.motes(this.x, this.y - 6, 3 + this.heartN, 12, PALS.moon.x);
   }
-  // an ability has been cast (the Bell-Ringer, the Northern Lights, the Stargazer)
+  // an ability has been cast (the Bell-Ringer, the Northern Lights, the Stargazer, Christmas Morning)
   setCast(slot, combat) {
     const S = this.gs().specials;
     if (S.has('aurorawake')) { this.wakeN = Math.min(5, (this.wakeT > 0 ? this.wakeN : 0) + 1); this.wakeT = 6; combat.fx.motes(this.x, this.y - 4, 4 + this.wakeN * 2, 16, ['#6dffb0', '#c98aff', '#ffffff'], { up: 40 }); }
+    if (S.has('morning')) { this.dawnN = Math.min(3, (this.dawnT > 0 ? this.dawnN : 0) + 1); this.dawnT = 6; this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.04); combat.fx.motes(this.x, this.y - 4, 4 + this.dawnN * 3, 16, ['#ff7ab8', '#ffe9a0', '#ffffff'], { up: 40 }); }
     if (S.has('encore') && Math.random() < 0.2) { const u = this.uses[slot]; if (u) { u.t = 0.05; this.cd[slot] = 0.05; combat.fx.wave(this.x, this.y, 24, PALS.star, { w: 3 }); sfx('coin', 0.5); } }
     if (S.has('toll') && (this.tollN = (this.tollN || 0) + 1) % 4 === 0) { sfx('bell', 1); sfx('boom', 0.5); combat.shake(3); for (const r of [44, 78, 108]) combat.ring(this.x, this.y - 4, r, '#ffe066', '#ffffff'); combat.hitCircle(this.x, this.y - 6, 108, this.power * 1.8, 160, { stun: 1 }); }
   }
@@ -184,7 +191,7 @@ export class Player {
       if (u.n < most) { u.t -= dt; if (u.t <= 0) { u.n++; u.t = u.n < most ? this.cdMax[k] : 0; } }
       this.cd[k] = u.n > 0 ? 0 : Math.max(0, u.t);
     }
-    for (const k of ['guardT', 'firmT', 'songT', 'burstT', 'hideT', 'breathT', 'lastCd', 'pieceCd', 'feastT', 'wakeT', 'heartT', 'lampCd']) if (this[k] > 0) this[k] -= dt;
+    for (const k of ['guardT', 'firmT', 'songT', 'burstT', 'hideT', 'breathT', 'lastCd', 'pieceCd', 'feastT', 'wakeT', 'heartT', 'dawnT', 'lampCd']) if (this[k] > 0) this[k] -= dt;
     if (this.songT > 0 && combat && Math.random() < dt * 8) combat.fx.motes(this.x, this.y - 6, 1, 14, PALS.gold.x);
     if (this.hideT > 0 && combat && Math.random() < dt * 20) combat.fx.motes(this.x, this.y - 6, 1, 12, PALS.soot.x, { flake: 0 });
     this.invuln = Math.max(0, this.invuln - dt);
@@ -366,7 +373,7 @@ export class Player {
   // a legendary weapon's own ability (the gear key)
   useGear(combat, aimAt) {
     const act = this.gs().active;
-    if (!act) { this.itemMsg = 'Only legendary weapons have an ability to use'; return; }
+    if (!act) { this.itemMsg = 'Only legendary weapons and finer have an ability to use'; return; }
     if (this.cd.gear > 0 || this.dead) return;
     const A = ACTIVES[act];
     this.cd.gear = this.cdMax.gear = A.cd * (1 - this.gs().cdr);
@@ -701,7 +708,6 @@ export class Player {
   // leads back to the road, so whoever drifts wide of a bridge or a stairway is eased onto it.
   tryMove(dx, dy, world, onIce) {
     if (!dx && !dy) return;
-    if (this.noclip) { this.x = Math.max(30, Math.min((world.W || 1e6) - 30, this.x + dx)); this.y = Math.max(30, Math.min((world.H || 1e6) - 30, this.y + dy)); return; } // /noclip
     const n = Math.ceil(Math.hypot(dx, dy) / 4);
     for (let i = 0; i < n; i++) if (!this.stepBy(dx / n, dy / n, world)) {
       this.vx = onIce ? -this.vx * 0.3 : 0; this.vy = onIce ? -this.vy * 0.3 : 0;
@@ -745,7 +751,7 @@ export class Player {
 
   hurt(dmg, sx, sy, combat) {
     if (this.sled) return this.sled.hurt({ w: 0.6, s: dmg > this.maxHp * 0.2 ? 0.4 : 0 });
-    if (this.god) { if (!(this.invuln > 0)) { combat.number(this.x, this.y - 40, 0, '#9fdcff'); this.invuln = 0.4; } return false; } // /god
+    if (this.god) { if (!(this.invuln > 0)) { combat.number(this.x, this.y - 40, 0, '#9fdcff'); this.invuln = 0.4; } return false; } // (only the bots in tools/ set this)
     if (this.invuln > 0 || this.dead || this.dashT > 0 || this.rollT > 0) return false;
     dmg = traitsHurt(this, dmg, sx, sy, combat); if (dmg < 0) return false;
     if (this.guardT > 0) dmg *= 1 - Math.min(0.6, this.guardV || 0);

@@ -79,13 +79,13 @@ export const PFX = {
   regen: ['Health a second', (v) => '+' + v.toFixed(1)], moveRegen: ['Health a second, moving', (v) => '+' + v.toFixed(1)], crit: ['Lucky blows', (v) => pct(v)], critMul: ['Lucky blows hit', (v) => '+' + pct(v)], critHeal: ['Healed by lucky blows', (v) => pct(v)],
   leech: ['Healed by melee', (v) => (v * 100).toFixed(1) + '%'], cdr: ['Abilities recharge', (v) => pct(v) + ' faster'], killHeal: ['Healed per foe defeated', (v) => (v * 100).toFixed(1) + '%'], slow: ['Blows slow for', sec], froze: ['Chance to freeze', (v) => pct(v)],
   held: ['Damage to held foes', (v) => '+' + pct(v)], thorns: ['Damage sent back', (v) => pct(v)], luck: ['Extra cookies', (v) => pct(v)], cookie: ['Cookies heal', (v) => '+' + pct(v)], potion: ['Potions heal', (v) => '+' + pct(v)], xp: ['Experience', (v) => '+' + pct(v)],
-  resist: ['Damage taken', (v) => '-' + pct(v)], bossResist: ['Damage from guardians', (v) => '-' + pct(v)], bossMul: ['Damage to guardians', (v) => '+' + pct(v)], hook: ['Finishing blow', (v) => '+' + pct(v)], aura: ['Aura reach', (v) => Math.round(v)], auraDmg: ['Aura damage', (v) => pct(v)],
+  resist: ['Damage shrugged off', (v) => pct(v)], bossResist: ['Shrugged off, guardians', (v) => pct(v)], bossMul: ['Damage to guardians', (v) => '+' + pct(v)], hook: ['Finishing blow', (v) => '+' + pct(v)], aura: ['Aura reach', (v) => Math.round(v)], auraDmg: ['Aura damage', (v) => pct(v)],
   warm: ['Healed by abilities', (v) => '+' + Math.round(v)], split: ['Extra bolts', (v) => '+' + Math.round(v)], ricochet: ['Ricochets', (v) => pct(Math.min(1, v))], sneak: ['Shot after a roll', (v) => '+' + pct(v)], last: ['Ready again after', (v) => Math.round(90 / v) + ' s'], company: ['Damage per friend near', (v) => '+' + pct(v)],
-  steady: ['Slows shaken off', (v) => pct(Math.min(1, v))], cold: ['Freezes every', (v) => Math.max(4, Math.round(10 / v)) + ' hits'], rebuild: ['Back with', (v) => pct(v) + ' health'], hdmg: ['Helper damage', (v) => '+' + pct(v)], hhp: ['Helper health', (v) => '+' + pct(v)], together: ['Damage taken beside a helper', (v) => '-' + pct(v)],
+  steady: ['Slows shaken off', (v) => pct(Math.min(1, v))], cold: ['Freezes every', (v) => Math.max(4, Math.round(10 / v)) + ' hits'], rebuild: ['Back with', (v) => pct(v) + ' health'], hdmg: ['Helper damage', (v) => '+' + pct(v)], hhp: ['Helper health', (v) => '+' + pct(v)], together: ['Shrugged off beside a helper', (v) => pct(v)],
   hill: ['Speed at a full run', (v) => '+' + pct(v)], nohands: ['Slips past foes', () => 'yes'], fort: ['Shield, standing still', (v) => pct(v) + ' of health'], room: ['Shelters friends', () => 'yes'], brave: ['Damage as health falls', (v) => 'up to +' + pct(v)], breath: ['Stands up again after', (v) => Math.round(75 / v) + ' s'],
   wish: ['Wishing stars hit for', (v) => pct(v * 0.9)], wishcd: ['A wish gives back', (v) => sec(3 * v)], healed: ['Healing from abilities', (v) => '+' + pct(v)], mended: ['Helpers get up again with', (v) => pct(Math.min(1, 0.45 * v)) + ' health'], keep: ['Healed per light', (v) => (v * 100).toFixed(1) + '%'], drift: ['Lights come to you', () => 'yes'],
-  teeth: ['Bites go on hurting for', (v) => pct(v)], wound: ['The hurt passes on', () => 'yes'], bond: ['Healed beside the pack', (v) => v.toFixed(1) + ' and up'], neverleave: ['A fallen wolf returns in', (v) => sec(7 / v)], lone: ['Damage with no pack', (v) => '+' + pct(v)], corner: ['Damage when cornered', (v) => '+' + pct(v)], scent: ['Damage to wounded foes', (v) => '+' + pct(v)], trail: ['Bite after a defeat', (v) => '+' + pct(v)], ruff: ['Hurt less per foe close by', (v) => '-' + (v * 100).toFixed(1) + '%'], bristle: ['Knocks back attackers', () => 'yes'], moon: ['Every fifth blow', (v) => '+' + pct(v)], feast: ['Healed by a fifth blow', (v) => (v * 100).toFixed(1) + '%'],
-  quarry: ['Damage to your quarry', (v) => '+' + pct(v)], hunt: ['The mark moves on', () => 'yes'], draw: ['Damage from afar', (v) => 'up to +' + pct(v)], pin: ['Pins distant foes for', (v) => sec(0.35 * v)], katk: ['Knife speed', (v) => '+' + pct(v)], twice: ['Chance to cut twice', (v) => pct(Math.min(1, v))], deep: ['Second cut', (v) => '+' + pct(0.4 * v)], split3: ['Splinters hit for', (v) => pct(0.45 * v)], curve: ['Splinters curve', () => 'yes'], wait: ['Strike from hiding', (v) => '+' + pct(v)], patience: ['Grows as you wait', () => 'up to 3 times'], cloak: ['Damage from shots', (v) => '-' + pct(Math.min(0.6, v))], miss: ['Shots that miss you', (v) => pct(v)],
+  teeth: ['Bites go on hurting for', (v) => pct(v)], wound: ['The hurt passes on', () => 'yes'], bond: ['Healed beside the pack', (v) => v.toFixed(1) + ' and up'], neverleave: ['A fallen wolf returns in', (v) => sec(7 / v)], lone: ['Damage with no pack', (v) => '+' + pct(v)], corner: ['Damage when cornered', (v) => '+' + pct(v)], scent: ['Damage to wounded foes', (v) => '+' + pct(v)], trail: ['Bite after a defeat', (v) => '+' + pct(v)], ruff: ['Shrugged off per foe near', (v) => (v * 100).toFixed(1) + '%'], bristle: ['Knocks back attackers', () => 'yes'], moon: ['Every fifth blow', (v) => '+' + pct(v)], feast: ['Healed by a fifth blow', (v) => (v * 100).toFixed(1) + '%'],
+  quarry: ['Damage to your quarry', (v) => '+' + pct(v)], hunt: ['The mark moves on', () => 'yes'], draw: ['Damage from afar', (v) => 'up to +' + pct(v)], pin: ['Pins distant foes for', (v) => sec(0.35 * v)], katk: ['Knife speed', (v) => '+' + pct(v)], twice: ['Chance to cut twice', (v) => pct(Math.min(1, v))], deep: ['Second cut', (v) => '+' + pct(0.4 * v)], split3: ['Splinters hit for', (v) => pct(0.45 * v)], curve: ['Splinters curve', () => 'yes'], wait: ['Strike from hiding', (v) => '+' + pct(v)], patience: ['Grows as you wait', () => 'up to 3 times'], cloak: ['Shrugged off from shots', (v) => pct(Math.min(0.6, v))], miss: ['Shots that miss you', (v) => pct(v)],
   chase: ['Speed after a defeat', () => 'yes'], thornSlow: ['Slows who strikes you', () => 'yes'],
 };
 
@@ -301,26 +301,53 @@ export function build(ab, mask) {
 }
 const HOLD = { grapple: 'Freezes for', blizzard: 'Freezes for', crown: 'Freezes for' };
 const COUNT = { volley: 'Arrows', carrots: 'Carrots', barrage: 'Snowballs', train: 'Carriages', thrash: 'Blows', boulder: 'Boulders', snare: 'Ribbons', pound: 'Shards', crown: 'Icicles', chainhook: 'Chains', pack: 'Wolves', birds: 'Birds', knives: 'Knives', net: 'Nets', trap: 'Traps', parting: 'Arrows' };
-// the numbers worth showing, as [key, label, text]
-export function facts(ab, mask) {
-  const B = build(ab, mask), o = [];
-  if (ab.type === 'p') { for (const k in B.pas) if (PFX[k]) o.push([k, PFX[k][0], PFX[k][1](B.pas[k])]); return o; }
-  const S = B;
-  if (S.dmg) o.push(['dmg', 'Damage per hit', pct(S.dmg)]);
-  if (S.n) o.push(['n', COUNT[ab.id] || 'Shots at once', String(S.n)]);
-  if (S.absorb) o.push(['absorb', 'Absorbs', String(Math.round(S.absorb))]);
-  if (S.hhp) o.push(['hhp', 'Helper health', String(Math.round(S.hhp))]);
-  if (S.r || S.len) o.push(['r', 'Reach', String(Math.round(S.len || S.r))]);
-  if (S.w || S.half) o.push(['w', 'Width', String(Math.round(S.w || S.half * 40))]);
-  if (S.dur) o.push(['dur', HOLD[ab.id] && ab.id === 'grapple' ? 'Freezes for' : 'Lasts', sec(S.dur)]);
-  if (S.hold) o.push(['hold', HOLD[ab.id] || 'Holds for', sec(S.hold)]);
-  if (S.kb) o.push(['kb', 'Pushback', String(Math.round(S.kb))]);
-  if (S.chain) o.push(['chain', 'Leaps', String(S.chain)]);
-  if (S.heal) o.push(['heal', 'Heals', (S.heal * 100).toFixed(1) + '%']);
-  if (S.guard) o.push(['guard', 'Damage taken', '-' + pct(S.guard)]);
-  if (S.move) o.push(['move', 'Distance', pct(S.move)]);
-  o.push(['cd', 'Recharge', sec(S.cd)]);
-  if (S.charges > 1) o.push(['charges', 'Stored uses', String(S.charges)]);
+// every number an ability has to show with these parts bought, as [key, label, text]. N: what the caster brings to it
+// (stats.js), so these are the true totals: hit(m, kind) damage, heal(share) health, helper(health) a helper's health, wait(s) seconds
+const yes = 'yes';
+export function facts(ab, mask, N) {
+  const S = build(ab, mask), o = [], add = (k, label, text) => o.push([k, label, text]);
+  if (ab.type === 'p') { for (const k in S.pas) if (PFX[k]) add(k, PFX[k][0], PFX[k][1](S.pas[k])); if (has(mask, ab.br.indexOf('more'), 2)) add('low', 'Stronger below half health', yes); return o; }
+  const hit = (m) => { const v = N.hit(m, ab.kind); return v < 10 ? v.toFixed(1) : String(Math.round(v)); };
+  if (S.dmg) add('dmg', 'Damage per hit', hit(S.dmg));
+  if (S.dmg && S.exec) add('exec', 'Against weakened foes', hit(S.dmg * (1 + S.exec)));
+  if (S.dmg && S.bossMul) add('bossMul', 'Against guardians', hit(S.dmg * (1 + S.bossMul)));
+  if (S.dmg && S.edge) add('edge', 'At the far edge', hit(S.dmg * (1 + S.edge)));
+  if (S.dmg && S.heldMul) add('heldMul', 'Against held foes', hit(S.dmg * (1 + S.heldMul)));
+  if (S.dmg && S.wall) add('wall', 'Thrown into a wall', hit(S.dmg * (1 + S.wall)));
+  if (S.dmg && S.domino) add('domino', 'Thrown into others', hit(S.dmg * S.domino));
+  if (S.n) add('n', COUNT[ab.id] || 'Shots at once', String(S.n));
+  if (S.absorb) add('absorb', 'Absorbs', String(Math.round(S.absorb)));
+  if (S.hhp) add('hhp', 'Helper health', String(Math.round(N.helper(S.hhp, ab.id))));
+  if (S.eager) add('eager', 'Helper strikes faster by', pct(1 / S.eager - 1));
+  if (S.twin) add('twin', 'Second helper', pct(S.twin) + ' strength');
+  if (S.hburst) add('hburst', 'Bursts when it falls', yes);
+  if (S.r || S.len) add('r', 'Reach', String(Math.round(S.len || S.r)));
+  if (S.w || S.half) add('w', 'Width', String(Math.round(S.w || S.half * 40)));
+  if (S.dur) add('dur', HOLD[ab.id] && ab.id === 'grapple' ? 'Freezes for' : 'Lasts', sec(S.dur));
+  if (S.hold) add('hold', HOLD[ab.id] || 'Holds for', sec(S.hold));
+  if (S.spread) add('spread', 'Hold spreads to others', yes);
+  if (S.linger) add('linger', 'Slows afterward for', sec(S.linger));
+  if (S.brittle) add('brittle', 'Foes then take', '+' + pct(S.brittle) + ' damage');
+  if (S.kb) add('kb', 'Pushback', String(Math.round(S.kb)));
+  if (S.chain) add('chain', 'Leaps', String(S.chain));
+  if (S.nofade) add('nofade', 'Leaps at full strength', yes);
+  if (S.ret) add('ret', 'Returns to the first foe', yes);
+  if (S.homing) add('homing', 'Seeks its target', yes);
+  if (S.pierce) add('pierce', 'Passes through foes', yes);
+  if (S.heal) add('heal', 'Heals', String(Math.round(N.heal(S.heal))) + ' health');
+  if (S.over) add('over', 'Spare healing shields', yes);
+  if (S.share) add('share', 'Heals friends too', yes);
+  if (S.guard) add('guard', 'Damage shrugged off', pct(S.guard));
+  if (S.firm) add('firm', 'Cannot be knocked back', yes);
+  if (S.cleanse) add('cleanse', 'Shakes off slows', yes);
+  if (S.move) add('move', 'Distance', pct(S.move));
+  if (S.burst) add('burst', 'Burst of speed', sec(S.burst));
+  if (S.iframe) add('iframe', 'Untouchable longer by', sec(S.iframe));
+  if (S.steer) add('steer', 'Steers', yes);
+  if (S.sig) { const n = ab.sig[0]; add('sig', n + ': strength', pct(S.sig.mul / (ab.sk || 1))); add('wide', n + ': area', pct(S.sig.wide)); add('twice', n + ': times', S.sig.twice ? '2' : '1'); }
+  add('cd', 'Recharge', sec(N.wait(S.cd)));
+  if (S.refund) add('refund', 'Seconds back per defeat', '1');
+  if (S.charges > 1) add('charges', 'Stored uses', String(S.charges));
   return o;
 }
 // can this part be bought? null if yes, otherwise why not

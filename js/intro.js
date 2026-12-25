@@ -349,7 +349,7 @@ export function caption(ctx, VW, y, cap, alpha) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, alpha);
   ctx.font = '8px "Press Start 2P", monospace'; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
-  const maxW = Math.min(VW - 24, 460), words = (cap.who ? cap.who + ': "' + cap.text + '"' : cap.text).split(' '), lines = [];
+  const maxW = Math.min(VW - 24, 460), words = (cap.who ? cap.who + ': ' + (cap.text.startsWith('"') ? cap.text : '"' + cap.text + '"') : cap.text).split(' '), lines = [];
   let cur = '';
   for (const wd of words) { const tt = cur ? cur + ' ' + wd : wd; if (ctx.measureText(tt).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = tt; }
   if (cur) lines.push(cur);

@@ -27,9 +27,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
   (each character's saved game), `christmas-lost-settings-v1` (keys, volume, name), `christmas-lost-profile-v1` (unlocked
   heroes). A plain `christmas-lost-save-v2` is the single save from before 2026-12-23: it was copied into the first
   character and is left alone as a spare.
-- Admin commands in the chat box (Y or /): `/help` lists them. Useful: `/tp <place>`, `/boss <id>`,
-  `/phase <n>` (Krampus has 2–5), `/god`, `/level <n>`, `/give <item|1-5|cookies n>`, `/spawn`, `/cave`,
-  `/keys`, `/unbeat`, `/weather`, `/points <n>`, `/flake <ability|all>` (completes snowflakes), `/path <crunch|magic|reset>`. Only the host can use them in multiplayer.
+- There are no admin commands: the owner had them taken out on 2026-12-25. The chat box only talks. To set something up while
+  testing, use `window.__game` in the console, or `setupSim()` below (`__sim.makeSanta(path, level, gearTier, guardiansBeaten)`).
 - `tools/balance-sim.js`: a bot that plays any hero (path) against roadside groups at every stage and reports time
   and health lost. `LOADOUT` in it holds each path's build. Load it in the console with `import('/tools/balance-sim.js')`, then `setupSim()`.
   Long runs get cut off: run one stage per call.
@@ -54,7 +53,7 @@ Christmas Eve 2026 is the deadline for the family to play it.
   `PLAY`), `sled.js` (the Sled Race; numbers in `HILL`), `grounds.js` (the hill and the hamlet), `ranks.js` (`MODES`,
   `BOSS_TURN`).
 - `main.js`: game loop, menus, dialogs, cutscene scenes (vision, finale, epilogue), bosses' start/end,
-  encounters, saves, shop, inventory, chat commands, lighting.
+  encounters, saves, shop, inventory, chat, bosses coming back, Recall, lighting.
 - `world.js`: the world (procedural from fixed seeds). Places, roads, rivers, bridges, forest, lore
   tables, caches/presents, secret places, Peter's house. Anything new must use its own random stream
   (`rng(seed)`) and be placed late, so the rest of the world doesn't move (saves depend on it). If the layout
@@ -63,16 +62,16 @@ Christmas Eve 2026 is the deadline for the family to play it.
   shoulder: nothing that blocks the way may stand on it.
 - `player.js` (heroes' moves and abilities), `abilities.js` (all 132 abilities as data: names, words, numbers,
   branches; `txt` renames a branch whose usual words don't fit), `flake.js` (snowflake shapes and icons), `skymenu.js` (the night-sky ability menu), `stats.js` (the stats
-  panel, shared by the menu and the inventory), `casts.js` + `casts2.js` + `casts3.js` (what each spell does; the third is the Dire Wolf, the Lost Boy and the Huntsman),
+  panel, shared by the menu and the inventory, and the true totals shown for every upgrade and item), `casts.js` + `casts2.js` + `casts3.js` (what each spell does; the third is the Dire Wolf, the Lost Boy and the Huntsman),
   `traits.js` (what those three heroes' passives do from moment to moment), `friends.js` (the wolf pack and the lost toys: how they
   think, and how any companion is drawn), `roster.js` (saved characters), `fx.js` (the light:
   runes, blasts, pillars, auroras), `heroes.js`
   (hero stats and sprites; `heroes3.js` draws the three newest and their companions), `combat.js` (foes, elites, projectiles, damage), `bosses.js` + `bossart.js`
   (six guardians and two secret bosses), `finale.js` (Krampus, his drawing, Peter's father, flashbacks),
   `intro.js` (opening cutscene and the epilogue), `cine.js` (the animated scenes at the cave: the vision in the
-  ice, meeting Krampus, and the three summer memories), `fullscreen.js` (full screen; iPhones need the Home
+  ice, meeting Krampus, the three summer memories, and the ending after his fight: `EndingScene`, its words in `ENDING_LINES`), `fullscreen.js` (full screen; iPhones need the Home
   Screen icon, see `manifest.webmanifest` and `icons/`), `difficulty.js` (corruption and party scaling),
-  `gear.js` (100 items in 13 sets + 5 unique ones), `mobs.js` (road creatures), `caches.js`, `weather.js`,
+  `gear.js` (138 items, 16 sets, 7 rarities), `mobs.js` (road creatures), `caches.js`, `weather.js`,
   `mp.js` + `net.js` (multiplayer over PeerJS; the host's world is authoritative), `props.js` (scenery
   sprites), `audio.js` (all music and sound, synthesised).
 
@@ -138,11 +137,13 @@ Christmas Eve 2026 is the deadline for the family to play it.
   Impossible, and Custom with six sliders (`DIALS`). Picked on the new character screen or under Esc > Difficulty, any time.
   Saved as `flags.diff`, so in multiplayer the host's counts for everyone. `syncDifficulty` in main.js re-scales foes already
   out there; a guardian keeps its numbers until the next try. Hard Winter multiplies on top.
-- Ability points are only earned (levels, presents, secret bosses). Tinsel sold them for a day; the owner took that out on
+- Ability points are only earned: levels, presents, and two for every story boss beaten, each time (`BOSS_POINTS` in main.js; not in the mini games). Tinsel sold them for a day; the owner took that out on
   2026-12-24.
 - Playing alone, drops and Tinsel's stock are only things the hero can use (`LOOT.path` in gear.js, kept by `update` in
   main.js); with friends anything can turn up.
-- Gear sets (`SETS` in gear.js): 13 sets of a sword, a wand, a hat, a robe and boots. Two and three pieces add stats, four
+- Rarities go Common to Legendary (5), then Resplendent (6) and Ultra (7). Those two come from bosses fought again, Krampus and the
+  Boss Challenge, never from the roads or the shop. Items marked `krampus: true` come only from Krampus, one every time he falls.
+- Gear sets (`SETS` in gear.js): 16 sets, most of a sword, a wand, a hat, a robe and boots. Two and three pieces add stats, four
   give a special (`setMight`, `setCast`, `setKill` and the `has(...)` checks in player.js). The Champion's set
   (`games: true`) comes only from the mini games.
 - Wild animals (`createWilds` in critters.js) are the same in each patch of forest every time; made out of sight, scenery only.
@@ -180,6 +181,13 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Fires are safe: no group lives within 330 px of one (`FIRE_SAFE` in world.js). With foes close by, the fire still sets the
   respawn point (no healing); healing needs a quiet moment. After a fall: 3 s untouchable, 4 s unnoticed, and alone, groups
   beside the respawn point stay away until the player has left it (`game.haven`).
+- Bosses come back (2026-12-25): five minutes after they fall (`BACK` in main.js, times in `flags.felled`), once the hero has left the
+  arena and the key has been taken. A rematch has no key, no words and no new corruption, but finer gear. Krampus can be faced
+  again at the cave once the story is won: only the shadow the ice remembers, never the father, and no ending again.
+- Recall (`recall` in main.js, key H, a button on the screen) goes back to the clearing after a boss; what still lies about comes along.
+- Upgrades and items show the new total and the difference (`abilityRows`, `gearRows` in stats.js): green for better, red for worse.
+  So a shorter recharge is green although its number has a minus (`LESS` lists the numbers where less is better).
+- When Krampus goes down in one player's game he goes down in every friend's (`bound` in mp.js), so nobody misses the ending.
 - Movement must stay fluid (quick turns, buffered inputs, roll and dash chaining). The big "floating"
   foreground trees were removed on purpose; don't bring them back.
 
@@ -206,7 +214,7 @@ Christmas Eve 2026 is the deadline for the family to play it.
     over), fallen friends can be helped up by standing close, and rise with the next wave.
   - Boss Challenge: `bossAt` picks one of nine by the hour, the same for everybody. Its health follows how much the party can
     do (`strength`), its blows the party's health, so it is as hard at level 10 as at 40. The owner wants it EXTREMELY hard.
-    A win always gives a legendary the hero can use, not owned already if possible, sometimes from the Champion's set.
+    A win always gives a legendary (or, now and then, a Resplendent) the hero can use, not owned already if possible, sometimes from the Champion's set.
   - Sled Race: each player's game runs its own sled (`Ride`), the host's runs the villagers in the empty places. Abilities never
     hurt a racer, they slow, spin and shove. Whoever is behind gets a little help (`band`).
   - Lamplighters (Claude's own idea, as the owner asked for one): keep seven lamps lit until dawn. Nobody says what the shades are.

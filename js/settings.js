@@ -6,8 +6,8 @@ export const ACTIONS = [
   ['attack', 'Attack (left-click also works)'],
   ['a1', 'Ability 1'], ['a2', 'Ability 2'], ['a3', 'Ability 3'], ['a4', 'Ability 4'], ['a5', 'Ability 5 (level 20)'],
   ['dash', 'Dash'], ['roll', 'Roll'], ['act', 'Interact / talk'],
-  ['potion', 'Drink healing potion'], ['gear', 'Weapon ability (legendary weapons)'], ['inv', 'Inventory'],
-  ['menu', 'Ability menu'], ['map', 'Map'], ['pause', 'Pause menu'], ['chat', 'Chat (/ opens commands)'],
+  ['potion', 'Drink healing potion'], ['gear', 'Weapon ability (legendary weapons and finer)'], ['inv', 'Inventory'],
+  ['menu', 'Ability menu'], ['map', 'Map'], ['pause', 'Pause menu'], ['chat', 'Chat'], ['recall', 'Recall to the clearing (after a boss)'],
 ];
 
 export const DEFAULT_BINDS = {
@@ -16,7 +16,7 @@ export const DEFAULT_BINDS = {
   a1: ['KeyQ', null], a2: ['KeyR', null], a3: ['KeyT', null], a4: ['KeyF', null], a5: ['KeyZ', null],
   dash: ['ShiftLeft', 'KeyC'], roll: ['Space', 'KeyX'], act: ['KeyE', 'Enter'],
   potion: ['Digit1', 'KeyG'], gear: ['KeyV', null], inv: ['KeyB', null],
-  menu: ['KeyI', 'Tab'], map: ['KeyM', null], pause: ['Escape', 'KeyP'], chat: ['KeyY', 'Slash'],
+  menu: ['KeyI', 'Tab'], map: ['KeyM', null], pause: ['Escape', 'KeyP'], chat: ['KeyY', 'Slash'], recall: ['KeyH', null],
 };
 
 const clone = (b) => JSON.parse(JSON.stringify(b));
@@ -29,7 +29,7 @@ export const settings = {
   load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (s && s.binds) for (const a in DEFAULT_BINDS) if (Array.isArray(s.binds[a])) this.binds[a] = s.binds[a];
+      if (s && s.binds) for (const a in DEFAULT_BINDS) if (Array.isArray(s.binds[a])) this.binds[a] = s.binds[a]; else this.binds[a] = this.binds[a].map((c) => (c && Object.values(s.binds).flat().includes(c) ? null : c)); // (an action newer than these settings: never take a key already in use)
       if (s && typeof s.music === 'number') this.music = s.music;
       if (s && typeof s.sfx === 'number') this.sfx = s.sfx;
       if (s && typeof s.name === 'string') this.name = s.name;

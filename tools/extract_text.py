@@ -132,7 +132,7 @@ data += strings(J('main.js'), [
     (r'^function openMap', 'Map and inventory'),
     (r'^function renderInventory', 'Map and inventory'),
     (r'^\$\(.invClose', '-'),
-    (r'^/\* -+ Chat and admin commands', '-'),
+    (r'^/\* -+ Chat \*/', '-'),
     (r'^// Esc / M / I', '-'),
     (r'^function onKill', 'The first coal elf'),
     (r'^// the scenes at the ice cave play like', '-'),
@@ -140,7 +140,7 @@ data += strings(J('main.js'), [
     (r'^function enterCave', '-'),
     (r'^function krampusIntro', 'The finale: meeting Krampus'),
     (r'^function startKrampusFight', '-'),
-    (r'^function endingLines', "The finale: the binding, Peter's letter and the ending"),
+    (r'^function krampusHoard', 'Guardian defeated / keys'),
     (r'^function finishGame', '-'),
     (r'^function rest\(', 'Resting at a fire'),
     (r'^function resetEncounters', '-'),
@@ -151,6 +151,7 @@ data += strings(J('main.js'), [
     (r'^/\* -+ Bosses', '-'),
     (r'^function onBossDefeated', 'Guardian defeated / keys'),
     (r'^// the secret bosses: no key', 'Secret places'),
+    (r'^// After a boss, one step back', 'Banners and prompts during play'),
     (r'^// lasting rewards', '-'),
     (r'^function grantReward', '-'),
     (r'^function onKey', 'Guardian defeated / keys'),
@@ -177,7 +178,7 @@ data += strings(J('world.js'), [
     (r"^  /\* -+ Peter's house", "Peter's house"),
     (r'^  /\* -+ ground chunk renderer', '-'),
 ])
-data += strings(J('cine.js'), [(r'^export const VISION_LINES', 'The vision in the ice (first visit to the cave door)'), (r'^export const LAIR_LINES', 'The finale: meeting Krampus'), (r'^// -+ shared drawing', '-')])
+data += strings(J('cine.js'), [(r'^export const VISION_LINES', 'The vision in the ice (first visit to the cave door)'), (r'^export const LAIR_LINES', 'The finale: meeting Krampus'), (r'^export const ENDING_LINES', "The finale: the binding, Peter's letter and the ending"), (r'^// -+ shared drawing', '-')])
 data += strings(J('intro.js'), [(r'^export const INTRO_LINES', 'Opening cutscene: captions'), (r'^const END', '-')])
 data += strings(J('mobs.js'), [(r'^export const MOB_TYPES', 'Creatures on the roads (names)'), (r'^// which creature', '-')])
 data += strings(J('caches.js'), [(r'^export const CACHE_KINDS', 'Caches and presents'), (r'^// three looks', '-')])

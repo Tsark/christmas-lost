@@ -1,11 +1,10 @@
-// The chat box. Plain text becomes a speech bubble over the speaker's head (in multiplayer, every
-// player sees it); a line starting with "/" is an admin command, handled by main.js.
+// The chat box. What is said becomes a speech bubble over the speaker's head (in multiplayer, every player sees it).
 const $ = (id) => document.getElementById(id);
 const LOG_MAX = 40, LOG_SHOW = 10; // seconds a line stays readable once the box is closed
 
 export class Chat {
-  constructor({ onSay, onCommand, onOpen, onClose }) {
-    this.onSay = onSay; this.onCommand = onCommand; this.onOpen = onOpen; this.onClose = onClose;
+  constructor({ onSay, onOpen, onClose }) {
+    this.onSay = onSay; this.onOpen = onOpen; this.onClose = onClose;
     this.open = false; this.lines = []; this.history = []; this.hi = -1;
     this.box = $('chat'); this.log = $('chatlog'); this.input = $('chatin');
     this.input.addEventListener('keydown', (e) => {
@@ -41,16 +40,11 @@ export class Chat {
     this.input.value = '';
     if (text) {
       this.history.push(text); if (this.history.length > 30) this.history.shift();
-      if (text.startsWith('/')) {
-        this.add(text, 'cmd');
-        let out;
-        try { out = this.onCommand(text.slice(1)); } catch (err) { out = `That command failed: ${err.message}`; }
-        for (const l of [].concat(out || [])) this.add(l, 'sys');
-      } else this.onSay(text.slice(0, 120));
+      this.onSay(text.slice(0, 120));
     }
     this.close();
   }
-  // a line in the log: kind is 'say' (with a name), 'sys' or 'cmd'
+  // a line in the log: kind is 'say' (with a name) or 'sys'
   add(text, kind = 'sys', who = '') {
     this.lines.push({ text, kind, who, t: performance.now() });
     if (this.lines.length > LOG_MAX) this.lines.shift();

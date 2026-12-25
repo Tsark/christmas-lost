@@ -1,7 +1,8 @@
-// Weapons and armor: swords for Christmas Crunch, wands for Arctic Magic, and hats, robes and boots, a little
-// over a hundred pieces in all. Many belong to a set (SETS): two, three or four pieces of one worn together
-// give a bonus on top, and the fourth always does something of its own. Five rarities, by tier. Blue items and better carry a special;
-// gold weapons also give a castable ability on its own key.
+// Weapons and armor: swords for Christmas Crunch, wands for Arctic Magic, and hats, robes and boots, nearly
+// a hundred and forty pieces in all. Many belong to a set (SETS): two, three or four pieces of one worn together
+// give a bonus on top, and the fourth always does something of its own. Seven rarities, by tier. Blue items and better carry a special;
+// gold weapons and better also give a castable ability on its own key. Resplendent and Ultra (tiers 6 and 7) come only from
+// bosses fought again, Krampus and the Boss Challenge: never from the roads, never from Tinsel.
 //
 // Stats: power (damage), hp (max health), armor (less damage per hit), speed (walking),
 // cdr (abilities recharge faster, 0.1 = 10%), resist (share of damage shrugged off), regen (health/s).
@@ -13,6 +14,8 @@ export const RARITY = [null,
   { name: 'Rare', color: '#6ab0ff', price: 70 },
   { name: 'Epic', color: '#c98aff', price: 140 },
   { name: 'Legendary', color: '#ffd36b', price: 260 },
+  { name: 'Resplendent', color: '#ff7ab8', price: 480 },
+  { name: 'Ultra', color: '#6ffff0', price: 900 },
 ];
 export const SLOT_NAMES = { weapon: 'Weapon', hat: 'Hat', robe: 'Robe', boots: 'Boots' };
 
@@ -48,6 +51,12 @@ export const SPECIALS = {
   comettrail: 'Dashing burns: everything you pass through is struck.',
   company: 'You take 15% less damage and heal 1% of your health a second. Friends close by are warmed too.',
   champion: 'Deal 12% more damage, take 12% less, and move 10% faster.',
+  midnight: 'Every twelfth blow lands four times as hard.',
+  morning: 'Each ability cast heals 4% of your health and gives 8% more damage for 6 seconds, up to three times over.',
+  shadow: 'Foes below a third of their health take 35% more damage, and each foe you defeat heals 4% of yours.',
+  // on the finest single pieces
+  radiant: 'While you are above three quarters of your health, everything you do hits 20% harder.',
+  lastember: 'The lower your health, the harder you hit: up to 30% more.',
 };
 export const ACTIVES = {
   bells: { name: 'Sleigh-Bell Shockwave', cd: 12, desc: 'A ringing shockwave that hurts and stuns everything around Santa.' },
@@ -164,6 +173,40 @@ const LIST = [
   W('secondcandle', 'The Second Candle', 5, 'wand', { power: 18, regen: 1, hp: 15 }, 'pierce', 'hearth', ['#d8433b', '#ffd36b'], 'lantern'),
   A('candlecrown', 'Candle Crown', 5, 'hat', { armor: 4, hp: 35, regen: 0.6 }, null, ['#ffd36b', '#f5f1ea'], 'crown'),
   A('tableboots', 'Hearthside Boots', 5, 'boots', { armor: 5, hp: 25, speed: 5 }, 'warmth', ['#7a1e1c', '#ffd36b']),
+  // more legendary pieces. The first five are a set
+  W('strokeblade', 'The Twelfth Stroke', 5, 'sword', { power: 19, speed: 5 }, 'quake', 'bells', ['#c9d4ff', '#3a3a7a']),
+  W('strokechime', 'Midnight Chime', 5, 'wand', { power: 18, cdr: 0.08 }, 'chain', 'nova', ['#3a3a7a', '#c9d4ff'], 'bell'),
+  A('strokehood', 'Midnight Hood', 5, 'hat', { armor: 3, hp: 25, cdr: 0.05 }, null, ['#2e2e62', '#c9d4ff'], 'hood'),
+  A('strokecoat', 'Midnight Coat', 5, 'robe', { armor: 6, hp: 30, speed: 4 }, null, ['#2e2e62', '#c9d4ff']),
+  A('strokeboots', 'Midnight Boots', 5, 'boots', { armor: 3, speed: 9, cdr: 0.03 }, 'sprint', ['#2e2e62', '#9fb0ff']),
+  W('hollythorn', "The Holly King's Thorn", 5, 'sword', { power: 20, armor: 3 }, 'leech', 'stampede', ['#4fae5a', '#d8433b']),
+  W('icebreaker', 'The Icebreaker', 5, 'sword', { power: 22 }, 'chill', 'nova', ['#e3f8ff', '#3f74a8']),
+  W('shepherdstar', "The Shepherd's Star", 5, 'wand', { power: 19, hp: 20 }, 'frost', 'starfall', ['#8a5a3a', '#fff1b0'], 'star'),
+  A('evergreencrown', 'Evergreen Crown', 5, 'hat', { armor: 3, hp: 40, regen: 0.8 }, 'luck', ['#3f7a4a', '#d8433b'], 'crown'),
+  A('sleighcap', "Sleigh-Driver's Cap", 5, 'hat', { power: 5, speed: 4, hp: 15 }, 'starlight', ['#7a1e1c', '#d4a84a'], 'cap'),
+  A('greatbear', 'Great Bear Pelt', 5, 'robe', { armor: 7, hp: 50 }, 'warmth', ['#5c3a27', '#efe6d2']),
+  A('riverboots', 'Riverwalker Boots', 5, 'boots', { speed: 11, cdr: 0.05 }, 'featherfall', ['#2d5fc0', '#bfe9ff']),
+  // resplendent. The first five are a set
+  W('firstlight', 'First Light', 6, 'sword', { power: 25, hp: 25 }, 'cleave', 'hearth', ['#ffd9ea', '#ff7ab8']),
+  W('dawnribbon', 'Ribbon of Dawn', 6, 'wand', { power: 24, cdr: 0.1 }, 'chain', 'comet', ['#ffd9ea', '#ff7ab8'], 'star'),
+  A('papercrown', 'Paper Crown', 6, 'hat', { armor: 5, hp: 45, regen: 1 }, 'warmth', ['#ff7ab8', '#ffe9a0'], 'crown'),
+  A('morninggown', 'Christmas Morning Gown', 6, 'robe', { armor: 9, hp: 60, resist: 0.05 }, 'iceguard', ['#ffb3d6', '#f5f1ea']),
+  A('warmslippers', 'Warm Slippers', 6, 'boots', { armor: 4, speed: 11, hp: 20 }, 'sprint', ['#ff7ab8', '#f5f1ea']),
+  W('polaris', 'Polaris', 6, 'sword', { power: 27, speed: 6 }, 'ember', 'starfall', ['#ffffff', '#6ab0ff']),
+  W('queensceptre', "The Snow Queen's Sceptre", 6, 'wand', { power: 26, resist: 0.05 }, 'frost', 'nova', ['#c9d4ff', '#e3f8ff']),
+  A('choirhalo', 'Choir Halo', 6, 'hat', { power: 5, hp: 35, cdr: 0.12 }, 'starlight', ['#ffe9a0', '#ffffff'], 'crown'),
+  A('starcloak', 'Cloak of a Thousand Stars', 6, 'robe', { armor: 8, hp: 55, speed: 8 }, 'featherfall', ['#1c2456', '#ffe9a0']),
+  A('cloudboots', 'Cloudstep Boots', 6, 'boots', { speed: 14, cdr: 0.06 }, 'featherfall', ['#e3f3ff', '#ffb3d6']),
+  // ultra
+  W('firsttree', 'Splinter of the First Tree', 7, 'sword', { power: 33, hp: 50, regen: 1.5 }, 'leech', 'stampede', ['#8dffb0', '#7a5a3a']),
+  W('lastcandle', 'The Last Candle', 7, 'wand', { power: 32, cdr: 0.12, regen: 1.2 }, 'pierce', 'hearth', ['#6ffff0', '#ffd36b'], 'lantern'),
+  A('midwintercrown', "Midwinter's Crown", 7, 'hat', { power: 8, armor: 6, hp: 60, cdr: 0.06 }, 'radiant', ['#6ffff0', '#ffffff'], 'crown'),
+  A('whitenight', 'The White Night', 7, 'robe', { armor: 12, hp: 95, resist: 0.08 }, 'lastember', ['#ffffff', '#6ffff0']),
+  A('northstrides', 'Northern Strides', 7, 'boots', { armor: 6, hp: 35, speed: 16, cdr: 0.05 }, 'swiftwing', ['#2a7a8a', '#6ffff0']),
+  // what Krampus leaves behind: a set of ultra pieces that nobody else drops
+  ...[W('ashchain', 'The Rattling Chain', 7, 'sword', { power: 34, armor: 4 }, 'ember', 'stampede', ['#8a8fa0', '#ff5a3c']), W('ashcenser', 'The Ember Censer', 7, 'wand', { power: 33, hp: 40 }, 'frost', 'comet', ['#4a4652', '#ff5a3c'], 'lantern'),
+    A('ashhorns', 'The Broken Horns', 7, 'hat', { power: 9, armor: 6, hp: 55 }, null, ['#2a2430', '#ff5a3c'], 'crown'), A('ashhide', 'The Ashen Hide', 7, 'robe', { armor: 13, hp: 90, regen: 1.5 }, 'thorns', ['#2a2430', '#8a4a3a']),
+    A('ashhooves', 'The Cloven Boots', 7, 'boots', { armor: 6, hp: 40, speed: 15 }, 'sprint', ['#2a2430', '#ff5a3c'])].map((g) => ({ ...g, krampus: true })),
   // the Champion's set: won in the mini games of Merrymeet, never dropped and never sold
   ...[W('champblade', "Champion's Blade", 5, 'sword', { power: 21, speed: 4, hp: 15 }, 'leech', 'bells', ['#ffffff', '#ffd36b']), W('champstaff', "Champion's Staff", 5, 'wand', { power: 20, cdr: 0.06, hp: 15 }, 'chain', 'comet', ['#f5f1ea', '#ffd36b'], 'star'),
     A('champlaurel', "Champion's Laurel", 5, 'hat', { power: 4, armor: 4, hp: 30 }, 'luck', ['#ffd36b', '#7ad07a'], 'crown'), A('champmantle', "Champion's Mantle", 5, 'robe', { armor: 7, hp: 45, resist: 0.04 }, 'iceguard', ['#f5f1ea', '#ffd36b']),
@@ -192,6 +235,9 @@ export const SETS = {
   star: { name: "The Stargazer's Night", items: ['starblade', 'starfallsceptre', 'startop', 'starrobe', 'starboots'], bonus: { 2: { cdr: 0.06 }, 3: { hp: 30, power: 3 }, 4: 'encore' } },
   comet: { name: "The Comet's Road", items: ['cometshorn', 'comettail', 'cometcrest', 'cometmantle', 'cometboots'], bonus: { 2: { speed: 7 }, 3: { power: 8 }, 4: 'comettrail' } },
   table: { name: 'The Long Table', items: ['firstcandle', 'secondcandle', 'candlecrown', 'longtablecoat', 'tableboots'], bonus: { 2: { hp: 40 }, 3: { resist: 0.06 }, 4: 'company' } },
+  stroke: { name: 'The Stroke of Midnight', items: ['strokeblade', 'strokechime', 'strokehood', 'strokecoat', 'strokeboots'], bonus: { 2: { power: 6 }, 3: { cdr: 0.06 }, 4: 'midnight' } },
+  morning: { name: 'Christmas Morning', items: ['firstlight', 'dawnribbon', 'papercrown', 'morninggown', 'warmslippers'], bonus: { 2: { hp: 60 }, 3: { power: 10 }, 4: 'morning' } },
+  shadow: { name: 'What the Shadow Left', items: ['ashchain', 'ashcenser', 'ashhorns', 'ashhide', 'ashhooves'], bonus: { 2: { power: 12 }, 3: { hp: 120 }, 4: 'shadow' } },
   champion: { name: 'Champion of Merrymeet', items: ['champblade', 'champstaff', 'champlaurel', 'champmantle', 'champboots'], bonus: { 2: { power: 8 }, 3: { hp: 60 }, 4: 'champion' } },
 };
 for (const id in SETS) for (const i of SETS[id].items) GEAR[i].set = id;
@@ -238,13 +284,13 @@ export function statLines(g) {
 }
 
 // a random item, by tier band. weights favour the low end of the band.
-// games: also from the Champion's set. not: ids to leave out while there is anything else
-export function rollItem(minT, maxT, rnd = Math.random, slot = null, { path = LOOT.path, games = false, not = null } = {}) {
+// games: also from the Champion's set. krampus: only what Krampus leaves behind. not: ids to leave out while there is anything else
+export function rollItem(minT, maxT, rnd = Math.random, slot = null, { path = LOOT.path, games = false, krampus = false, not = null } = {}) {
   const tiers = [];
   for (let t = minT; t <= maxT; t++) tiers.push([t, Math.pow(0.45, t - minT)]);
   let r = rnd() * tiers.reduce((a, b) => a + b[1], 0), tier = minT;
   for (const [t, w] of tiers) { if ((r -= w) <= 0) { tier = t; break; } }
-  let pool = LIST.filter((g) => g.tier === tier && !g.unique && (games || !g.games) && (!slot || g.slot === slot) && fits(g, path));
+  let pool = LIST.filter((g) => g.tier === tier && !g.unique && (games || !g.games) && !!g.krampus === krampus && (!slot || g.slot === slot) && fits(g, path));
   if (not) { const fresh = pool.filter((g) => !not.includes(g.id)); if (fresh.length) pool = fresh; }
   return pool[Math.floor(rnd() * pool.length)].id;
 }
@@ -287,6 +333,7 @@ function icon(g) {
   }
   pb.outline(O);
   for (const f of after) f();
+  if (g.tier >= 6) { const w = K('#ffffff'), c = K(RARITY[g.tier].color); for (const [x, y] of g.tier > 6 ? [[13, 13], [2, 2]] : [[13, 13]]) { pb.set(x, y, w); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) pb.set(x + dx, y + dy, c); } } // the finest catch the light
   if (g.unique) { const w = K('#ffffff'); pb.set(1, 1, w); pb.set(0, 1, w); pb.set(2, 1, w); pb.set(1, 0, w); pb.set(1, 2, w); }
   return pb.toCanvas();
 }

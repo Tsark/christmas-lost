@@ -2,8 +2,10 @@
 // underneath, a pause at the end of each caption until the player presses Next.
 //   visionScene  - Santa lays a hand on the door, and the ice shows him the cave
 //   lairScene    - inside at last, just before the fight
-//   drawMemory   - three summers: seen through the ice without understanding, and again with Peter's letter
-import { RW, RH, lerp, clamp01, ease, seg, line, disc, drawShadow, letter, caption } from './intro.js';
+//   endingScene  - after the fight: the binding, the letter, the father, and Santa back at his desk
+//   paintMemory  - three summers: seen through the ice without understanding, and again with Peter's letter
+import { RW, RH, lerp, clamp01, ease, seg, line, disc, drawShadow, letter, caption, Intro } from './intro.js';
+import { drawFather, drawGifts, PETER_LETTER } from './finale.js';
 import { hash2, vnoise } from './util.js';
 import { sfx, music } from './audio.js';
 
@@ -36,6 +38,41 @@ export const LAIR_LINES = [
   { shot: 'stand', dur: 2.6, who: 'Santa', text: 'Put it down.' },
   { shot: 'turn', dur: 4.2, text: 'The creature whips around, horns scraping the ice. Its eyes blaze red, and it shrieks so loudly that icicles rain from the ceiling.' },
   { shot: 'face', dur: 2.8, who: 'Krampus', text: 'MINE! THIS ONE IS MINE!' },
+];
+
+export const ENDING_LINES = [
+  { shot: 'bind', dur: 5, text: 'Golden ribbons of Christmas light coil around the creature and pin it to the ice. It thrashes once... then lies still.' },
+  { shot: 'fly', dur: 4.6, text: 'A single letter slips from its claws, the only one in the cave left whole. It spins up into the air...' },
+  { shot: 'santa', dur: 4.2, text: '...and Santa catches it. He unfolds it, and reads it quietly to himself.' },
+  { shot: 'mine', dur: 3, who: 'Krampus', text: 'GIVE IT BACK! THAT ONE IS MINE!', roar: 1.5 },
+  { shot: 'santa', dur: 3.6, who: 'Santa', text: 'This was written to me, by a child. What could you want with it?' },
+  { shot: 'close', dur: 3, who: 'Krampus', text: '...It is my son\'s.' },
+  { shot: 'slack', dur: 4.2, text: 'The ribbons go slack. The creature does not try to stand.' },
+  { shot: 'close', dur: 4.6, who: 'Krampus', text: 'Peter. He walked it to the post himself. He would not let me look. He said it was a secret, between him and you.' },
+  { shot: 'close', dur: 4.4, who: 'Krampus', text: 'That was last week. It is the last thing he wrote. The house is... it is very quiet now.' },
+  { shot: 'close', dur: 4.8, who: 'Krampus', text: 'I only wanted to know what it was. I went through every letter on your desk, and all I could think of was everything the other children have.' },
+  { shot: 'close', dur: 3.4, who: 'Krampus', text: 'There was always something I was going to get him.' },
+  { shot: 'keys', dur: 4.4, text: 'Santa looks back at the door of ice, and the six keys standing in it.' },
+  { shot: 'plead', dur: 4.6, who: 'Krampus', text: 'I found it, and I cannot read it. The words will not hold still. Please. You read it.' },
+  { shot: 'santa', dur: 3.2, text: 'Santa unfolds the letter, and reads it aloud.', song: 'peter' },
+  { shot: 'letter', dur: 11, who: "Peter's letter", text: PETER_LETTER },
+  { shot: 'hush', dur: 3.6, text: 'For a long moment, the cave is silent.' },
+  { shot: 'change', dur: 6, text: 'Then the creature falls to its knees. The black fur crumbles away like ash, the claws soften into hands...' },
+  { shot: 'man', dur: 3, text: 'Kneeling on the ice is only a man.' },
+  { shot: 'man', dur: 4.4, who: "Peter's father", text: 'Pedals... He wore the last ones out on the hill. I could never keep up with him.' },
+  { shot: 'man', dur: 3.6, who: "Peter's father", text: 'And three arrows. We lost three in the hedge.' },
+  { shot: 'man', dur: 4, who: "Peter's father", text: "But that's not... That's only what we did on Saturdays." },
+  { shot: 'santa', dur: 3.6, text: 'Santa reads the letter again, all the way to the end.' },
+  { shot: 'santa', dur: 3.8, who: 'Santa', text: 'I have read these all my life. I thought they were lists.' },
+  { shot: 'gifts', dur: 5.4, text: 'Santa reaches into his sack, and draws out a set of bicycle pedals, a brand-new baseball glove, and three arrows fletched in red and green.' },
+  { shot: 'gifts', dur: 4, who: 'Santa', text: 'These were always going to your house. Don\'t put them on a shelf.' },
+  { shot: 'glove', dur: 5, text: 'The man picks up the glove. It is much too small for him. He puts his hand in it anyway.' },
+  { shot: 'glove', dur: 3, who: "Peter's father", text: '...Thank you.' },
+  { shot: 'snow', dur: 4.2, text: 'Outside, the snow keeps falling.' },
+  { shot: 'study', dur: 5, text: 'Back at the workshop, the fire has been built up again. The clock above the desk reads a quarter to four.' },
+  { shot: 'study', dur: 4.6, text: 'The letters the creature left behind are stacked on the desk, a little crumpled. Santa picks up the first one.' },
+  { shot: 'study', dur: 3.4, who: 'Santa', text: '"I\'ll get to them tomorrow"...' },
+  { shot: 'study', dur: 4.4, who: 'Santa', text: 'No. Not tomorrow. Tonight. Every last one of them.' },
 ];
 
 // ---------------------------------------------------------------- shared drawing
@@ -544,16 +581,120 @@ export function paintMemory(g, kind, s, at, whole) {
     g.fillStyle = 'rgba(30,20,60,0.16)'; g.fillRect(0, 0, RW, RH);
   }
 }
-// full-screen, for when the letter is read: warm and a little worn at the edges
-let memCv = null;
-export function drawMemory(ctx, VW, VH, kind, s, at, alpha) {
-  if (!memCv) memCv = canvas();
-  const g = memCv.getContext('2d'); g.imageSmoothingEnabled = false; g.globalAlpha = 1; paintMemory(g, kind, s, at, true);
-  const sc = Math.max(VW / RW, VH / RH), w = RW * sc, h = RH * sc;
-  // lifted a little, so the words at the bottom don't cover them (more grass fills the gap)
-  const x0 = Math.round((VW - w) / 2), y0 = Math.round((VH - h) * 0.5 - VH * 0.13), y1 = y0 + Math.round(h);
-  ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false; ctx.drawImage(memCv, x0, y0, Math.round(w), Math.round(h));
-  if (y1 < VH) ctx.drawImage(memCv, 0, RH - 1, RW, 1, x0, y1, Math.round(w), VH - y1);
-  ctx.fillStyle = 'rgba(255,214,150,0.12)'; ctx.fillRect(0, 0, VW, VH);
-  const q = ctx.createRadialGradient(VW / 2, VH * 0.46, Math.min(VW, VH) * 0.34, VW / 2, VH * 0.46, Math.max(VW, VH) * 0.66); q.addColorStop(0, 'rgba(255,236,200,0)'); q.addColorStop(1, 'rgba(70,40,20,0.7)'); ctx.fillStyle = q; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1;
+
+/* ======================================================================== the ending
+   The same cave, the same two of them, after the fight. The creature is on the left and Santa on the right; the ribbons,
+   the letter, the creature's change and the gifts all follow from which caption the scene has reached. */
+const CR = { x: HEAP.x + 6, y: HEAP.y + 2 }, ST = { x: 226, y: HEAP.y + 4 };
+export class EndingScene extends Scene {
+  constructor(art) {
+    super(ENDING_LINES, art); this.big = canvas(); this.study = null;
+    const at = (shot) => ENDING_LINES.findIndex((l) => l.shot === shot);
+    this.N = { fly: at('fly'), slack: at('slack'), change: at('change'), man: at('man'), gifts: at('gifts'), glove: at('glove') };
+  }
+  soft(shot) { return shot === 'hush' || shot === 'change' || shot === 'man'; }
+  cue(l, i) {
+    if (i === 0) { music('lair', 1); sfx('boom', 0.8); sfx('freeze', 1); this.shake = 0.5; }
+    if (l.song) music(l.song, 2);
+    if (l.roar) { sfx('roar', l.roar); this.shake = 1; }
+    if (l.shot === 'fly') sfx('magic');
+    if (l.shot === 'slack') sfx('bell', 0.4);
+    if (l.shot === 'keys') sfx('key', 0.5);
+    if (l.shot === 'change') { sfx('magic', 1.4); sfx('freeze', 1.2); }
+    if (l.shot === 'gifts' && i === this.N.gifts) sfx('key', 0.9);
+  }
+  paint(g, s, at, l) {
+    const lineS = at - this.lineAt; // seconds since this caption began (s counts from the start of the shot)
+    if (l.shot === 'letter') return this.letterRead(g, s, at);
+    if (l.shot === 'keys') return this.keys(g, s, at);
+    if (l.shot === 'snow') return this.snow(g, s, at);
+    if (l.shot === 'study') return this.desk(g, s);
+    // where the camera stands: [x, y, closeness], drifting slowly in
+    const slow = ease(s / 9), cam = {
+      bind: [lerp(190, 172, slow), 122, lerp(1.1, 1.3, slow)], fly: [184, 116, 1.15], santa: [ST.x - 6, 158, lerp(2.3, 2.6, slow)], mine: [158, 128, 1.7],
+      close: [CR.x + 16, 148, lerp(1.9, 2.4, slow)], slack: [CR.x + 14, 146, 1.7], plead: [176, 140, lerp(1.5, 1.65, slow)], hush: [180, 126, lerp(1.2, 1.3, slow)],
+      change: [lerp(172, CR.x + 18, ease(s / 5)), lerp(132, 156, ease(s / 5)), lerp(1.3, 2.4, ease(s / 5))], man: [CR.x + 18, 160, lerp(2.4, 2.8, slow)],
+      gifts: [182, 152, lerp(1.9, 2.1, slow)], glove: [CR.x + 22, 166, lerp(2.7, 3, slow)],
+    }[l.shot];
+    const b = this.big.getContext('2d'); b.imageSmoothingEnabled = false; b.globalAlpha = 1; this.wide(b, s, at, l, lineS);
+    const z = cam[2], w = RW / z, h = RH / z, x = Math.max(0, Math.min(RW - w, cam[0] - w / 2)), y = Math.max(0, Math.min(RH - h, cam[1] - h / 2));
+    g.fillStyle = '#05040a'; g.fillRect(0, 0, RW, RH); g.drawImage(this.big, x, y, w, h, 0, 0, RW, RH);
+  }
+  wide(g, s, at, l, lineS) {
+    const N = this.N, K = kit(), i = this.i, warm = i > N.change ? 1 : i === N.change ? ease(s / 5) : 0, man = i > N.change ? 1 : i === N.change ? ease(seg(s, 1.2, 4.6)) : 0;
+    caveBack(g, at); g.drawImage(K.many, 0, 0); shaft(g, at, 1.1 + warm * 0.3);
+    for (let k = 0; k < 7; k++) { const u = (at * 0.05 + hash2(k, 91)) % 1; px(g, 380 - u * 360, 205 - Math.sin(u * 9 + k) * 5 - hash2(k, 92) * 26 - Math.sin(u * 3.1) * 16, 4, 2, k % 2 ? '#efe6d2' : '#cfc3a8'); }
+    lit(g, () => { glow(g, CR.x + 10, CR.y - 34, 66, '96,140,205', 0.32 * (1 - warm)); glow(g, 178, CR.y - 24, 130, '255,196,120', 0.3 * warm); });
+    // the creature: fighting the ribbons, then too tired to, then not a creature at all
+    if (man < 1) {
+      const bind = i === 0 ? ease(s / 2.4) : 1, fight = i === 0 ? 1 - ease(seg(s, 2.2, 3.4)) : l.shot === 'mine' ? 1 : 0, sag = l.shot === 'mine' ? 0.4 : i === 0 ? ease(seg(s, 2.2, 3.6)) : 1, tr = Math.sin(at * 31) * 0.02 + Math.sin(at * 44) * 0.09 * fight;
+      const reach = l.shot === 'plead' ? ease(s / 1.6) : 0, eyes = l.shot === 'mine' ? 1 : i >= N.slack ? lerp(0.45, 0.2, clamp01((i - N.slack) / 6)) : i > 0 ? 0.6 : 1;
+      const o = { ph: 0, stride: 0, alpha: 1 - man, stoop: lerp(0.15, 0.98, sag), tilt: fight * 0.5, eyes: eyes * (1 - man), lunge: fight * Math.sin(at * 48) * 1.6, arms: [[lerp(-0.5, 0.75, sag) + tr - reach * 0.6, lerp(-1.1, 1.2, sag) + tr - reach * 1.1], [lerp(0.4, 1.0, sag) - tr, lerp(-0.3, 1.5, sag) - tr]] };
+      floorShadow(g, CR.x, CR.y, 24 + 6 * sag); const drop = 21 * sag;
+      const loose = i > N.slack ? 1 : i === N.slack ? ease(s / 2.6) : 0; // (down on its knees: the lower legs are folded under it, out of sight)
+      if (loose < 1) this.ribbon(g, at, bind, loose, drop, false);
+      g.save(); g.beginPath(); g.rect(0, 0, RW, CR.y + 4); g.clip(); const h = drawShadow(g, CR.x, CR.y + drop, o); g.restore();
+      if (i < N.fly && h) letter(g, h[0] + 2, h[1] - 2, 1);
+      if (loose < 1) this.ribbon(g, at, bind, loose, drop, true);
+      if (loose > 0 && loose < 1) for (let k = 0; k < 40; k++) { const u = clamp01(loose * 1.6 - hash2(k, 141) * 0.6); px(g, CR.x + (hash2(k, 142) - 0.5) * 60, lerp(CR.y - 10 - hash2(k, 143) * 46, CR.y + 2 + hash2(k, 144) * 8, u * u), 2, 1, k % 3 ? '#f0c94e' : '#fff1b0'); }
+    }
+    if (man > 0) {
+      floorShadow(g, CR.x + 4, CR.y + 2, 16); drawFather(g, CR.x + 4, CR.y + 3, at, man, 1);
+      if (i === N.change) for (let k = 0; k < 70; k++) { const u = (at * (0.35 + hash2(k, 151) * 0.3) + hash2(k, 152)) % 1, q = Math.sin(clamp01(s / 5) * Math.PI); g.globalAlpha = (1 - u) * q; px(g, CR.x + (hash2(k, 153) - 0.5) * 56 + Math.sin(at * 2 + k) * 5, CR.y - 4 - u * 92, 2, 2, k % 4 ? '#1d1820' : '#ffd98a'); } g.globalAlpha = 1;
+    }
+    // the gifts, one after another, on the ice between them
+    if (i >= N.gifts) {
+      const n = i > N.gifts ? 3 : s < 0.9 ? 0 : s < 2 ? 1 : s < 3.1 ? 2 : 3, hand = i >= N.glove ? ease((at - (this.gloveAt ??= at)) / 1.6) : 0;
+      lit(g, () => glow(g, CR.x + 44, CR.y - 2, 34, '255,214,130', 0.45 * clamp01(n / 2)));
+      if (n) this.gifts(g, CR.x + 46, CR.y + 6, at, n, hand);
+    } else this.gloveAt = undefined;
+    // Santa
+    const st = this.art.suits.classic.set, look = l.shot === 'fly' && s > 1.4 ? -2 : 0, br = Math.sin(at * 2.2) > 0.6 ? -1 : 0, sx = ST.x, sy = ST.y;
+    floorShadow(g, sx, sy, 9); g.drawImage(st.left[1], sx - 12, sy - 35 + br);
+    const has = i > N.fly && i !== N.gifts && i !== N.gifts + 1, up = has ? 1 : i === N.fly ? ease(seg(s, 1.6, 2.4)) : i === N.gifts || i === N.gifts + 1 ? 0.35 : 0;
+    if (up > 0) { const hx = sx - 11 - up * 2, hy = sy - 14 - up * 5 + br + look; line(g, sx - 4, sy - 17 + br, hx, hy, 4, '#963a35'); line(g, sx - 4, sy - 18 + br, hx, hy - 1, 3, '#c4524a'); px(g, hx - 3, hy - 2, 4, 4, '#25232a'); if (has) { this.page(g, hx - 5, hy - 5, at, i === N.fly + 1 ? ease(seg(s, 0.4, 1.6)) : 1); } }
+    // the letter on its way: out of the claws, over and over, into his hand
+    if (i === N.fly) { const u = ease(seg(s, 0.3, 2.6)), x = lerp(CR.x + 26, sx - 16, u), y = lerp(CR.y - 14, sy - 22, u) - Math.sin(u * Math.PI) * 66, w = u < 1 ? Math.max(1, Math.round(Math.abs(Math.cos(at * 8)) * 11)) : 11; lit(g, () => glow(g, x, y, 26, '255,230,160', 0.5)); px(g, x - w / 2 - 1, y - 5, w + 2, 9, '#3a2a1a'); px(g, x - w / 2, y - 4, w, 7, '#efe6d2'); if (w > 6) px(g, x - w / 2 + 1, y - 2, w - 3, 1, '#7a8aa8'); }
+    front(g); grade(g, lerp(0.18, 0.06, warm)); if (warm > 0) { g.fillStyle = `rgba(255,190,120,${0.07 * warm})`; g.fillRect(0, 0, RW, RH); }
+  }
+  // the golden ribbons, half of each turn behind it and half in front
+  ribbon(g, at, bind, loose, drop, infront) {
+    for (let k = 0; k < 130 * bind; k++) { const a = k * 0.24 + at * 1.5 * (1 - loose), f = Math.sin(a) > 0; if (f !== infront) continue; const y = CR.y + 2 - (k / 130) * (58 - drop) + loose * 14, r = 25 - (k / 130) * 7 + loose * 9; g.globalAlpha = 1 - loose; px(g, CR.x + 2 + Math.cos(a) * r, y + Math.sin(a) * 6, 3, 2, k % 3 ? '#f0c94e' : '#fff1b0'); }
+    g.globalAlpha = 1; if (infront) lit(g, () => glow(g, CR.x + 2, CR.y - 24, 48, '255,206,100', 0.26 * bind * (1 - loose)));
+  }
+  // the letter opened in Santa's hand
+  page(g, x, y, at, open) { const h = 5 + Math.round(open * 5); px(g, x - 6, y - h, 11, h + 5, '#3a2a1a'); px(g, x - 5, y - h + 1, 9, h + 3, '#f5eedd'); for (let k = 0; k < 2 + open * 2; k++) px(g, x - 4, y - h + 3 + k * 2, 7 - (k % 2) * 2, 1, k === 1 ? '#c97a6a' : '#7f93b8'); }
+  // pedals, glove, arrows. hand: how far the glove has been lifted onto the man's hand
+  gifts(g, x, y, at, n, hand) {
+    if (!hand) { drawGifts(g, x, y, at, n); return; }
+    g.save(); g.beginPath(); g.rect(0, 0, x - 8, RH); g.rect(x + 9, 0, RW, RH); g.clip(); drawGifts(g, x, y, at, 3); g.restore(); // (all but the glove, which he has)
+    const hx = lerp(x, CR.x + 18, hand), hy = lerp(y - 4, CR.y - 10, hand) - Math.sin(hand * Math.PI) * 6; disc(g, hx, hy, 5, '#3a2014'); disc(g, hx, hy, 4, '#8a5a30'); px(g, hx - 3, hy - 5, 2, 4, '#c99a5a'); px(g, hx + 1, hy - 5, 2, 4, '#c99a5a'); px(g, hx - 3, hy + 1, 7, 1, '#f0e6d0');
+  }
+  // the three summers go by while it is read, and this time the man is in them
+  letterRead(g, s, at) {
+    const kinds = ['bike', 'catch', 'bow'], T = 3.6, k = Math.floor(s / T) % 3, f = s % T; paintMemory(g, kinds[k], f, at, true);
+    g.fillStyle = 'rgba(255,214,150,0.12)'; g.fillRect(0, 0, RW, RH); const q = g.createRadialGradient(RW / 2, RH / 2, 90, RW / 2, RH / 2, 250); q.addColorStop(0, 'rgba(255,236,200,0)'); q.addColorStop(1, 'rgba(70,40,20,0.7)'); g.fillStyle = q; g.fillRect(0, 0, RW, RH);
+    const dark = f < 0.5 ? 1 - f / 0.5 : f > T - 0.5 ? (f - (T - 0.5)) / 0.5 : 0; if (dark > 0) { g.fillStyle = `rgba(30,18,8,${dark})`; g.fillRect(0, 0, RW, RH); }
+  }
+  // six keys, standing in the ice
+  keys(g, s, at) {
+    if (!doorSet) doorSet = buildDoorSet();
+    const z = lerp(1.7, 2, ease(s / 8)), w = RW / z, h = RH / z, b = this.big.getContext('2d'); b.globalAlpha = 1; b.drawImage(doorSet, 0, 0);
+    LOCKS.forEach(([x, y], k) => { lit(b, () => glow(b, x, y, 15, '255,206,110', 0.5 + 0.2 * Math.sin(at * 1.6 - k))); disc(b, x, y - 1, 3, '#f0c94e'); px(b, x - 1, y - 2, 3, 3, '#7a5a1a'); px(b, x, y + 1, 1, 7, '#f0c94e'); px(b, x + 1, y + 5, 2, 1, '#f0c94e'); px(b, x + 1, y + 7, 2, 1, '#fff1b0'); });
+    g.drawImage(this.big, 317 - w / 2 > RW - w ? RW - w : 317 - w / 2, 84 - h / 2 < 0 ? 0 : 84 - h / 2, w, h, 0, 0, RW, RH); grade(g, 0.16);
+  }
+  // the way out, the mountain, and the night
+  snow(g, s, at) {
+    if (!doorSet) doorSet = buildDoorSet();
+    g.drawImage(doorSet, 0, 0); lit(g, () => glow(g, 317, 130, 120, '255,190,110', 0.3));
+    for (let i = 0; i < 170; i++) { const x = (i * 53 + at * -(6 + (i % 5) * 4) + 8000) % RW, y = (i * 91 + at * (13 + (i % 4) * 8)) % RH; px(g, x, y, i % 7 ? 1 : 2, i % 7 ? 1 : 2, i % 3 ? '#c9d6ec' : '#ffffff'); }
+    const v = g.createRadialGradient(220, 120, 80, 210, 120, 260); v.addColorStop(0, 'rgba(4,6,20,0)'); v.addColorStop(1, 'rgba(4,6,20,0.6)'); g.fillStyle = v; g.fillRect(0, 0, RW, RH);
+  }
+  // Santa's study again, as it was in the opening, with the fire built up
+  desk(g, s) {
+    if (!this.study) { this.study = Intro.epilogue(this.art); this.off = canvas(RW, RH + 44).getContext('2d'); }
+    this.study.at = s; this.study.draw(this.off, RW, RH + 44);
+    const z = lerp(1, 2.1, ease(s / 16)), w = RW / z, h = RH / z, x = Math.min(RW - w, Math.max(0, 292 - w / 2)), y = Math.min(RH - h, Math.max(0, 136 - h / 2)); g.drawImage(this.study.frame, x, y, w, h, 0, 0, RW, RH); // (closing in on the desk)
+    const a = 1 - clamp01(s / 1.6); if (a > 0) { g.fillStyle = `rgba(5,4,10,${a})`; g.fillRect(0, 0, RW, RH); }
+  }
 }

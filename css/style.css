@@ -111,6 +111,8 @@ body.playing #menuBtn { display: block; }
 .st { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
 .st i { font-style: normal; color: #8dffb8; } .st i.cd { color: #b9c7e6; margin-left: 6px; }
 .st span:last-child { text-align: right; white-space: nowrap; }
+.st .up { color: #7dff9a; } .st .down { color: #ff6b5e; }
+.sk-tip .st { margin-bottom: 5px; } .sk-tip b + .st { margin-top: 8px; } .compact .sk-tip { max-height: calc(100% - 66px); overflow: hidden; } .compact .sk-tip .st { margin-bottom: 2px; }
 .sk-stats .perk { color: #b9c7e6; line-height: 1.7; margin: 14px 0 6px; }
 .compact .sk-head { right: 12px; left: 12px; top: 8px; gap: 8px; } .compact .sk-head h2 { font-size: 13px; } .compact .sk-tab { font-size: 8px; padding: 8px; } .compact .sk-head em { font-size: 9px; margin-top: 6px; } .compact .sk-pts { font-size: 9px; }
 .compact #skyui, #tree.compact #skyui { font-size: 8px; }
@@ -118,7 +120,7 @@ body.playing #menuBtn { display: block; }
 .compact .sk-foot .pbtn, .compact .sk-head .pbtn { font-size: 8px; padding: 9px 8px; } .compact .sk-buy { right: 12px; bottom: 10px; width: 170px; } .compact .sk-buy .pbtn { font-size: 9px; padding: 13px 8px; }
 .compact .sk.arm { font-size: 9px; } .compact .sk-tip { padding: 9px 10px; font-size: 8px; } .compact .sk-tip > b { font-size: 10px; } .compact .sk-tip p { margin: 6px 0; }
 .sk-stats.over { left: 50%; right: auto; transform: translateX(-50%); width: min(340px, 92vw); font-size: 9px; }
-.inv-stats { flex: 1 1 240px; font-size: 9px; line-height: 1.45; } .inv-stats h3 { margin-top: 8px; }
+.inv-stats { flex: 1 1 230px; font-size: 9px; line-height: 1.45; } .inv-stats h3 { margin-top: 8px; }
 .slot .ico canvas, #btns .ico canvas { width: 30px; height: 30px; image-rendering: pixelated; display: block; }
 .shut { display: none !important; } .pasv { border-style: dashed !important; } .pasv .key { display: none; }
 .slot.small { width: 38px; height: 38px; font-size: 16px; align-self: flex-end; }
@@ -235,7 +237,7 @@ body.cine #objective, body.cine #lvl, body.cine #skillbar, body.cine #touch, bod
 /* inventory */
 #invBtn { right: calc(134px + var(--sr)); }
 #menuBtn { right: calc(92px + var(--sr)); }
-.inv-panel { width: min(900px, 96vw); text-align: left; }
+.inv-panel { width: min(1000px, 96vw); text-align: left; }
 .inv-body { display: flex; gap: 16px; flex-wrap: wrap; }
 .inv-label { font-size: clamp(7px, 1vw, 9px); color: #9fb0c8; margin: 8px 0 6px; }
 .inv-gear, .inv-grid { display: grid; grid-template-columns: repeat(6, 44px); gap: 5px; }
@@ -247,7 +249,7 @@ body.cine #objective, body.cine #lvl, body.cine #skillbar, body.cine #touch, bod
 .inv-cell.empty span { font-size: 6px; color: #9fb0c8; }
 .inv-cell canvas, .item-ico { image-rendering: pixelated; width: 24px; height: 32px; }
 .inv-cell .count, .item-slot .count { position: absolute; left: 3px; top: 2px; font-family: var(--font); font-size: 8px; color: #fff; text-shadow: 1px 1px 0 #000; }
-.inv-info { flex: 1; min-width: 180px; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; }
+.inv-info { flex: 1.3 1 250px; min-width: 180px; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; }
 .inv-info h3 { margin: 6px 0; font-size: clamp(9px, 1.3vw, 12px); color: #e7c14a; }
 .inv-info .pbtn { margin-top: 10px; }
 .item-slot .item-ico { width: 18px; height: 24px; }
@@ -263,7 +265,6 @@ body.playing #chat.on { display: block; }
 #chatlog { display: flex; flex-direction: column; gap: 3px; margin-bottom: 4px; }
 #chatlog .cl { font-size: 9px; line-height: 1.5; color: #f5f1ea; background: rgba(10,14,32,0.62); padding: 3px 6px; border-radius: 3px; text-shadow: 1px 1px 0 #000; word-wrap: break-word; }
 #chatlog .cl b { color: #ffd36b; font-weight: normal; }
-#chatlog .cl.cmd { color: #9fdcff; }
 #chatlog .cl.sys { color: #cfe8c8; }
 #chatin { display: none; width: 100%; box-sizing: border-box; font: 9px "Press Start 2P", monospace; color: #f5f1ea; background: rgba(10,14,32,0.88); border: 2px solid #ffd36b; border-radius: 4px; padding: 7px 8px; outline: none; pointer-events: auto; }
 #chat.typing #chatin { display: block; }
@@ -307,7 +308,8 @@ body.mp #pause .mp-off { display: none; }
 
 /* gear */
 .inv-cell .gear-ico { width: 32px; height: 32px; image-rendering: pixelated; }
-.inv-cell.r1 { border-color: #8a8478; } .inv-cell.r2 { border-color: #4a9a4a; } .inv-cell.r3 { border-color: #3a7ad0; } .inv-cell.r4 { border-color: #9a5ad0; } .inv-cell.r5 { border-color: #d4a84a; box-shadow: 0 0 8px rgba(255,211,107,0.45); }
+.inv-cell.r1 { border-color: #8a8478; } .inv-cell.r2 { border-color: #4a9a4a; } .inv-cell.r3 { border-color: #3a7ad0; } .inv-cell.r4 { border-color: #9a5ad0; } .inv-cell.r5 { border-color: #d4a84a; box-shadow: 0 0 8px rgba(255,211,107,0.45); } .inv-cell.r6 { border-color: #ff7ab8; box-shadow: 0 0 10px rgba(255,122,184,0.6); } .inv-cell.r7 { border-color: #6ffff0; box-shadow: 0 0 12px rgba(111,255,240,0.75); animation: ultra 1.6s ease-in-out infinite; }
+@keyframes ultra { 50% { box-shadow: 0 0 20px rgba(111,255,240,0.95); } }
 .inv-cell.sel { outline: 3px solid #f5f1ea; outline-offset: -1px; }
 .inv-cell .slot-name { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; font-size: 6px; color: #9fb0c8; }
 .inv-cell.misfit::after { content: ''; position: absolute; inset: 0; background: rgba(120,20,20,0.35); }
@@ -415,3 +417,13 @@ body.pvp-watch #skillbar, body.pvp-watch #lvl, body.pvp-watch #stickzone, body.p
 .gset em.on { color: #ffe9b0; }
 /* the mini games keep their own words at the top of the screen, so messages sit lower */
 body.gaming #banner { top: calc(var(--gp) * 62); }
+
+/* totals under a piece of gear, and the way home after a boss */
+.gtot { margin: 8px 0; padding: 7px 8px; border-left: 2px solid #6fe0ff; background: rgba(111, 224, 255, 0.06); }
+.gtot b { display: block; margin-bottom: 6px; color: #6fe0ff; font-weight: normal; }
+.gtot .st { margin-bottom: 4px; } .gtot .st span:last-child { white-space: normal; }
+.inv-info .btnrow.top { margin: 0 0 8px; } .inv-info .btnrow.top .pbtn { margin-top: 0; }
+#recallBtn { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); z-index: 4; background: rgba(20, 40, 78, 0.92); border-color: #bfe0ee; white-space: nowrap; }
+#recallBtn[hidden] { display: none; }
+body.touch #recallBtn { bottom: 9%; font-size: clamp(9px, 1.5vw, 13px); } /* (under the hero, clear of the banner above and the round buttons on the right) */
+body.cine #recallBtn, body.intro #recallBtn { visibility: hidden; }

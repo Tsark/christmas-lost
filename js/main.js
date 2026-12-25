@@ -5,7 +5,7 @@ import { Player } from './player.js';
 import { AB, SLOT_KEYS, POINTS_PER_LEVEL, POOL_NAMES, slotsAt, poolOf } from './abilities.js';
 import { iconArt, FULL } from './flake.js';
 import { createSkyMenu } from './skymenu.js';
-import { statsHtml } from './stats.js';
+import { statsHtml, gearRows, rowsHtml } from './stats.js';
 import { makeSnowman } from './props.js';
 import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
@@ -16,11 +16,11 @@ import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
 import { ITEMS, buildItemArt, START_INVENTORY } from './items.js';
-import { buildCave, Krampus, PETER_LETTER } from './finale.js';
+import { buildCave, Krampus } from './finale.js';
 import { Chat, drawBubble } from './chat.js';
 import { Intro } from './intro.js';
 import { setupFullscreen, goFullscreen, installed } from './fullscreen.js';
-import { VisionScene, LairScene, drawMemory } from './cine.js';
+import { VisionScene, LairScene, EndingScene } from './cine.js';
 import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
@@ -182,6 +182,7 @@ function applySave(s) {
   mapView.load(s.explored);
   player.hp = player.maxHp;
   player.x = game.checkpoint.x; player.y = game.checkpoint.y;
+  if (game.flags.won && Math.hypot(player.x - doorSpot.x, player.y - doorSpot.y) < 40) game.recall = true; // (straight after the ending)
   for (const enc of world.encounters) if (enc.first && game.flags.firstDone) enc.dead = enc.members.map(() => true);
   // a guardian beaten before the key was picked up leaves its key waiting in the arena
   for (const id in game.flags.defeated || {}) if (!game.flags.beat?.[id] && !SECRET_IDS.includes(id)) { const z = world.zone(id); if (z) dropKey(id, z.x, z.y); }
@@ -204,8 +205,8 @@ function objective() {
   if (!player.path) return `Open the ability menu (${input.touchMode ? 'tap i' : shortKey('menu')})`;
   if (!game.flags.sawDoor) return 'Follow the claw tracks to the ice cave';
   if (game.keys < 6) return `Defeat the six guardians and take their keys (${game.keys}/6)`;
+  if (game.inCave) return game.flags.won ? 'Face the shadow' : game.bossFight ? 'Stop Krampus' : 'Find the creature';
   if (game.flags.won) return 'Merry Christmas';
-  if (game.inCave) return game.bossFight ? 'Stop Krampus' : 'Find the creature';
   return 'Return to the ice cave';
 }
 
@@ -220,10 +221,9 @@ const dialog = {
     this.enter();
     this.render();
   },
-  // a line may switch the full-screen scene ({scene}) or start something happening ({on})
+  // a line may start something happening ({on})
   enter() {
     const l = this.lines[this.i];
-    if ('scene' in l) setScene(l.scene);
     if (l.on) l.on();
   },
   render() {
@@ -242,7 +242,6 @@ const dialog = {
       if (++this.i >= this.lines.length) {
         this.open = false;
         $('dialog').classList.remove('on');
-        if (game.scene && game.scene.kind !== 'end') setScene(null);
         const d = this.done; this.done = null;
         if (d) d();
         return;
@@ -806,25 +805,18 @@ function openInventory() {
   showOverlay('inv', true);
 }
 // The inventory: four things worn (weapon, hat, robe, boots), the bag (gear, plus potions first),
-// and a panel describing whatever is picked, compared with what is worn now.
+// and a panel describing whatever is picked, with the totals the hero would have with it on.
 function gearIcon(id, cls = 'gear-ico') { const c = document.createElement('canvas'); c.width = 16; c.height = 16; c.className = cls; c.getContext('2d').drawImage(art.gear[id], 0, 0); return c; }
 function describeGear(g, worn) {
   const lines = [];
   const kind = g.slot === 'weapon' ? (g.kind === 'sword' ? 'Sword' : 'Wand') : SLOT_NAMES[g.slot];
   lines.push(`<h3 style="color:${RARITY[g.tier].color}">${g.name}</h3><p>${RARITY[g.tier].name} ${kind.toLowerCase()}</p>`);
-  // each stat, and (for something in the bag) how it compares with what's worn in that slot now
-  const compare = !!(worn && worn !== g), mine = g.stats, cur = compare ? worn.stats : {};
-  const NAMES = { power: 'damage', hp: 'max health', armor: 'armor', speed: 'speed', cdr: 'ability recharge', resist: 'damage resistance', regen: 'health regeneration' };
-  const fmt = (k, v) => (k === 'cdr' || k === 'resist' ? Math.round(v * 100) + '%' : Math.round(v * 10) / 10);
-  for (const k of Object.keys(NAMES)) {
-    const a = mine[k] || 0, b = cur[k] || 0;
-    if (!a && !b) continue;
-    const diff = a - b, cls = compare && diff ? (diff > 0 ? 'better' : 'worse') : 'stat';
-    const text = a ? statLines({ stats: { [k]: a } })[0] : `No ${NAMES[k]} bonus`;
-    lines.push(`<div class="${cls}">${text}${compare && diff ? ` (${diff > 0 ? '+' : ''}${fmt(k, diff)})` : ''}</div>`);
-  }
+  for (const t of statLines(g)) lines.push(`<div class="stat">${t}</div>`);
   if (g.special) lines.push(`<div class="spec">${SPECIALS[g.special]}</div>`);
   if (g.active) lines.push(`<div class="act">Ability (${input.touchMode ? 'the star button' : shortKey('gear')}): ${ACTIVES[g.active].name}. ${ACTIVES[g.active].desc}</div>`);
+  // the hero's true totals with it on (abilities, sets and all), and how far each is from now
+  const on = player.gear[g.slot] === g.id && worn !== 'bag';
+  if (fits(g, player.path)) { const rows = on ? gearRows(player, g.slot, null, true) : gearRows(player, g.slot, g.id); lines.push(`<div class="gtot"><b>${on ? 'Your totals, and what this gives' : player.gear[g.slot] ? `Your totals, instead of ${GEAR[player.gear[g.slot]].name}` : 'Your totals with this on'}</b>${rowsHtml(rows) || 'Nothing would change.'}</div>`); }
   if (g.set) lines.push(describeSet(g.set));
   if (!fits(g, player.path)) lines.push(`<div class="worse">${{ crunch: 'Christmas Crunch Santa fights with swords.', magic: 'Arctic Magic Santa casts with wands.', elf: 'The Elf works with wands.', reindeer: 'The Reindeer fights with swords.' }[player.path] || `${HeroName()} ${['direwolf', 'huntsman', 'krampus', 'yeti'].includes(player.path) ? 'fights with swords' : 'works with wands'}.`}</div>`);
   return lines.join('');
@@ -883,8 +875,8 @@ function renderInventory() {
     info.appendChild(use);
     return;
   }
-  const g = GEAR[invPick.id], wornId = player.gear[g.slot];
-  info.innerHTML = describeGear(g, invPick.from === 'bag' && wornId ? GEAR[wornId] : null);
+  const g = GEAR[invPick.id];
+  info.innerHTML = describeGear(g, invPick.from);
   const row = document.createElement('div'); row.className = 'btnrow';
   const btn = (txt, fn, ghost) => { const b = document.createElement('button'); b.className = 'pbtn' + (ghost ? ' ghost' : ''); b.textContent = txt; b.addEventListener('click', fn); row.appendChild(b); };
   if (invPick.from === 'bag') {
@@ -892,7 +884,8 @@ function renderInventory() {
   } else {
     btn('Take off', () => { if (player.bag.length >= BAG_SIZE) { info.querySelector('p').textContent = 'The bag is full.'; return; } player.unequip(g.slot); invPick = null; refreshSkillUi(); renderInventory(); save(); }, true);
   }
-  info.appendChild(row);
+  // (up beside the name, so it never slides out of sight under a long description)
+  row.classList.add('top'); info.querySelector('p').after(row);
 }
 $('invClose').addEventListener('click', () => showOverlay('inv', false));
 
@@ -956,7 +949,7 @@ function renderShop() {
     return;
   }
   const g = GEAR[shopPick.id];
-  info.innerHTML = describeGear(g, player.gear[g.slot] ? GEAR[player.gear[g.slot]] : null);
+  info.innerHTML = describeGear(g, 'bag');
   if (shopPick.sell) {
     btn(`Sell for ${sellPrice(g)}`, () => { const i = player.bag.indexOf(g.id); if (i < 0) return; player.bag.splice(i, 1); player.cookies += sellPrice(g); sfx('coin'); shopPick = null; save(); renderShop(); });
   } else {
@@ -979,270 +972,22 @@ function confirmBox(text, yes) { $('confirmText').textContent = text; confirmCb 
 $('confirmYes').addEventListener('click', () => { showOverlay('confirm', false); const f = confirmCb; confirmCb = null; f && f(); });
 $('confirmNo').addEventListener('click', () => { showOverlay('confirm', false); confirmCb = null; });
 
-/* ---------------------------------------------------------------- Chat and admin commands */
-// Plain text: a speech bubble over Santa's head (other players will see it in multiplayer).
-// "/" commands: testing tools. In multiplayer, only the host's world will obey them.
+/* ---------------------------------------------------------------- Chat */
+// A speech bubble over the hero's head (other players see it in multiplayer).
 const chat = new Chat({
   onSay: (text) => { player.bubble = { text, t: 6 }; if (game.pvp) { chat.add(text, 'say', game.pvp.name); game.pvp.say(text); return; } chat.add(text, 'say', mp && mp.net.active ? mp.name : 'Santa'); if (mp) mp.say(text); },
-  onCommand: (line) => runCommand(line),
 });
 // on phones the keyboard only opens if focus happens inside the tap itself
 $('chatBtn').addEventListener('click', () => { if (game.state !== 'play') return; chat.show(); chat.input.focus(); });
 const BOSS_IDS = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'];
 const SECRET_IDS = ['yeti', 'snowman'];
-const ALIAS = { evil: 'snowman', 'evil-snowman': 'snowman', sleigh: 'first-sleigh', pond: 'wishing-pond', hollow: 'yeti-s-hollow', garden: 'snowmen-s-garden', car: 'sportscar', choco: 'chocolate', food: 'chocolate', smartphone: 'phone', center: 'hub', clearing: 'hub', home: 'workshop', santa: 'workshop', door: 'cave' };
-const COMMANDS = {
-  help: ['/help', 'list the commands'],
-  tp: ['/tp <place> | /tp <x> <y> | /tp list', 'teleport'],
-  keys: ['/keys <0-6|all>', 'set how many guardian keys you hold'],
-  key: ['/key <guardian>', "take one guardian's key (counts as beaten)"],
-  unbeat: ['/unbeat <guardian|all>', 'let a guardian be fought again'],
-  boss: ['/boss <guardian|yeti|snowman>', "teleport into a guardian's (or secret boss's) arena to fight it"],
-  phase: ['/phase <2|3>', 'skip the current boss to that phase'],
-  god: ['/god', 'toggle invincibility'],
-  noclip: ['/noclip', 'toggle walking through anything'],
-  speed: ['/speed <multiplier>', 'movement speed (1 = normal)'],
-  heal: ['/heal', 'full health'],
-  level: ['/level <n>', 'raise Santa to level n'],
-  xp: ['/xp <n>', 'gain experience'],
-  points: ['/points <n>', 'gain ability points'],
-  flake: ['/flake <ability|all> [parts]', 'fill in a snowflake (all: every one you can use)'],
-  path: ['/path <crunch|magic|reset>', 'pick or reset the ability path (refunds points)'],
-  potions: ['/potions <n>', 'set healing potions'],
-  kill: ['/kill [all]', 'defeat nearby foes (all: every foe, bosses too)'],
-  spawn: ['/spawn <type> [n]', 'summon foes beside you (/spawn list for types)'],
-  respawn: ['/respawn', 'bring every defeated elf back now'],
-  reveal: ['/reveal', 'uncover the whole map'],
-  cave: ['/cave', 'go inside the ice cave (the finale)'],
-  give: ['/give <item|tier 1-5|cookies n>', 'put an item (or a random one of a tier, or cookies) in your bag'],
-  caches: ['/caches [reset]', 'how many caches and presents are left (reset: put them all back)'],
-  weather: ['/weather [calm|flurries|steady|heavy|blizzard]', 'show or set the weather (holds for 4 minutes)'],
-  pos: ['/pos', 'show where you are'],
-  save: ['/save', 'save now'],
-  clear: ['/clear', 'clear the chat'],
-};
-function placeList() {
-  const out = [{ id: 'hub', name: 'Central clearing', x: world.hub.x, y: world.hub.y }];
-  for (const d of world.dests) out.push({ id: d.id, name: d.name || d.id, x: d.x, y: d.y + (d.boss ? d.r * 0.75 : 0) });
-  for (const p of world.pois) out.push({ id: (p.name || '').toLowerCase().replace(/^the /, '').replace(/[^a-z]+/g, '-'), name: p.name, x: p.x, y: p.y });
-  for (const z of world.secrets) out.push({ id: z.name.toLowerCase().replace(/^the /, '').replace(/[^a-z]+/g, '-'), name: z.name + ' (secret)', x: z.x, y: z.y + (z.boss ? z.r * 0.75 : 40) });
-  return out;
-}
-function findPlace(q) {
-  q = ALIAS[q] || q;
-  const all = placeList();
-  return all.find((p) => p.id === q) || all.find((p) => p.id.startsWith(q)) || all.find((p) => (p.name || '').toLowerCase().includes(q));
-}
-function bossId(q, any = true) { q = ALIAS[q] || q; return (any ? [...BOSS_IDS, ...SECRET_IDS] : BOSS_IDS).find((b) => b === q || b.startsWith(q)); }
-function leaveFight() {
-  if (!game.bossFight || game.inCave) return;
-  const b = game.bossFight.boss;
-  if (b.onRemove) b.onRemove(combat);
-  combat.enemies = combat.enemies.filter((e) => e !== b && e.summoner !== b);
-  combat.proj = combat.proj.filter((q) => q.team !== 'enemy'); combat.groundFx = [];
-  endBossFight();
-}
-function teleport(x, y) {
-  if (game.inCave) return 'Leave the cave first (finish or restart the finale).';
-  leaveFight();
-  player.x = x; player.y = y; player.vx = player.vy = 0;
-  for (const s of combat.sentries) { s.x = x + 20; s.y = y + 6; }
-  mapView.reveal(x, y, 320);
-  return null;
-}
-function takeKey(id, quiet) {
-  game.flags.beat = game.flags.beat || {}; game.flags.defeated = game.flags.defeated || {};
-  if (game.flags.beat[id]) return false;
-  game.flags.beat[id] = true; game.flags.defeated[id] = true; game.flags.sawDoor = true; game.flags.firstDone = true;
-  combat.pickups = combat.pickups.filter((k) => !(k.kind === 'key' && k.id === id));
-  game.keys = Object.keys(game.flags.beat).filter((k) => game.flags.beat[k]).length;
-  grantReward(id);
-  return true;
-}
-function runCommand(line) {
-  const [cmd0, ...args] = line.trim().split(/\s+/);
-  const cmd = (cmd0 || '').toLowerCase(), a0 = (args[0] || '').toLowerCase(), num = Number(args[0]);
-  if (game.state === 'title') return 'Start or load a game first.';
-  if (game.pvp) return 'Commands are switched off in the PvP lobby.';
-  if (mp && mp.isGuest()) return 'Only the host can use commands in multiplayer.';
-  switch (cmd) {
-    case 'help': case '?':
-      return ['Commands:', ...Object.values(COMMANDS).map(([u, d]) => `${u}  ${d}`)];
-    case 'tp': case 'teleport': {
-      if (!a0 || a0 === 'list') return ['Places: ' + placeList().map((p) => p.id).join(', '), 'Or: /tp <x> <y>'];
-      if (args.length >= 2 && !isNaN(num) && !isNaN(Number(args[1]))) { const x = clamp(num, 240, world.W - 240), y = clamp(Number(args[1]), 240, world.H - 240); return teleport(x, y) || `Teleported to ${Math.round(x)}, ${Math.round(y)}.`; }
-      if (a0 === 'cache' || a0 === 'present') {
-        const list = a0 === 'cache' ? world.caches.filter((q) => !game.flags.broken?.[q.id]) : world.presents.filter((q) => !game.flags.presents?.[q.id]);
-        if (!list.length) return `No ${a0}s left. (/caches reset puts them back.)`;
-        list.sort((u, v) => Math.hypot(u.x - player.x, u.y - player.y) - Math.hypot(v.x - player.x, v.y - player.y));
-        return teleport(list[0].x, list[0].y + 34) || `Teleported beside the nearest ${a0}.`;
-      }
-      const pl = findPlace(args.join(' ').toLowerCase());
-      if (!pl) return `No place called "${args.join(' ')}". Try /tp list`;
-      // land on open ground near the spot
-      let tx = pl.x, ty = pl.y;
-      for (let k = 0; k < 60 && world.hitBox(tx, ty, 6, 4); k++) { const a = k * 2.4, r = 10 + k * 4; tx = pl.x + Math.cos(a) * r; ty = pl.y + Math.sin(a) * r; }
-      return teleport(tx, ty) || `Teleported to ${pl.name}.`;
-    }
-    case 'keys': {
-      const n = a0 === 'all' ? 6 : Math.round(num);
-      if (isNaN(n) || n < 0 || n > 6) return 'Usage: /keys <0-6|all>';
-      if (n < game.keys) { for (const id of BOSS_IDS.slice(n)) { if (game.flags.beat) delete game.flags.beat[id]; if (game.flags.defeated) delete game.flags.defeated[id]; } game.keys = n; }
-      for (const id of BOSS_IDS) { if (game.keys >= n) break; takeKey(id); }
-      save();
-      return `You now hold ${game.keys} of 6 keys.`;
-    }
-    case 'key': {
-      const id = bossId(a0, false);
-      if (!id) return 'Usage: /key <phone|mirror|laptop|car|chocolate|money>';
-      if (!takeKey(id)) return 'You already have that key.';
-      save();
-      return `Took ${BOSS_INFO[id].name}'s key (${game.keys}/6).`;
-    }
-    case 'unbeat': case 'reset': {
-      const ids = a0 === 'all' ? [...BOSS_IDS, ...SECRET_IDS] : [bossId(a0)].filter(Boolean);
-      if (!ids.length) return 'Usage: /unbeat <guardian|all>';
-      for (const id of ids) { if (game.flags.beat) delete game.flags.beat[id]; if (game.flags.defeated) delete game.flags.defeated[id]; combat.pickups = combat.pickups.filter((k) => !(k.kind === 'key' && k.id === id)); }
-      game.keys = Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length;
-      save();
-      return `${ids.length > 1 ? 'Every guardian' : BOSS_INFO[ids[0]].name} can be fought again. (Rewards already earned are kept.) Keys: ${game.keys}/6.`;
-    }
-    case 'boss': case 'fight': {
-      const id = bossId(a0);
-      if (!id) return 'Usage: /boss <phone|mirror|laptop|car|chocolate|money|yeti|snowman>';
-      if (game.flags.beat) delete game.flags.beat[id];
-      if (game.flags.defeated) delete game.flags.defeated[id];
-      game.flags.sawDoor = true; game.flags.firstDone = true;
-      game.keys = Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length;
-      const z = world.bossZone(id);
-      if (!z) return 'That place could not be found in this world.';
-      return teleport(z.x, z.y + 12) || `Into ${BOSS_INFO[id].name}'s arena.`;
-    }
-    case 'phase': {
-      const b = game.bossFight?.boss;
-      if (!b) return 'Not in a boss fight.';
-      if (b.krampus) {
-        // Krampus has five phases: jump straight there (the in-between transformations are skipped)
-        if (!(num >= 2 && num <= 5)) return 'Usage: /phase <2-5> (Krampus)';
-        b.phase = num - 1; b.trans3 = 0; b.pending3 = false; b.transT = 0; b.hp = Math.min(b.hp, b.maxHp * [0, 0, 0.79, 0.59, 0.39, 0.19][num]);
-        return `Skipping to phase ${num}.`;
-      }
-      if (![2, 3].includes(num)) return 'Usage: /phase <2|3>';
-      if (num === 3 && b.phase === 1) { b.hp = b.maxHp * 0.6; b.phase = 2; b.transT = 0; if (b.onPhase2) b.onPhase2(combat); }
-      b.hp = Math.min(b.hp, b.maxHp * (num === 2 ? 0.65 : 0.32));
-      return `Skipping to phase ${num}.`;
-    }
-    case 'god': player.god = !player.god; return `Invincible: ${player.god ? 'ON' : 'off'}.`;
-    case 'noclip': player.noclip = !player.noclip; return `Walk through anything: ${player.noclip ? 'ON' : 'off'}.`;
-    case 'speed': {
-      if (!(num > 0 && num <= 6)) return 'Usage: /speed <0.2-6>  (1 = normal)';
-      player.speed = 104 * num; return `Speed x${num}.`;
-    }
-    case 'heal': player.hp = player.maxHp; player.dead = false; return 'Fully healed.';
-    case 'level': {
-      const n = Math.round(num);
-      if (!(n >= 1 && n <= 99)) return 'Usage: /level <n>';
-      if (n <= player.level) return `Santa is already level ${player.level} (levels only go up).`;
-      while (player.level < n) player.addXp(player.xpNeeded() - player.xp);
-      refreshSkillUi(); save();
-      return `Level ${player.level}. Skill points to spend: ${player.points}.`;
-    }
-    case 'xp': {
-      if (!(num > 0)) return 'Usage: /xp <n>';
-      const l0 = player.level; player.addXp(Math.round(num)); refreshSkillUi(); save();
-      return `+${Math.round(num)} XP${player.level > l0 ? ` (level ${player.level})` : ''}.`;
-    }
-    case 'points': {
-      if (!(num > 0)) return 'Usage: /points <n>';
-      player.points += Math.round(num); refreshSkillUi(); save();
-      return `${player.points} ability points to spend.`;
-    }
-    case 'flake': {
-      if (!player.path) return 'Choose a path first.';
-      const all = [...poolOf(player.path), ...poolOf('all')], ids = a0 === 'all' ? all : all.filter((id) => id === a0 || AB[id].name.toLowerCase().replace(/\W/g, '').startsWith((a0 || '?').toLowerCase()));
-      if (!ids.length) return `Usage: /flake <ability|all>. Yours: ${all.join(', ')}`;
-      for (const id of ids) player.flakes = { ...player.flakes, [id]: FULL }; player.touchKit(); refreshSkillUi(); save();
-      return `Complete: ${ids.map((id) => AB[id].name).join(', ')}.`;
-    }
-    case 'path': {
-      if (!['crunch', 'magic', 'reset', 'none'].includes(a0)) return 'Usage: /path <crunch|magic|reset>';
-      player.points += player.spent(); player.flakes = {}; player.slots = [null, null, null, null, null]; player.touchKit();
-      player.path = a0 === 'reset' || a0 === 'none' ? null : a0;
-      refreshSkillUi(); save();
-      return player.path ? `Path set to ${POOL_NAMES[player.path]}. ${player.points} points to spend.` : `Path cleared. ${player.points} points to spend.`;
-    }
-    case 'potions': case 'potion': {
-      if (!(num >= 0)) return 'Usage: /potions <n>';
-      player.inv.potion = Math.round(num); save();
-      return `${player.inv.potion} healing potions.`;
-    }
-    case 'kill': {
-      let n = 0;
-      for (const e of [...combat.enemies]) {
-        if (e.dead) continue;
-        if (a0 !== 'all' && (e.boss || Math.hypot(e.x - player.x, e.y - player.y) > 420)) continue;
-        if (e.boss && e.transT > 0) e.transT = 0;
-        combat.damage(e, e.hp + 99999, 0, 0); n++;
-      }
-      return `Defeated ${n} foe${n === 1 ? '' : 's'}.`;
-    }
-    case 'spawn': {
-      const type = a0 || 'coal', n = Math.min(20, Math.max(1, Math.round(Number(args[1]) || 1)));
-      if (!TYPES[type]) return ['Usage: /spawn <type> [n]', 'Types: ' + Object.keys(TYPES).join(', ')];
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; combat.spawnMinion(type, player.x + Math.cos(a) * 70, player.y + Math.sin(a) * 50, foeScale().scale); }
-      return `Summoned ${n} ${TYPES[type].name}${n === 1 ? '' : 's'}.`;
-    }
-    case 'respawn': {
-      for (const enc of world.encounters) { enc.dead = []; enc.deadAt = []; }
-      resetEncounters();
-      return 'Every defeated elf is back.';
-    }
-    case 'reveal': {
-      for (let y = 0; y < world.H; y += 500) for (let x = 0; x < world.W; x += 500) mapView.reveal(x, y, 420);
-      save();
-      return 'The whole map is uncovered.';
-    }
-    case 'cave': {
-      if (game.inCave) return 'Already inside.';
-      leaveFight();
-      if (game.keys < 6) { while (game.keys < 6) takeKey(BOSS_IDS.find((id) => !game.flags.beat?.[id])); }
-      game.flags.sawDoor = true; game.flags.firstDone = true;
-      teleport(doorSpot.x, doorSpot.y + 10);
-      save();
-      return 'All six keys in hand. Walk up to the door and press interact to enter.';
-    }
-    case 'give': {
-      if (a0 === 'cookies') { const n = Math.max(0, Math.round(Number(args[1]) || 100)); player.cookies = (player.cookies || 0) + n; save(); return `+${n} cookies (${player.cookies}).`; }
-      if (!a0 || a0 === 'list') return ['Items: ' + Object.keys(GEAR).join(', '), 'Or /give 1-5 for a random item of that tier, or /give cookies 100.'];
-      const t = Number(a0), id = t >= 1 && t <= 5 ? rollItem(t, t) : GEAR[a0] ? a0 : Object.keys(GEAR).find((k) => GEAR[k].name.toLowerCase().includes(args.join(' ').toLowerCase()));
-      if (!id) return `No item called "${args.join(' ')}". Try /give list`;
-      if (player.bag.length >= BAG_SIZE) return 'The bag is full.';
-      player.bag.push(id); save();
-      return `${GEAR[id].name} (${RARITY[GEAR[id].tier].name}) is in your bag.`;
-    }
-    case 'caches': case 'presents': {
-      if (a0 === 'reset') { game.flags.broken = {}; game.flags.presents = {}; save(); return 'Every cache and present is back.'; }
-      const cl = world.caches.filter((q) => !game.flags.broken?.[q.id]), pl = world.presents.filter((q) => !game.flags.presents?.[q.id]);
-      return [`Caches left: ${cl.length} of ${world.caches.length}. Presents left: ${pl.length} of ${world.presents.length}.`, 'Use /tp cache or /tp present to go to the nearest one.'];
-    }
-    case 'weather': {
-      if (!a0) return `The weather is ${weather.name} (wind ${Math.round(weather.speed)}). Options: ${Object.keys(WEATHERS).join(', ')}`;
-      if (!weather.force(a0)) return `Unknown weather. Options: ${Object.keys(WEATHERS).join(', ')}`;
-      return `The weather turns to ${a0}.`;
-    }
-    case 'pos': return `x ${Math.round(player.x)}, y ${Math.round(player.y)}  ${world.zoneAt(player.x, player.y)?.name || 'the woods'}`;
-    case 'save': save(); return 'Saved.';
-    case 'clear': chat.clear(); return null;
-    default: return `Unknown command "/${cmd}". Type /help`;
-  }
-}
 
 // Esc / M / I, in priority order: the top-most screen handles the key
 function handleMenuKeys() {
   if (input.capture) return;
   if (chat.open) return;
   if (game.state === 'play' && !dialog.open && !overlays.pause && !overlays.options && !overlays.map && !overlays.inv && !menu.open && input.pressed('chat')) {
-    chat.show(input.just.has('Slash') ? '/' : '');
+    chat.show();
     return;
   }
   if (input.pressed('pause') || input.pressed('back')) {
@@ -1327,7 +1072,10 @@ function onDoor(it) {
   const vision = !game.flags.sawVision && !game.flags.won;
   const withVision = (then) => (vision ? playCine(new VisionScene(art), () => { game.flags.sawVision = true; save(); then(); }) : then());
   if (game.flags.won) {
-    dialog.show(['The great door stands open. Inside there is only torn paper, and it is quiet.']);
+    const quiet = 'The great door stands open. Inside there is only torn paper, and it is quiet.';
+    // the shadow can be faced again, a while after each time (the host's call, like the first time)
+    if (!bossBack('krampus') || (mp && mp.isGuest())) dialog.show([quiet]);
+    else dialog.show([quiet, 'But the ice remembers. Deep in it, something horned is still standing.'], () => confirmBox('Go in, and face the shadow again?', () => { if (mp) mp.caveOpened(); enterCave(); }));
   } else if (!game.flags.sawDoor) {
     dialog.show([
       'A colossal door of ice seals the cave. The claw tracks end here.',
@@ -1370,7 +1118,7 @@ function enterCave() {
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2 - 60;
   game.fadeA = 1;
   spawnKrampus();
-  game.finale = { stage: 'approach' };
+  game.finale = { stage: game.flags.won ? 'approach2' : 'approach', again: !!game.flags.won };
 }
 function spawnKrampus() {
   const { c: cor, party: p0 } = foeScale();
@@ -1380,13 +1128,14 @@ function spawnKrampus() {
     id: 'krampus', x: cave.pile.x + 4, y: cave.pile.y + 30, hp: Math.round(17000 * rage.hp * party.bossHp), dmg: Math.round(66 * rage.dmg * party.bossDmg), xp: 0, rage, party,
     art: art.boss, world: cave, arena: { x: cave.CX, y: cave.CY, r: 330 }, color3: '210,40,60',
   });
-  k.holdingLetter = true; k.dir = 'left';
+  k.holdingLetter = !game.flags.won; k.dir = 'left'; // (after the ending there is no letter left to hold: only the shadow)
   combat.enemies.push(k);
   game.krampus = k;
 }
 function krampusIntro() {
   const again = game.finale.stage === 'approach2';
   game.finale.stage = 'intro';
+  if (game.finale.again) { sfx('roar', 1.4); combat.shake(10); ui.banner('The shadow turns around'); startKrampusFight(); return; }
   // the first meeting is a scene of its own; after a fall, the fight starts again quickly
   if (!again) { playCine(new LairScene(art), startKrampusFight); return; }
   dialog.show([
@@ -1404,75 +1153,67 @@ function startKrampusFight() {
   cave.door.state = 'closed';
   sfx('crash'); combat.shake(6);
 }
-// Krampus is never killed: when his strength runs out, Santa binds him.
+// Krampus is never killed: when his strength runs out, Santa binds him. Once the story is over, what is fought here is
+// only the shadow the ice remembers, and it goes out like a lamp.
 function krampusDown() {
-  const k = game.krampus;
+  const k = game.krampus, again = !!game.finale?.again;
+  if (mp) mp.krampusBound();
+  if (player.dead) { player.dead = false; player.hp = player.maxHp; game.state = 'play'; $('death').classList.remove('on'); } // (a friend finished the fight: nobody misses the end)
   game.bossFight = null;
   $('bossbar').classList.remove('on');
   combat.proj = []; combat.groundFx = []; combat.timers = []; k.waves = [];
-  combat.enemies = combat.enemies.filter((e) => e === k);
+  combat.enemies = combat.enemies.filter((e) => e === k && !again);
   player.invuln = 1e9;
-  // Santa steps up beside the bound creature, facing it
-  for (const side of [1, -1]) {
-    const x = k.x + side * 64;
-    if (!cave.hitBox(x, k.y, 5, 3)) { player.x = x; player.y = k.y; player.dir = side > 0 ? 'left' : 'right'; k.dir = side > 0 ? 'right' : 'left'; break; }
-  }
   player.vx = player.vy = 0;
-  document.body.classList.add('cine');
   k.ribbon = 0; k.flash = 0; k.lift = 0; k.lift3 = 0;
   sfx('boom', 1.5); sfx('freeze', 1.5); combat.shake(10); combat.flash(0.6, '255,230,150');
-  game.finale = { stage: 'end', t: 0, started: false };
+  if (again) combat.burst(k.x, k.y - 34, ['#1d1820', '#2a2040', '#ff5a3c', '#ffd98a'], 90, 170, -20, 1.6); else document.body.classList.add('cine');
+  krampusHoard(k, again);
+  game.finale = { stage: 'end', t: 0, started: false, again };
 }
-function letterFlight() {
-  const k = game.krampus;
-  k.holdingLetter = false;
-  game.finale.letter = { t: 0, dur: 1.8, x0: k.x - 30, y0: k.y - 30 };
-  sfx('magic');
+// what he leaves behind: always one of the pieces only he has, something else fine, cookies, potions and two ability points
+function krampusHoard(k, again) {
+  const mine = [...player.bag, ...Object.values(player.gear).filter(Boolean)], y = k.y + 14;
+  combat.dropItem(k.x - 26, y, rollItem(7, 7, Math.random, null, { krampus: true, not: mine }));
+  combat.dropItem(k.x + 26, y, rollItem(again ? 6 : 5, again ? 7 : 6, Math.random, null, { not: mine }));
+  for (let i = 0; i < 3; i++) combat.pickups.push({ kind: 'potion', x: k.x - 20 + i * 20, y: y + 10, z: 20, vz: 110 + i * 20, t: 0 });
+  for (let i = 0; i < 50; i++) { const a = (i / 50) * Math.PI * 2; combat.pickups.push({ x: k.x + Math.cos(a) * 58, y: k.y + 12 + Math.sin(a) * 26, z: 14, vz: 70 + (i % 5) * 25, t: 0 }); }
+  bossPoints('Krampus is beaten!');
 }
-function endingLines() {
-  const k = game.krampus, f = game.finale;
-  return [
-    'Golden ribbons of Christmas light coil around the creature and pin it to the ice. It thrashes once... then lies still.',
-    { text: 'A single letter slips from its claws, the only one in the cave left whole. It spins up into the air...', on: letterFlight },
-    '...and Santa catches it. He unfolds it, and reads it quietly to himself.',
-    { who: 'Krampus', text: 'GIVE IT BACK! THAT ONE IS MINE!', on: () => { sfx('roar', 1.5); combat.shake(10); } },
-    { who: 'Santa', text: 'This was written to me, by a child. What could you want with it?' },
-    { who: 'Krampus', text: '...It is my son\'s.' },
-    'The ribbons go slack. The creature does not try to stand.',
-    { who: 'Krampus', text: 'Peter. He walked it to the post himself. He would not let me look. He said it was a secret, between him and you.' },
-    { who: 'Krampus', text: 'That was last week. It is the last thing he wrote. The house is... it is very quiet now.' },
-    { who: 'Krampus', text: 'I only wanted to know what it was. I went through every letter on your desk, and all I could think of was everything the other children have.' },
-    { who: 'Krampus', text: 'There was always something I was going to get him.' },
-    'Santa looks back at the door of ice, and the six keys standing in it.',
-    { who: 'Krampus', text: 'I found it, and I cannot read it. The words will not hold still. Please. You read it.' },
-    { text: 'Santa unfolds the letter, and reads it aloud.', on: () => { f.peter = true; } },
-    { who: "Peter's letter", text: `"${PETER_LETTER}"`, scene: 'letter' },
-    { text: 'For a long moment, the cave is silent.', scene: null },
-    { text: 'Then the creature falls to its knees. The black fur crumbles away like ash, the claws soften into hands...', on: () => { f.man = true; sfx('magic', 1.4); sfx('freeze', 1.2); } },
-    'Kneeling on the ice is only a man.',
-    { who: "Peter's father", text: 'Pedals... He wore the last ones out on the hill. I could never keep up with him.' },
-    { who: "Peter's father", text: 'And three arrows. We lost three in the hedge.' },
-    { who: "Peter's father", text: "But that's not... That's only what we did on Saturdays." },
-    'Santa reads the letter again, all the way to the end.',
-    { who: 'Santa', text: 'I have read these all my life. I thought they were lists.' },
-    { text: 'Santa reaches into his sack, and draws out a set of bicycle pedals, a brand-new baseball glove, and three arrows fletched in red and green.', on: () => { k.giftsGiven = true; sfx('key'); combat.burst(k.x, k.y - 10, ['#f0c94e', '#ffffff', '#d8433b'], 40, 90, 40, 1.2); } },
-    { who: 'Santa', text: 'These were always going to your house. Don\'t put them on a shelf.' },
-    'The man picks up the glove. It is much too small for him. He puts his hand in it anyway.',
-    { who: "Peter's father", text: '...Thank you.' },
-    'Outside, the snow keeps falling.',
-    { text: 'Back at the workshop, the fire has been built up again. The clock above the desk reads a quarter to four.', scene: 'study' },
-    'The letters the creature left behind are stacked on the desk, a little crumpled. Santa picks up the first one.',
-    { who: 'Santa', text: '"I\'ll get to them tomorrow"...' },
-    { who: 'Santa', text: 'No. Not tomorrow. Tonight. Every last one of them.' },
-  ];
+// every boss that falls is worth two ability points, whoever landed the blow
+const BOSS_POINTS = 2;
+function bossPoints(what) { player.points += BOSS_POINTS; refreshSkillUi(); ui.banner(`${what}  +${BOSS_POINTS} ability points`); sfx('level', 0.8); }
+// everything lying about comes to the hero (before a scene, or before going home). Prizes always find room in the bag
+function gather() {
+  for (const q of combat.pickups) {
+    if (q.taken || q.kind === 'key') continue;
+    q.taken = true;
+    if (q.kind === 'item') { player.bag.push(q.id); chat.add(`Found ${GEAR[q.id].name}.`, 'sys'); }
+    else if (q.kind === 'potion') player.inv.potion = (player.inv.potion || 0) + 1;
+    else if (q.kind === 'star') player.points++;
+    else player.cookies = (player.cookies || 0) + 1;
+  }
+  combat.pickups = combat.pickups.filter((q) => !q.taken);
 }
 function finishGame() {
   game.flags.won = true;
+  game.flags.felled = { ...(game.flags.felled || {}), krampus: Date.now() };
   profile.krampus = true; saveProfile();
   game.checkpoint = { ...doorSpot };
   save();
   game.finale.stage = 'credits';
   setScene('end');
+}
+// back out into the snow, after facing the shadow again
+function leaveCave() {
+  gather(); combat.clearAll();
+  world = overworld; combat.world = overworld;
+  game.inCave = false; game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null;
+  game.flags.felled = { ...(game.flags.felled || {}), krampus: Date.now() };
+  player.x = doorSpot.x; player.y = doorSpot.y; player.vx = player.vy = 0; player.dir = 'down'; player.invuln = 3;
+  for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
+  game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2; game.fadeA = 1;
+  game.checkpoint = { ...doorSpot }; game.recall = true; save();
 }
 function updateFinale(dt) {
   const f = game.finale, k = game.krampus;
@@ -1482,13 +1223,11 @@ function updateFinale(dt) {
   if (f.stage !== 'end' && f.stage !== 'credits') return;
   f.t += dt;
   k.ribbon = Math.min(1, (k.ribbon || 0) + dt / 1.8);
-  if (Math.random() < dt * 10 && !k.manAlpha) combat.parts.push({ x: k.x + (Math.random() - 0.5) * 50, y: k.y - Math.random() * 40, vx: 0, vy: -20, life: 0.8, max: 0.8, c: '#f0c94e', size: 1, grav: -10 });
-  if (!f.started && f.t > 2) { f.started = true; dialog.show(endingLines(), finishGame); }
-  if (f.letter) f.letter.t += dt;
-  if (f.man && (k.manAlpha || 0) < 1) {
-    k.manAlpha = Math.min(1, (k.manAlpha || 0) + dt / 2.6);
-    k.light = { h: 24, r: 30 + 60 * k.manAlpha };
-    if (Math.random() < dt * 40) combat.parts.push({ x: k.x + (Math.random() - 0.5) * 50, y: k.y - Math.random() * 50, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 30, life: 1.2, max: 1.2, c: Math.random() < 0.5 ? '#1d1820' : '#fff1b0', size: 2, grav: -20 });
+  if (f.stage === 'end' && !f.started) {
+    if (!f.again && Math.random() < dt * 10) combat.parts.push({ x: k.x + (Math.random() - 0.5) * 50, y: k.y - Math.random() * 40, vx: 0, vy: -20, life: 0.8, max: 0.8, c: '#f0c94e', size: 1, grav: -10 });
+    // his hoard slides over the ice to the hero
+    if (f.t > 1) for (const q of combat.pickups) { const d = Math.hypot(q.x - player.x, q.y - player.y); if (d > 4) { const v = Math.min(d, 260 * dt); q.x += ((player.x - q.x) / d) * v; q.y += ((player.y - q.y) / d) * v; } }
+    if (f.t > 4) { f.started = true; if (f.again) { leaveCave(); return; } gather(); playCine(new EndingScene(art), finishGame); }
   }
   if (f.stage === 'credits' && game.scene && game.scene.t > 9 && (input.pressed('start') || input.pressed('attack') || input.anyTap)) location.reload();
 }
@@ -1598,6 +1337,18 @@ function drawPresent(g, pr, cx, cy, t) {
 }
 
 /* ---------------------------------------------------------------- Bosses */
+// A boss that has fallen comes back after a while (by the clock, so also while nobody plays). It is as strong as the
+// world is by then; its key stays with whoever has it, and it carries finer things than the first time.
+const BACK = 5 * 60000;
+const bossBack = (id) => Date.now() - (game.flags.felled?.[id] || 0) > BACK;
+const waiting = new Set(); // beaten bosses who haven't come back yet, to say so when they do
+let tBack = 0;
+function tellBack() {
+  for (const id of [...BOSS_IDS, ...SECRET_IDS]) {
+    if (!game.flags.defeated?.[id]) continue;
+    if (!bossBack(id)) waiting.add(id); else if (waiting.delete(id)) chat.add(`${BOSS_INFO[id].name} has come back.`, 'sys');
+  }
+}
 function manageBoss() {
   // a friend's fight is already on: walking into the arena seals Santa in with them
   const bf = game.bossFight;
@@ -1606,8 +1357,13 @@ function manageBoss() {
   }
   if (!game.flags.sawDoor || game.state !== 'play' || game.bossFight) return;
   for (const z of [...world.dests, ...world.secrets]) {
-    if (!z.boss || game.flags.beat?.[z.id] || game.flags.defeated?.[z.id]) continue;
-    if (Math.hypot(player.x - z.x, (player.y - z.y) * 1.25) < z.r * 0.55) { startBoss(z); return; }
+    if (!z.boss) continue;
+    const d = Math.hypot(player.x - z.x, (player.y - z.y) * 1.25);
+    if (game.justFought === z.id && d > z.r * 1.1) game.justFought = null; // (it never comes back on top of whoever beat it: they must leave first)
+    if (d > z.r * 0.55 || game.justFought === z.id) continue;
+    // beaten before: not until its key has been taken, and not until its time has passed
+    if (game.flags.defeated?.[z.id] && ((!SECRET_IDS.includes(z.id) && !game.flags.beat?.[z.id]) || !bossBack(z.id))) continue;
+    startBoss(z); return;
   }
 }
 function startBoss(z, remote) {
@@ -1623,10 +1379,12 @@ function startBoss(z, remote) {
   const { c: cor, party } = foeScale();
   const boss = createBoss(z.id, z, art.boss, world, game.keys, player.level, { ...party, bossHp: party.bossHp * cor.catchUp.hp, bossDmg: party.bossDmg * cor.catchUp.dmg, minion: { hp: cor.rawHp } });
   combat.enemies.push(boss);
-  game.bossFight = { zone: z, boss, here };
+  const again = !!game.flags.defeated?.[z.id]; game.recall = false;
+  game.bossFight = { zone: z, boss, here, again };
   $('bossName').textContent = BOSS_INFO[z.id].name;
   $('bossbar').classList.add('on');
-  if (here) { dialog.show([BOSS_INFO[z.id].intro]); sfx('roar'); }
+  if (here && again) { ui.banner(`${BOSS_INFO[z.id].name} has come back`); sfx('roar'); }
+  else if (here) { dialog.show([BOSS_INFO[z.id].intro]); sfx('roar'); }
   else ui.banner(`${BOSS_INFO[z.id].name} has awoken!`);
   if (!remote && mp) mp.bossStarted(z.id);
 }
@@ -1636,44 +1394,48 @@ function endBossFight() {
   $('bossbar').classList.remove('on');
 }
 function onBossDefeated(boss) {
-  const z = game.bossFight?.zone;
+  const z = game.bossFight?.zone, again = !!game.bossFight?.again;
   const id = z ? z.id : boss.id;
   endBossFight();
-  game.flags.defeated = game.flags.defeated || {};
-  game.flags.defeated[id] = true;
+  game.flags.defeated = { ...(game.flags.defeated || {}), [id]: true };
+  game.flags.felled = { ...(game.flags.felled || {}), [id]: Date.now() };
+  game.justFought = id; game.recall = true;
   save();
-  if (SECRET_IDS.includes(id)) { onSecretDefeated(id, boss); return; }
-  dropKey(id, boss.x, boss.y + 6);
+  if (SECRET_IDS.includes(id)) { onSecretDefeated(id, boss, again); return; }
+  // (a friend helping in somebody else's world may still be owed this one's reward)
+  if (!again || !player.rewarded?.[id]) dropKey(id, boss.x, boss.y + 6);
   for (let i = 0; i < 3; i++) {
     const a = -Math.PI / 2 + (i - 1) * 0.9;
     combat.pickups.push({ kind: 'potion', x: boss.x + Math.cos(a + Math.PI) * -34, y: boss.y + 14 + Math.sin(a) * -10, z: 20, vz: 110 + i * 20, t: 0 });
   }
   // a guardian's hoard: a fine piece of gear and a heap of cookies
-  combat.dropItem(boss.x + 30, boss.y + 10, rollItem(game.keys >= 2 ? 4 : 3, 5));
+  combat.dropItem(boss.x + 30, boss.y + 10, again ? rollItem(5, game.flags.won ? 7 : 6) : rollItem(game.keys >= 2 ? 4 : 3, 5));
   for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; combat.pickups.push({ x: boss.x + Math.cos(a) * 40, y: boss.y + 12 + Math.sin(a) * 18, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
-  ui.banner(`${boss.T.name} is defeated!`);
+  bossPoints(`${boss.T.name} is defeated!`);
   game.victoryT = 4.5;
+  save();
+  combat.enemies = combat.enemies.filter((e) => e.boss || !e.enc || (e.enc.spawned = false));
+  if (again) return;
   // the world grows more corrupted: every foe is re-tuned for the next chapter
   const t = guardiansBeaten();
   if (t < 6) setTimeout(() => ui.banner(`The corruption spreads... (${t} of 6) Foes grow stronger${t >= 1 ? ', and some are corrupted elites' : ''}.`), 4200);
-  combat.enemies = combat.enemies.filter((e) => e.boss || !e.enc || (e.enc.spawned = false));
   // Santa's parting words to the guardian
   if (BOSS_INFO[id]?.outro) setTimeout(() => { if (!dialog.open) dialog.show([{ who: 'Santa', text: BOSS_INFO[id].outro }]); }, 900);
 }
 // the secret bosses: no key (they are not Krampus' doing), but a one-of-a-kind treasure, and a new hero
 const SECRET_LOOT = { yeti: 'yetimantle', snowman: 'coaltophat' };
-function onSecretDefeated(id, boss) {
+function onSecretDefeated(id, boss, again) {
   player.rewarded = player.rewarded || {};
   if (!player.rewarded[id]) { player.rewarded[id] = true; combat.dropItem(boss.x, boss.y + 16, SECRET_LOOT[id]); }
-  else combat.dropItem(boss.x, boss.y + 16, rollItem(5, 5));
+  else combat.dropItem(boss.x, boss.y + 16, rollItem(5, game.flags.won ? 7 : 6));
   for (let i = 0; i < 3; i++) combat.pickups.push({ kind: 'potion', x: boss.x - 30 + i * 30, y: boss.y + 30, z: 20, vz: 110 + i * 20, t: 0 });
-  combat.pickups.push({ kind: 'star', x: boss.x + 40, y: boss.y + 4, z: 20, vz: 140, t: 0 });
   for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2; combat.pickups.push({ x: boss.x + Math.cos(a) * 46, y: boss.y + 12 + Math.sin(a) * 20, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
   const fresh = !profile[id];
   profile[id] = true; saveProfile();
-  ui.banner(`${boss.T.name} is defeated!`);
+  bossPoints(`${boss.T.name} is defeated!`);
   game.victoryT = 4.5;
   save();
+  if (again) return;
   setTimeout(() => {
     if (dialog.open) return;
     const lines = [{ who: 'Santa', text: BOSS_INFO[id].outro }, ...(BOSS_INFO[id].outro2 ? [{ who: 'Santa', text: BOSS_INFO[id].outro2 }] : [])];
@@ -1712,6 +1474,19 @@ function onSecretSpot(it) {
     }
     save();
   }
+}
+
+// After a boss, one step back to the clearing. Whatever still lies on the snow comes along.
+const canRecall = () => !!game.recall && game.state === 'play' && !game.bossFight && !game.inCave && !game.pvp && !game.scene && !dialog.open && !player.dead && !combat.pickups.some((k) => k.kind === 'key');
+function recall() {
+  if (!canRecall()) return;
+  gather(); game.recall = false; game.justFought = null;
+  const h = world.hub;
+  player.x = h.x + 46; player.y = h.y + 70; player.vx = player.vy = 0; player.dir = 'down';
+  for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
+  game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2; game.fadeA = 1;
+  mapView.reveal(player.x, player.y, 320); sfx('magic', 1); combat.fx.blast(player.x, player.y, 36, { c: '#bfe0ee', hi: '#ffffff', deep: '#12365a', x: ['#ffffff', '#bfe0ee', '#ffd36b'] }, 0.6, 1);
+  save();
 }
 
 // lasting rewards: some are stat gains (saved with Santa), others come from the beaten list
@@ -1857,8 +1632,7 @@ function update(dt) {
     const how = input.touchMode ? 'tap i' : 'press ' + shortKey('menu');
     ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Nothing is in that slot yet (${how})`);
   }
-  if (game.inCave && (game.finale?.stage === 'end' || game.finale?.stage === 'credits')) combat.update(dt, player);
-  else if (!busy || pvp) {
+  if (!busy || pvp) {
     if (!game.inCave && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
     combat.update(dt, player);
     for (const ev of combat.events) {
@@ -1901,7 +1675,7 @@ function update(dt) {
         player.x = cave.start.x; player.y = cave.start.y; player.dir = 'up';
         cave.door.state = 'open'; cave.door.grow = 0;
         spawnKrampus();
-        game.finale = { stage: 'approach2' };
+        game.finale = { stage: 'approach2', again: !!game.flags.won };
       } else { player.x = game.checkpoint.x; player.y = game.checkpoint.y; game.haven = { ...game.checkpoint }; }
       game.state = 'play';
     }
@@ -1926,9 +1700,9 @@ function update(dt) {
   // music follows the action
   game.victoryT = Math.max(0, (game.victoryT || 0) - dt);
   const sk = game.scene?.kind;
-  if (sk) music(['letter', 'end'].includes(sk) ? 'peter' : 'lair', 1);
+  if (sk) music('peter', 1);
   else if (bf && bf.krampus) music(bf.phase >= 4 && !(bf.phase === 5 && bf.pending3) ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
-  else if (game.inCave) music(game.finale?.peter ? 'peter' : 'lair', 1.5);
+  else if (game.inCave) music('lair', 1.5);
   else if (bf && !bf.dead) music(bf.phase === 3 && !bf.pending3 ? 'boss3' : bf.phase >= 2 ? 'boss2' : 'boss');
   else if (pvp) music(...pvp.song());
   else if (game.victoryT > 0) music('victory');
@@ -1952,6 +1726,9 @@ function update(dt) {
     else if (near.secret) onSecretSpot(near);
     else dialog.show(near.text);
   }
+  if ((tBack -= dt) <= 0) { tBack = 1; if (!pvp) tellBack(); }
+  if (input.pressed('recall')) recall();
+  if (game.recall && Math.hypot(player.x - overworld.hub.x, player.y - overworld.hub.y) < overworld.hub.r) game.recall = false; // (home already)
   updateHudDom();
 }
 
@@ -2029,7 +1806,6 @@ function render() {
   if (game.pvp) { game.pvp.drawStorm(ctx, cx, cy, game.t); game.pvp.drawOver(ctx, cx, cy, game.t); }
   else if (playing && mp && !game.scene) mp.drawOver(ctx, cx, cy);
   if (playing && player.bubble && !game.scene) drawBubble(ctx, player.x - cx, player.y - cy - 40, player.bubble.text, Math.min(1, player.bubble.t * 2));
-  if (playing && game.inCave) drawFinaleOver(cx, cy);
   if (playing && combat.flashA > 0) { ctx.fillStyle = `rgba(${combat.flashRGB},${combat.flashA})`; ctx.fillRect(0, 0, VW, VH); }
   if (!game.bossFight) drawForeground(cx, cy, playing);
   if (outside && weather) weather.drawNear(ctx, VW, VH);
@@ -2038,24 +1814,7 @@ function render() {
   if (game.fadeA > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, game.fadeA * 1.4)})`; ctx.fillRect(0, 0, VW, VH); }
 }
 
-/* ---------------------------------------------------------------- Finale drawing */
-// the letter spinning up out of Krampus' claws and into Santa's hand
-function drawFinaleOver(cx, cy) {
-  const L = game.finale?.letter;
-  if (!L) return;
-  const u = Math.min(1, L.t / L.dur);
-  const x1 = player.x + 7, y1 = player.y - 24;
-  const x = L.x0 + (x1 - L.x0) * u, y = L.y0 + (y1 - L.y0) * u - Math.sin(u * Math.PI) * 80;
-  const w = u < 1 ? Math.max(1, Math.round(Math.abs(Math.cos(L.t * 9)) * 10)) : 10;
-  const sx = Math.round(x - cx), sy = Math.round(y - cy);
-  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 22);
-  g.addColorStop(0, 'rgba(255,230,160,0.45)'); g.addColorStop(1, 'rgba(255,230,160,0)');
-  ctx.fillStyle = g; ctx.fillRect(sx - 22, sy - 22, 44, 44);
-  ctx.fillStyle = '#3a2a1a'; ctx.fillRect(sx - (w >> 1) - 1, sy - 5, w + 2, 9);
-  ctx.fillStyle = '#efe6d2'; ctx.fillRect(sx - (w >> 1), sy - 4, w, 7);
-  if (w > 5) { ctx.fillStyle = '#c94a3a'; ctx.fillRect(sx - 1, sy - 1, 2, 2); ctx.fillStyle = '#7a8aa8'; ctx.fillRect(sx - (w >> 1) + 1, sy - 3, w - 2, 1); }
-}
-
+/* ---------------------------------------------------------------- The end card */
 function sceneText(text, y, size, color, alpha) {
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.font = `${size}px "Press Start 2P", monospace`;
@@ -2064,19 +1823,9 @@ function sceneText(text, y, size, color, alpha) {
   ctx.fillStyle = color; ctx.fillText(text, Math.round(VW / 2), Math.round(y));
   ctx.globalAlpha = 1;
 }
-// full-screen scenes: the vision in the ice, the memories, and the end
-let epilogue = null;
+// the end card, after the last scene (cine.js)
 function drawScene() {
-  const s = game.scene, t = s.t, a = Math.min(1, t * 2);
-  if (s.kind === 'study') { if (!epilogue) epilogue = Intro.epilogue(art); epilogue.at = t; epilogue.draw(ctx, VW, VH); return; }
-  if (s.kind === 'letter') {
-    // the three memories drift past while the letter is read
-    const kinds = ['bike', 'catch', 'bow'], P = 3.6, i = Math.floor(t / P) % 3, f = t % P;
-    drawMemory(ctx, VW, VH, kinds[i], f, t, a);
-    const dark = f < 0.5 && t > P ? 1 - f / 0.5 : f > P - 0.5 ? (f - (P - 0.5)) / 0.5 : 0;
-    if (dark > 0) { ctx.fillStyle = `rgba(30,18,8,${dark})`; ctx.fillRect(0, 0, VW, VH); }
-    return;
-  }
+  const s = game.scene, t = s.t;
   if (s.kind === 'end') {
     ctx.fillStyle = `rgba(4,6,16,${Math.min(1, t / 2)})`; ctx.fillRect(0, 0, VW, VH);
     drawSnow();
@@ -2192,6 +1941,7 @@ function updateHudDom() {
     const c = el.querySelector('.count');
     if (c.textContent !== pc) { c.textContent = pc; el.classList.toggle('empty', pc === '0'); }
   }
+  const rb = $('recallBtn'), show = canRecall(); if (rb.hidden === show) { rb.hidden = !show; rb.textContent = `Recall to the Clearing${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
   const wn = String(player.cookies || 0);
   if ($('walletN').textContent !== wn) $('walletN').textContent = wn;
   document.body.classList.toggle('has-active', !!player.gs().active);

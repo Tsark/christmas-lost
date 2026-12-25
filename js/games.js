@@ -293,7 +293,7 @@ function trialGame(S) {
     hud(ctx, W, h, l, text) { if (!on) text(ctx, `${name} is waiting`, W / 2, 22, '#ffe066'); },
     song: () => { const b = S.boss; return won ? ['victory', 0.6] : !b ? ['lair', 1] : b.krampus ? [b.phase >= 4 ? 'krampus3' : b.phase >= 2 ? 'krampus2' : 'krampus', 0.8] : [b.phase >= 3 ? 'boss3' : b.phase >= 2 ? 'boss2' : 'boss', 0.8]; },
     result(res) {
-      if (res?.won) { const tm = res.t | 0, was = H.best('trial_' + id); S.pay(150); S.prize(5, 5); if (!was || tm < was) H.best('trial_' + id, tm); return { title: `${name} is beaten!`, rows: [[`${floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}${was && tm >= was ? `  (your best: ${floor(was / 60)}:${String(was % 60).padStart(2, '0')})` : '  Your best time!'}`, '#ffffff'], [`+${S.earned()} cookies, and a legend:`, '#e0b070']] }; }
+      if (res?.won) { const tm = res.t | 0, was = H.best('trial_' + id); S.pay(150); S.prize(5, 6); if (!was || tm < was) H.best('trial_' + id, tm); return { title: `${name} is beaten!`, rows: [[`${floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}${was && tm >= was ? `  (your best: ${floor(was / 60)}:${String(was % 60).padStart(2, '0')})` : '  Your best time!'}`, '#ffffff'], [`+${S.earned()} cookies, and a legend:`, '#e0b070']] }; }
       const left = clamp(res?.left ?? 100, 0, 100); S.pay(5 + (100 - left) * 0.35); return { title: 'Not this time', mood: 'bad', rows: [[`${name} had ${left}% left`, '#ff9a8a'], [`+${S.earned()} cookies for trying`, '#e0b070'], ['It stays until the hour is out', '#9fb0c8']] };
     },
   };

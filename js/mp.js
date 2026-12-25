@@ -91,14 +91,14 @@ export function createMultiplayer(H) {
   const byId = () => { const m = new Map(); for (const e of C.enemies) { const id = netId(e); if (id && !e.dead) m.set(id, e); } return m; };
   // apply a hit someone else landed
   function applyHit(e, d, m) {
-    if (!e || e.dead || !(d > 0)) return;
+    if (!e || e.dead || e.bound || !(d > 0)) return;
     applying = true;
     e.hp -= d; e.flash = 0.1;
     if (m.stun) e.stunT = Math.max(e.stunT || 0, m.stun * (e.boss ? 0.25 : e.T?.big ? 0.7 : 1));
     if (m.slow) e.slowT = Math.max(e.slowT || 0, m.slow);
     C.number(e.x, e.hitRect ? e.y - e.hitRect.h - (e.hitRect.lift || 0) : e.y - (e.T?.big ? 40 : 30), Math.round(d), '#e8d8ff');
     if (e.enc && (e.state === 'idle' || e.state === 'return')) C.aggro(e.enc);
-    if (e.hp <= 0) C.kill(e);
+    if (e.hp <= 0) { if (e.krampus) { e.hp = 1; e.downed = true; } else C.kill(e); } // (Krampus is never killed, only bound)
     applying = false;
   }
   function killById(id) {
@@ -303,7 +303,9 @@ export function createMultiplayer(H) {
         if (host) net.send({ t: 'boss', id: m.id, except: from });
         return;
       }
-      case 'cave': { if (!host) H.enterCaveRemote(); return; }
+      case 'cave': { if (!host) { if (m.won) G.flags.won = true; H.enterCaveRemote(); } return; }
+      // Krampus is down in somebody's game: so he is in everybody's, and everyone sees the end of it
+      case 'bound': { const k = G.inCave && G.krampus; if (k && !k.bound) { k.downed = true; if (k.state === 'read') k.state = 'move'; } if (host) net.send({ t: 'bound', except: from }); return; }
       // host -> guests
       case 'welcome': {
         // anything found while the line was down (or just as it died) still counts
@@ -407,7 +409,8 @@ export function createMultiplayer(H) {
   M.say = (text) => { if (talking()) net.send({ t: 'say', text }); };
   M.bossStarted = (id) => { if (talking()) net.send({ t: 'boss', id }); };
   M.keyTaken = (id) => { if (net.role === 'guest') net.send({ t: 'key', id }); };
-  M.caveOpened = () => { if (net.role === 'host') net.send({ t: 'cave' }); };
+  M.caveOpened = () => { if (net.role === 'host') net.send({ t: 'cave', won: !!G.flags.won }); };
+  M.krampusBound = () => { if (talking()) net.send({ t: 'bound' }); };
   M.isGuest = () => net.role === 'guest';
   M.isHost = () => net.role === 'host';
   // a guest saves only their own character into their own game
