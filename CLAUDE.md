@@ -42,6 +42,7 @@ Christmas Eve 2026 is the deadline for the family to play it.
   then print `script.html` to PDF (headless Edge: `msedge --headless=new --print-to-pdf=...`). PDFs are
   git-ignored. When new text is added, add its section to both tools.
 
+- Visits are counted by Cloudflare Web Analytics (the script at the end of `index.html`; its token is public by design).
 - PvP on this computer: `npx wrangler dev --port 8787` beside the game's own server (the game looks for the lobby on port
   8787 when it runs on localhost). `__game.pvp` is the live session (`.debug`), `__game.input` the controls.
 
