@@ -10,7 +10,7 @@ import { makeSnowman } from './props.js';
 import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
 import { settings, ACTIONS, keyName, shortKey } from './settings.js';
-import { MapView } from './mapview.js';
+import { MapView, MapScreen } from './mapview.js';
 import { partyScale, MODE, corruption, lootBand, TIER_LEVEL, bossRage, LEVELS, DIALS, levelOf, setLevel } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
@@ -29,7 +29,8 @@ import { createRoster } from './roster.js';
 import { createPvp } from './pvp.js';
 import { createWilds } from './critters.js';
 import { recordOf } from './pvpnet.js';
-import { pvpOf } from './ranks.js';
+import { pvpOf, MODES } from './ranks.js';
+import { MODE_COLOR } from './land.js';
 import { emblem, metal } from './emblems.js';
 import { HEROES, HERO_ORDER, buildHeroArt, buildFriendArt, peterPortrait, makeToySoldier } from './heroes.js';
 import { traitsKill } from './traits.js';
@@ -117,7 +118,7 @@ function init() {
     enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
-  window.__game = { get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h), get pvp() { return game.pvp; }, input };
+  window.__game = { get map() { return { view: mapView, screen: mapScreen }; }, get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h), get pvp() { return game.pvp; }, input };
   game.state = 'title';
   $('loading').remove();
   try { localStorage.removeItem('christmas-lost-save-v1'); } catch { /* ignore */ }
@@ -570,7 +571,7 @@ function pvpMake() {
     setWorld: (w) => { world = w; combat.world = w; game.zone = null; smoke.length = 0; }, size: () => [VW, VH, safe.l], look: (x, y) => { game.cam.x = x - VW / 2; game.cam.y = y - 18 - VH / 2; game.lead = { x: 0, y: 0 }; }, eye: () => ({ x: game.cam.x + VW / 2, y: game.cam.y + VH / 2 }),
     save: () => save(), bossBar: (name) => { if (name) $('bossName').textContent = name; $('bossbar').classList.toggle('on', !!name); },
     refresh: () => refreshSkillUi(), talk: (lines) => dialog.show(lines), leave: (why) => leavePvp(why),
-    closeMenus: () => { if (menu.open) menu.close(); for (const k of ['inv', 'pause', 'confirm', 'options']) if (overlays[k]) showOverlay(k, false); if (dialog.open) { dialog.open = false; dialog.done = null; $('dialog').classList.remove('on'); } },
+    closeMenus: () => { if (menu.open) menu.close(); for (const k of ['inv', 'pause', 'confirm', 'options', 'map']) if (overlays[k]) showOverlay(k, false); if (dialog.open) { dialog.open = false; dialog.done = null; $('dialog').classList.remove('on'); } },
   });
 }
 async function joinPvp(c, pl) {
@@ -788,12 +789,37 @@ $('optClose').addEventListener('click', () => closeOptions());
 function openMap() {
   if (game.state !== 'play' && game.state !== 'dead') return;
   if (game.inCave) { ui.banner("The map can't see inside the cave"); return; }
-  if (game.pvp) { ui.banner('Four roads lead from the village, each past a sigil and over a bridge'); return; }
-  $('mapHint').textContent = input.touchMode ? '' : `Press ${shortKey('map')} to close`;
-  showOverlay('map', true);
-  mapView.render($('mapc'), player, world.zones, game.t);
+  if (game.pvp && !lobbyMap()) return;
+  $('mapName').textContent = game.pvp ? world.name : 'Map';
+  $('mapHint').textContent = input.touchMode ? 'Pinch to zoom, drag to move' : `Scroll to zoom, drag to move. ${shortKey('map')} closes`;
+  $('mapNote').textContent = game.pvp ? 'Stand on a sigil to play.' : 'Only places you have explored are shown.';
+  closeHeld = false; showOverlay('map', true);
+  mapScreen.open(game.pvp ? lobbyMap() : mapView, player); drawMap();
 }
-$('mapClose').addEventListener('click', () => showOverlay('map', false));
+// (Close lies where the map button was: the tap that opened the map must not shut it again as the finger lifts)
+let closeHeld = false;
+$('mapClose').addEventListener('pointerdown', () => { closeHeld = true; });
+$('mapClose').addEventListener('click', (e) => { if (closeHeld || !e.detail) showOverlay('map', false); });
+const mapScreen = new MapScreen($('mapc'));
+$('mapIn').addEventListener('click', () => mapScreen.zoomBy(1.6)); $('mapOut').addEventListener('click', () => mapScreen.zoomBy(1 / 1.6)); $('mapMe').addEventListener('click', () => { mapScreen.zoom = Math.max(mapScreen.zoom, Math.min(mapScreen.most, 4)); mapScreen.find(player); });
+addEventListener('keydown', (e) => { if (!overlays.map) return; const f = { Equal: 1.35, NumpadAdd: 1.35, Minus: 1 / 1.35, NumpadSubtract: 1 / 1.35 }[e.code]; if (f && !e.ctrlKey && !e.metaKey) { e.preventDefault(); mapScreen.zoomBy(f); } });
+// the lobby has a map of its own, with nothing hidden. There is none in a match or a mini game
+const lobbyMaps = new WeakMap();
+function lobbyMap() {
+  if (!game.pvp || game.pvp.where !== 'lobby' || !world.mapAt) return null;
+  if (!lobbyMaps.has(world)) lobbyMaps.set(world, new MapView(world, true));
+  return lobbyMaps.get(world);
+}
+const MARK = { hub: '#ff9a3c', workshop: '#d8433b', cave: '#7fd0ff' };
+function drawMap() {
+  const inPvp = !!game.pvp, list = inPvp ? [...game.pvp.remotes.values()] : mp ? [...mp.remotes.values()].filter((r) => !r.cave) : [];
+  const marks = inPvp ? world.sigils.map((s) => { const z = world.zoneAt(s.x, s.y), m = MODES[s.mode]; return { x: s.x, y: s.y, c: MODE_COLOR[s.mode], name: m.name, sub: z ? z.name.split('  -  ')[0] : '', note: s.n ? `${s.n} waiting` : '', big: 1 }; }).concat({ x: world.cx, y: world.cy, c: '#ff9a3c', name: world.name })
+    : world.zones.map((z) => ({ x: z.x, y: z.y, c: MARK[z.id] || (z.secret ? '#b48cff' : z.boss ? '#ff5a5a' : '#f0c94e'), name: z.name, big: MARK[z.id] || z.boss ? 1 : 0 }));
+  // (when the game is paused, the keys that walk move the map instead)
+  if (game.paused) { const k = input.move(); if (k.x || k.y) mapScreen.pan(k.x * 9, k.y * 9); }
+  mapScreen.draw({ me: player, marks, people: list.filter((r) => r.pl && !r.away).map((r) => ({ x: r.pl.x, y: r.pl.y, name: r.name, c: '#7dff9a' })) }, performance.now() / 1000);
+  $('mapIn').disabled = mapScreen.zoom >= mapScreen.most - 1e-6; $('mapOut').disabled = mapScreen.zoom <= 1;
+}
 
 /* ---------------------------------------------------------------- Inventory (B) */
 let invSel = 'potion';
@@ -1608,7 +1634,7 @@ function update(dt) {
   }
   handleMenuKeys();
   if (mp) mp.update(dt);
-  if (overlays.map && Math.floor(game.t * 4) !== Math.floor((game.t - dt) * 4)) mapView.render($('mapc'), player, world.zones, game.t);
+  if (overlays.map) { if (game.pvp && !lobbyMap()) showOverlay('map', false); else drawMap(); }
   if (game.paused) { updateHudDom(); return; }
   game.playT = (game.playT || 0) + dt;
   if (!game.inCave && !game.pvp && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) mapView.reveal(player.x, player.y, 320);
@@ -1930,6 +1956,7 @@ function drawHud() {
 
 let hudCache = '';
 function updateHudDom() {
+  document.body.classList.toggle('nomap', !!game.pvp && game.pvp.where !== 'lobby');
   if (game.bossFight) $('bossFill').style.width = Math.max(0, (100 * game.bossFight.boss.hp) / game.bossFight.boss.maxHp) + '%';
   const pts = player.level >= 2 && (player.points > 0 || !player.path) ? `   ${player.points} pts [${input.touchMode ? 'i' : shortKey('menu')}]` : '';
   const txt = `Lv ${player.level}  ${Math.ceil(player.hp)}/${player.maxHp}${pts}`;

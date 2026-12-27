@@ -98,6 +98,8 @@ export function land(o) {
     pvp: o.id, name: o.name, W, H, dark: o.dark ?? 0.5, song: o.song, props, fgTrees: [], maxPropH, zones, dests: [], pois: [], secrets: [], caches: [], presents: [], encounters: [], trails: [], hub: { x: o.cx, y: o.cy, r: 100 },
     cx: o.cx, cy: o.cy, rx: o.rx, ry: o.ry, sigils: o.sigils || [], yard: o.yard, homes: o.homes || [], rests: o.rests || [], lights, smokes, interact, start: o.start || { x: o.cx, y: o.cy }, outer: o.outer || [], dyn, tint: o.tint, ...o.more,
     setArena(a) { arena = a; }, getArena: () => arena, zone: () => null, bossZone: () => null, terrainAt: () => 1, isOpen: (x, y) => !outside(x, y), isIce: (x, y) => ice(x, y) > 0,
+    // the ground as the map draws it (the numbers are those of terrainAt in world.js)
+    mapAt: (x, y) => (spans.length && over(x, y) ? 6 : river(x, y) > 0.05 ? 3 : edge(x, y) <= 0 ? 0 : ice(x, y) > 0 ? 4 : trail(x, y) > 0 ? 2 : 1),
     zoneAt(x, y) { for (const z of zones) if (hypot(z.x - x, z.y - y) < z.r) return z; return null; },
     blocked: blockedPoint, free: L.free,
     hitBox(nx, ny, hw, hh, ox, oy) {

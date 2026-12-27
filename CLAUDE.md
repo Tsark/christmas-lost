@@ -55,6 +55,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
   `BOSS_TURN`).
 - `main.js`: game loop, menus, dialogs, cutscene scenes (vision, finale, epilogue), bosses' start/end,
   encounters, saves, shop, inventory, chat, bosses coming back, Recall, lighting.
+- `mapview.js`: the map (M). `MapView` is what a map knows (its ground, what is explored); `MapScreen` is the full-screen window
+  with zoom, drag and pinch. The lobby has its own, with nothing hidden, from `mapAt` in land.js; matches and mini games have none.
 - `world.js`: the world (procedural from fixed seeds). Places, roads, rivers, bridges, forest, lore
   tables, caches/presents, secret places, Peter's house. Anything new must use its own random stream
   (`rng(seed)`) and be placed late, so the rest of the world doesn't move (saves depend on it). If the layout

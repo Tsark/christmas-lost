@@ -203,10 +203,17 @@ body.touch .touch-only { display: block; }
 .bind-key { font-family: var(--font); font-size: clamp(7px, 1vw, 10px); min-width: 86px; padding: 7px 8px; color: #fff1b0; background: #1a2238; border: 2px solid #3a4358; cursor: pointer; }
 .bind-key:hover { border-color: #e7c14a; }
 .bind-key.wait { background: #8e2b2b; color: #fff; }
-.map-panel { width: min(980px, 96vw); }
+.map-panel { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 10px 12px; overflow: hidden; }
+#mapov { padding: 8px calc(8px + var(--sr)) 8px calc(8px + var(--sl, 0px)); }
+.map-box { position: relative; flex: 1; min-height: 0; border: 3px solid #3a4358; background: #0d1224; margin-top: 8px; }
+.map-keys { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+.map-keys button { width: 44px; height: 44px; padding: 0; font-family: var(--font); font-size: 16px; color: #f5f1ea; background: rgba(20,24,48,0.88); border: 3px solid #f5f1ea; cursor: pointer; touch-action: manipulation; } .map-keys #mapMe { font-size: 10px; color: #ff8a7a; }
+.map-keys button:hover { background: #8e2b2b; } .map-keys button:disabled { opacity: 0.4; cursor: default; }
+.map-panel .sub2 { margin: 0; } #mapNote { margin-top: 6px; }
+@media (max-height: 460px) { .map-panel { padding: 6px 8px; } .map-box { margin-top: 5px; } #mapNote { display: none; } .map-head .pbtn { padding: 8px 12px; font-size: 9px; } }
 .map-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .map-head h2 { margin: 0; }
-#mapc { display: block; width: 100%; max-height: 72vh; object-fit: contain; image-rendering: pixelated; border: 3px solid #3a4358; background: #0b0f1e; }
+#mapc { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; } #mapc:active { cursor: grabbing; }
 #confirmText { font-size: clamp(9px, 1.3vw, 12px); line-height: 1.8; max-width: 460px; }
 .topbtn { position: absolute; top: calc(var(--gp) * 20 + 4px); width: 34px; height: 34px; border-radius: 50%; font-family: sans-serif; font-size: 15px;
   color: #f5f1ea; background: rgba(20,24,48,0.75); border: 3px solid #f5f1ea; display: none; cursor: pointer; padding: 0; }
@@ -390,7 +397,7 @@ body.has-active .gear-slot { display: flex !important; }
 /* PvP and Mini Games: the character screen, and what the lobby hides */
 .pvp-only { display: none; }
 body.pvp .pvp-only:not([hidden]) { display: block; }
-body.pvp #mapBtn, body.pvp:not(.gaming) .item-slot, body.pvp [data-pause="save"], body.pvp [data-pause="map"], body.pvp [data-pause="diff"], body.pvp [data-pause="chars"], body.pvp [data-pause="quit"], body.pvp #pause .mp-row { display: none !important; }
+body.nomap #mapBtn, body.pvp:not(.gaming) .item-slot, body.pvp [data-pause="save"], body.nomap [data-pause="map"], body.pvp [data-pause="diff"], body.pvp [data-pause="chars"], body.pvp [data-pause="quit"], body.pvp #pause .mp-row { display: none !important; }
 #tree { z-index: 10; }
 .pvp-panel { width: min(860px, 96vw); }
 .pv-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; max-height: 66vh; overflow: auto; text-align: left; }
