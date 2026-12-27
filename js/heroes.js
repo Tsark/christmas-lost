@@ -226,6 +226,55 @@ function ytSide(phase) {
   pb.outline(O);
   return pb.toCanvas();
 }
+/* The Yeti's two blows, drawn with room for his arms (92x84, his feet at the bottom middle, 10 above the edge).
+   kind 0: one long arm swung right across him. kind 1: both arms thrown up and brought down together.
+   k: 0 (drawn back) to 1 (struck home), then `slack` 0 to 1 as the arms fall back to his sides. */
+const YW = 92, YH = 84, YX = 46, YY = 38; // (YX, YY: where the old sprite's (15, 0) lies)
+function ytPaw(pb, x, y, r, a) {
+  pb.ellipse(x, y, r, r * 0.9, YT.s); pb.ellipse(x - Math.cos(a) * r * 0.5, y - Math.sin(a) * r * 0.5, r * 0.6, r * 0.55, YT.fd);
+  for (const q of [-0.6, 0, 0.6]) { const cx = x + Math.cos(a + q) * r, cy = y + Math.sin(a + q) * r; pb.thick(cx, cy, cx + Math.cos(a + q) * 2.6, cy + Math.sin(a + q) * 2.6, 1.6, K('#f7fbff')); }
+}
+function ytArm(pb, sx, sy, a, len, r, claw = a) {
+  const x = sx + Math.cos(a) * len, y = sy + Math.sin(a) * len; pb.thick(sx, sy, x, y, 7, YT.f); pb.thick(sx + (x - sx) * 0.35, sy + (y - sy) * 0.35 + 2, x, y + 2, 2.4, YT.fd); for (const f of [0.35, 0.55, 0.75]) pb.set(sx + (x - sx) * f, sy + (y - sy) * f, YT.fs); ytPaw(pb, x, y, r, claw);
+}
+function ytStrike(view, kind, k, slack) {
+  const pb = new PixBuf(YW, YH), D = Math.PI / 180, mix = (a, b, u) => a + (b - a) * u, hit = 1 - Math.abs(k - 0.6) / 0.6, out = 1 - slack, side = view === 'side', back = view === 'back';
+  // he rears back, then throws his weight into it
+  const lean = Math.round((side ? mix(-3, 4, k) : kind ? 0 : mix(-2, 2, k) * (back ? 1 : -1)) * out), drop = Math.round((kind ? mix(-3, 3, k) : mix(-1, 1, k)) * out), X = YX - 15, Y = YY, at = (x) => X + x, up = (y) => Y + y;
+  const L = mix(19, 23, Math.max(0, hit)) * mix(1, 0.8, slack), r = 3.6 + 1.8 * Math.max(0, hit) * out + 0.8 * out, arms = [];
+  if (side) {
+    // (facing right: over the top and down in front of him)
+    const a = mix(mix(-140, 38, k), 78, slack), far = kind ? mix(mix(-118, 24, k), 100, slack) : mix(mix(60, 150, k), 100, slack);
+    arms.push([14 + lean, 16 + drop, far * D, L * (kind ? 1 : 0.8), kind ? r : 2.6, true], [17 + lean, 16 + drop, a * D, L, r, false]);
+  } else if (!kind) {
+    // (his right arm: on the left as we face him, on the right from behind. The other swings back to balance him)
+    const s = back ? 1 : -1, a = back ? mix(mix(28, -165, k), 82, slack) : mix(mix(205, 28, k), 98, slack), o = back ? mix(mix(120, 165, k), 98, slack) : mix(mix(62, -12, k), 82, slack);
+    arms.push([15 - s * 9 + lean, 16 + drop, o * D, L * 0.78, 2.6, back], [15 + s * 9 + lean, 16 + drop, a * D, L, r, back]);
+  } else for (const s of [-1, 1]) {
+    const a = back ? mix(mix(38, -76, k), 82, slack) : mix(mix(-72, 104, k), 82, slack); // (the angle of his left arm; the other mirrors it)
+    arms.push([15 + s * 9, 16 + drop, (s > 0 ? a : 180 - a) * D, L, r, back]);
+  }
+  const arm = (q) => ytArm(pb, at(q[0]), up(q[1]), q[2], q[3], q[4]);
+  for (const q of arms) if (q[5]) arm(q);
+  for (const sd of side ? [-1, 1] : [-1, 1]) { const x = side ? (sd < 0 ? 10 : 19) : 15 + sd * 5.5; pb.ellipse(at(x), up(31), 3.6, 4, side && sd < 0 ? YT.fd : YT.f); pb.rect(at(Math.round(x) - 3), up(34), 6, 2, YT.s); }
+  const bx = (side ? 14 : 15) + lean * 0.6, by = 21 + drop * 0.6; pb.ellipse(at(bx), up(by), 10, 9, YT.f);
+  for (let i = 0; i < 26; i++) { const x = bx - 9 + ((i * 7) % 18), y = by - 8 + ((i * 5) % 16); pb.set(at(x), up(y), i % 3 ? YT.fd : YT.fs); }
+  const hx = (side ? 19 : 15) + lean, hy = 8 + drop, open = out > 0.4; pb.ellipse(at(hx), up(hy), 6.5, 6, YT.f); pb.poly([[at(hx - 5), up(hy - 4)], [at(hx - 2), up(hy - 9)], [at(hx), up(hy - 5)], [at(hx + 3), up(hy - 9)], [at(hx + 5), up(hy - 4)]], YT.f);
+  if (side) { pb.ellipse(at(hx + 3), up(hy + 2), 3.8, 3.6, YT.s); pb.set(at(hx + 4), up(hy), YT.e); pb.set(at(hx + 3), up(hy - 1), YT.sd); if (open) { pb.rect(at(hx + 3), up(hy + 2), 4, 3, K('#2a1a2a')); pb.set(at(hx + 4), up(hy + 2), YT.f); pb.set(at(hx + 6), up(hy + 2), YT.f); } }
+  else if (!back) { pb.ellipse(at(hx), up(hy + 2), 4.6, 4, YT.s); for (const s of [-1, 1]) { pb.set(at(hx + s * 2), up(hy + 1), YT.e); pb.set(at(hx + s * 3), up(hy - 1), YT.sd); pb.set(at(hx + s * 2), up(hy), YT.sd); } if (open) { pb.rect(at(hx - 2), up(hy + 3), 5, 3, K('#2a1a2a')); pb.set(at(hx - 2), up(hy + 3), YT.f); pb.set(at(hx + 2), up(hy + 3), YT.f); } }
+  for (const q of arms) if (!q[5]) arm(q);
+  pb.outline(O); return pb.toCanvas();
+}
+// [k, slack] for each picture of a blow
+const BLOW = [[-0.1, 0], [0.22, 0], [0.5, 0], [0.76, 0], [0.95, 0], [1.04, 0], [1, 0], [1, 0.25], [1, 0.6], [1, 0.9]];
+let blows = null;
+export const YETI_BLOW = [0.32, 0.42]; // (seconds: one arm, both arms)
+// the picture for a moment `u` (0-1) of a blow, and where it goes from his feet
+export function yetiBlow(dir, kind, u) {
+  if (!blows) { const mk = (v) => [0, 1].map((k) => BLOW.map(([a, b]) => ytStrike(v, k, a, b))); blows = { down: mk('front'), up: mk('back'), right: mk('side') }; blows.left = blows.right.map((l) => l.map(mirror)); }
+  return blows[dir][kind][Math.max(0, Math.min(BLOW.length - 1, Math.floor(u * BLOW.length)))];
+}
+export const YETI_AT = [YX, YY + 35];
 /* ------------------------------------------------------------- the Evil Snowman (24x36) */
 const SM = { s: K('#f5f8fc'), sd: K('#c9d6e6'), ss: K('#a9b8cc'), c: K('#2a2a30'), g: K('#ff3a2a'), n: K('#e8862a'), sc: K('#3f7a4a'), hb: K('#7a1e1c'), st: K('#6a4028') };
 function smBody(pb, cx, bob, back, side) {

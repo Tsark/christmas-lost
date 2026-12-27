@@ -139,7 +139,7 @@ CAST.roar = (X) => {
     X.sig((m, w, k) => X.after(0.25, () => rain(X, P.x, P.y, S.r * 1.25 * w, 0.9, 8 + X.tier * 4, (x, y, big) => { X.circle(x, y, big ? 24 : 17, S.dmg * 0.45 * m, { hold: 0.2, kb: 60 }); X.shake(1.5); }))); });
 };
 CAST.pound = (X) => {
-  const { P, S, fx, pal, C } = X; P.attackT = 0.3; P.sqx = 0.8; P.sqy = 1.25; X.cold = true;
+  const { P, S, fx, pal, C } = X; P.attackT = 0.42; P.combo = 1; P.attackAng = DIR[P.dir]; P.sqx = 0.8; P.sqy = 1.25; X.cold = true; // (both arms, up and down)
   X.after(0.12, () => { const x = P.x, y = P.y; P.sqx = 1.35; P.sqy = 0.7; stomp(X, x, y, S.r, S.dmg); sfx('spell', 0.5);
     ring(S.n, (a) => { X.shoot({ x: x + cos(a) * 14, y: y - 8, ang: a, speed: 290, m: 0.5 * (S.dmg / 1.7), life: 0.5, glowR: 8 + X.tier * 2, look: streakLook(7 + X.tier * 2, pal.c, '#ffffff', 3), pierce: true, kb: 60, hold: 0, slow: 1 }); }); for (let q = 1; q <= 2 + (X.tier > 2); q++) fx.spikes(Array.from({ length: S.n }, (_, i) => { const a = (i / S.n) * TAU; return [x + cos(a) * S.r * 0.4 * q, y + sin(a) * S.r * 0.24 * q, 16 + X.tier * 5, q * 0.05]; }), pal, 0.8);
     X.sig((m, w, k) => { if (k) return; const t = X.S.sig.twice ? 5 : 2.6, r = S.r * w; fx.spikes(spikeRing(x, y, r, 16 + X.tier * 4, 26 + X.tier * 3), pal, t); field(X, x, y, r * 1.1, t, 0.3 * m); }); });

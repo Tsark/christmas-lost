@@ -1826,6 +1826,16 @@ class Yeti extends Boss {
     if (this.melee(dt, p, c, 40, 0.55, 0.8, 1.1)) return;
     this.toward(p.x, p.y, this.phase === 3 ? 100 : this.phase === 2 ? 85 : 70, dt, c);
   }
+  // the air its paws tear down through, on both sides
+  blowMarks(ctx, x, y, u) {
+    if (u >= 1) return; const head = Math.min(1, u * 3.5), tail = Math.max(0, u * 1.5 - 0.5);
+    for (const s of [-1, 1]) for (let c = 0; c < 3; c++) for (const [w, col, al] of [[1, '#2f7fd0', 0.85], [0.6, '#a9dcff', 1], [0.32, '#ffffff', 1]]) {
+      const r = 62 - c * 11, P = (f, q) => { const a = -1.3 + 2.75 * (tail + (head - tail) * f); return [x + s * Math.cos(a) * (r + q), y + Math.sin(a) * (r + q) * 0.8]; };
+      ctx.globalAlpha = al * (1 - tail); ctx.fillStyle = col; ctx.beginPath();
+      for (let i = 0; i <= 18; i++) ctx.lineTo(...P(i / 18, 5 * w * (i / 18) ** 1.3)); for (let i = 18; i >= 0; i--) ctx.lineTo(...P(i / 18, -5 * w * (i / 18) ** 1.3)); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   clampTo(x, y) { return this.inArena(x, y, 30) ? [x, y] : this.arenaAt(Math.atan2((y - this.arena.y) * 1.25, x - this.arena.x), 0.75); }
   draw(ctx, cx, cy, t) {
     if (this.state === 'air' || this.state === 'crouch') {
@@ -1839,6 +1849,13 @@ class Yeti extends Boss {
     this.meleeTell(ctx, cx, cy, 40);
     const roaring = this.state === 'roarUp' || this.state === 'roar' || this.state === 'poundUp';
     const img = roaring && this.flash <= 0 ? (this.dir === 'right' ? this.art.yeti.roar.right[0] : this.art.yeti.roar.left[0]) : this.sprite(this.art.yeti, Math.floor(this.anim) % 2);
+    // its plain blow: both arms go up as it winds up, and come down together
+    const blow = this.flash > 0 ? -1 : this.state === 'windup' ? Math.min(3, Math.floor((1 - this.st / (this.stMax || 0.55)) * 5)) : this.state === 'recover' && this.st > 0.35 ? (this.st > 0.75 ? 4 : this.st > 0.7 ? 5 : 6) : this.state === 'recover' && this.st > 0.2 ? 0 : -1;
+    if (blow >= 0) {
+      if (blow > 3) this.blowMarks(ctx, this.x - cx, this.y - cy - 30, (0.8 - this.st) / 0.4);
+      this.blit(ctx, (this.dir === 'right' ? this.art.yeti.blow.right : this.art.yeti.blow.left)[blow], cx, cy, blow === 3 ? -3 : blow > 4 ? 2 : 0, blow === 3 ? Math.round(Math.sin(t * 60)) : 0);
+      return;
+    }
     const shake = this.state === 'roar' || this.state === 'crouch' ? Math.round(Math.sin(t * 50) * 2) : 0;
     this.blit(ctx, img, cx, cy, -Math.round(this.lift || 0) - (this.state === 'poundUp' ? Math.round((1 - this.st / 0.85) * 12) : 0), shake);
   }

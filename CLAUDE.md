@@ -166,8 +166,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
   until the owner asks.
 - The Lost Boy is Peter's ghost. Players are never told: he is only ever "the Lost Boy", his magic is sweet and tender (never
   necromancy), he leaves no footprints, and Catch, Downhill and Wishing Stars quietly echo the glove, the bike and the arrows.
-  Once the story has been finished (`profile.krampus`), the hero menu shows him with the new glove and the name Peter
-  (`heroLabel` in main.js). Nothing explains it, and no text may.
+  Once the story has been finished (`profile.krampus`), the hero menu shows him with the new glove. His name there
+  stays "The Lost Boy", never Peter (the owner's wish, 2026-12-27). Nothing explains the glove, and no text may.
 - Saved characters: any number, each with a name, a hero and a whole game of their own. Switching (title screen, or Esc > Switch
   Character) saves and reloads the page, so nothing of one game can leak into another. Unlocks and settings are shared.
 - Multiplayer: join codes from the Esc menu. A guest keeps their own character, XP and items; the world

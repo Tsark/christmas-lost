@@ -6,6 +6,7 @@ import './casts2.js';
 import './casts3.js';
 import { traitsUpdate, traitsStrike, traitsHurt, traitsLast } from './traits.js';
 import { starShot, arrowShot } from './friends.js';
+import { yetiBlow, YETI_BLOW, YETI_AT } from './heroes.js';
 import { sfx } from './audio.js';
 import { ITEMS, START_INVENTORY } from './items.js';
 import { gearStats, GEAR, ACTIVES } from './gear.js';
@@ -300,7 +301,7 @@ export class Player {
 
     const m = frozen ? { x: 0, y: 0 } : input.move();
     const onIce = world.isIce(this.x, this.y) && !this.pas('steady');
-    const slow = this.beamT > 0 || this.breathT > 0 ? 0.55 : this.twirlT > 0 ? 1 : this.attackT > 0 ? 0.8 : this.castT > 0 ? 0.75 : 1;
+    const slow = this.beamT > 0 || this.breathT > 0 ? 0.55 : this.twirlT > 0 ? 1 : this.attackT > (this.char === 'yeti' ? YETI_BLOW[this.combo === 1 ? 1 : 0] - 0.22 : 0) ? 0.8 : this.castT > 0 ? 0.75 : 1;
     this.slowT = Math.max(0, (this.slowT || 0) - dt * (1 + 5 * this.pas('steady')));
     if (this.breathT > 0) this.dirAim = this.aimAngle(combat, 170, input.aimAt);
     const debuff = this.slowT > 0 ? 0.55 : 1;
@@ -593,12 +594,14 @@ export class Player {
       const ang = this.aimAngle(combat, 60, aimAt);
       this.dir = dirOf(ang);
       this.combo = this.comboT > 0 ? (this.combo + 1) % 2 : 0;
-      this.comboT = 0.7; this.attackT = 0.22; this.attackAng = ang;
       const big = this.combo === 1;
+      this.comboT = 0.7; this.attackT = YETI_BLOW[this.combo]; this.attackAng = ang; // (how he moves: yetiBlow in heroes.js)
       this.cd.basic = this.cdMax.basic = (big ? 0.55 : 0.4) * this.attackPace();
       sfx('swing', big ? 1.3 : 0.9);
       combat.hitArc(this.x, this.y - 12, ang, big ? 54 : 48, 1.3, this.power * this.meleeMult() * (big ? 2.0 : 1.5), big ? 280 : 160, this.mOpts({}));
-      if (big) combat.shake(2);
+      const px = this.x + Math.cos(ang) * 34, py = this.y - 4 + Math.sin(ang) * 26;
+      if (big) combat.later(0.09, () => { if (this.dead) return; combat.shake(3); combat.fx.wave(px, py, 34, PALS.frost, { w: 4 }); combat.fx.sparks(px, py - 4, 18, 120, ['#ffffff', '#dff3ff', '#9fd8ff'], { up: 40 }); sfx('land', 0.7); });
+      else combat.fx.sparks(px, py - 8, 8, 90, ['#ffffff', '#dff3ff']);
       return;
     }
     if (this.char === 'snowman') {
@@ -848,13 +851,15 @@ export class Player {
     const act = this.pose && hero && hero.poses && hero.poses[this.pose];
     const f = act && !(this.flash > 0) ? act[this.dir][0] : this.moving ? frames[ph] : frames[1];
     // walking bobs on every other frame; standing still, Santa breathes slowly
+    const blow = this.char === 'yeti' && this.attackT > 0 && !(this.flash > 0) ? this.blow() : null;
     const bob = this.moving ? (ph % 2 === 1 ? -1 : 0) : Math.sin(t * 2.2) > 0.6 ? -1 : 0;
     const blink = this.invuln > 0 && this.flash <= 0 && this.dashT <= 0 && Math.floor(this.invuln * 16) % 2 === 0;
-    const caneBehind = this.attackT > 0 && Math.sin(this.attackAng) < -0.3;
+    const caneBehind = this.attackT > 0 && (this.char === 'yeti' || Math.sin(this.attackAng) < -0.3);
     if (caneBehind) this.drawSwing(ctx, sx, sy - 15);
     if (this.char === 'lostboy') { ctx.globalAlpha = 0.16 + 0.03 * Math.sin(t * 2.6); ctx.fillStyle = '#ffd98a'; for (const r of [22, 15, 9]) for (let q = -r; q <= r; q += 2) { const w = Math.round(Math.sqrt(r * r - q * q)); ctx.fillRect(sx - w, sy - 1 + Math.round(q * 0.5), w * 2, 1); } } // lamplight on the snow
     ctx.globalAlpha = blink ? 0.45 : this.unseen ? 0.4 : 1;
-    if (Math.abs(this.sqx - 1) > 0.02 || Math.abs(this.sqy - 1) > 0.02) {
+    if (blow) ctx.drawImage(yetiBlow(this.dir, blow.kind, blow.u), sx - YETI_AT[0], sy - YETI_AT[1] - z);
+    else if (Math.abs(this.sqx - 1) > 0.02 || Math.abs(this.sqy - 1) > 0.02) {
       // squash & stretch around his feet
       ctx.save(); ctx.translate(sx, sy - z); ctx.scale(this.sqx, this.sqy); ctx.drawImage(f, -hw, -35 + bob); ctx.restore();
     } else ctx.drawImage(f, sx - hw, sy - 35 + bob - z);
@@ -875,7 +880,30 @@ export class Player {
     }
   }
 
+  // how far through a blow the Yeti is, and which
+  blow() { const kind = this.combo === 1 ? 1 : 0; return { kind, u: Math.max(0, Math.min(1, 1 - this.attackT / YETI_BLOW[kind])) }; }
+  // the air his paws tear through: three claws' worth of white, in the way the arm went (one arm across, or both closing in)
+  drawSwoosh(ctx, sx, sy) {
+    const { kind, u } = this.blow(), head = Math.min(1, Math.max(0, u - 0.1) * 2.5), tail = Math.max(0, Math.min(1, (u - 0.38) * 1.9)), side = this.dir === 'left' || this.dir === 'right', half = kind && !side ? 1.75 : 1.5, R = kind ? 47 : 42;
+    if (tail >= 1) return;
+    // `off`: how far from the aim, on the side the paw came from. Over the top when he faces sideways; round him otherwise
+    for (const s of kind && !side ? [-1, 1] : [this.dir === 'right' ? 1 : -1]) {
+      const to = kind && !side ? 0 : -half, from = half + (to - half) * tail, at = half + (to - half) * head; if (from - at < 0.05) continue;
+      for (let c = 0; c < 3; c++) {
+        const r = R - c * 9, thick = (kind ? 8 : 7) * (c === 1 ? 1.25 : 0.9) * (1 - tail * 0.6), n = 18, P = (off, q) => [sx + Math.cos(this.attackAng - s * off) * (r + q), sy + 3 + Math.sin(this.attackAng - s * off) * (r + q) * 0.8];
+        for (const [w, col, al] of [[1, '#2f7fd0', 0.85], [0.62, '#a9dcff', 1], [0.34, '#ffffff', 1]]) {
+          // (a claw mark: nothing at the tail, thickest just behind the paw)
+          ctx.globalAlpha = al * (1 - tail); ctx.fillStyle = col; ctx.beginPath();
+          for (let i = 0; i <= n; i++) { const f = i / n, q = P(from + (at - from) * f, thick * w * f ** 1.3 * 0.6); ctx.lineTo(q[0], q[1]); }
+          for (let i = n; i >= 0; i--) { const f = i / n, q = P(from + (at - from) * f, -thick * w * f ** 1.3 * 0.6); ctx.lineTo(q[0], q[1]); }
+          ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
   drawSwing(ctx, sx, sy) {
+    if (this.char === 'yeti') { this.drawSwoosh(ctx, sx, sy); return; }
     if (this.char === 'direwolf' || this.char === 'huntsman' || this.char === 'lostboy') return; // (drawn as light, by fx)
     const p = Math.min(1, 1 - this.attackT / 0.22);
     const half = this.combo === 2 && this.path === 'crunch' ? 1.4 : 1.1;
@@ -883,10 +911,10 @@ export class Player {
     for (let i = 0; i < 10; i++) {
       const aa = this.attackAng - half + 2 * half * p * (i / 9);
       const x = Math.round(sx + Math.cos(aa) * 20), y = Math.round(sy + Math.sin(aa) * 16);
-      ctx.fillStyle = this.char === 'reindeer' ? (i % 2 ? 'rgba(216,192,138,0.85)' : 'rgba(255,255,255,0.85)') : this.char === 'krampus' ? (i % 2 ? 'rgba(138,144,156,0.9)' : 'rgba(92,98,112,0.9)') : this.char === 'yeti' ? 'rgba(255,255,255,0.85)' : i % 2 ? 'rgba(216,67,59,0.8)' : 'rgba(255,255,255,0.85)';
+      ctx.fillStyle = this.char === 'reindeer' ? (i % 2 ? 'rgba(216,192,138,0.85)' : 'rgba(255,255,255,0.85)') : this.char === 'krampus' ? (i % 2 ? 'rgba(138,144,156,0.9)' : 'rgba(92,98,112,0.9)') : i % 2 ? 'rgba(216,67,59,0.8)' : 'rgba(255,255,255,0.85)';
       ctx.fillRect(x - 1, y - 1, 2, 2);
     }
-    if (this.char === 'reindeer' || this.char === 'krampus' || this.char === 'yeti') return; // antlers, chains or paws: not a candy cane
+    if (this.char === 'reindeer' || this.char === 'krampus') return; // antlers or chains: not a candy cane
     ctx.save();
     ctx.translate(sx + Math.cos(a) * 6, sy + Math.sin(a) * 4);
     ctx.rotate(a + Math.PI / 2);

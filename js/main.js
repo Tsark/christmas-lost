@@ -474,8 +474,8 @@ const profile = (() => { try { return JSON.parse(localStorage.getItem(PROFILE_KE
 const saveProfile = () => { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* ignore */ } };
 let charPick = 'santa';
 // the name under a hero in the menus
-// (once the story has been finished, the boy has his name back, and a new glove. Nothing ever explains it.)
-const heroLabel = (id) => (id === 'lostboy' && profile.krampus ? 'Peter' : (HEROES[id] || HEROES.santa).name);
+// (once the story has been finished the boy has a new glove. He is still only ever the Lost Boy, and nothing explains it.)
+const heroLabel = (id) => (HEROES[id] || HEROES.santa).name;
 function portrait(id, suit = null) {
   const c = document.createElement('canvas'); c.width = id === 'direwolf' ? 50 : 32; c.height = 48;
   const g = c.getContext('2d');
@@ -842,7 +842,7 @@ function describeGear(g, worn) {
   if (g.active) lines.push(`<div class="act">Ability (${input.touchMode ? 'the star button' : shortKey('gear')}): ${ACTIVES[g.active].name}. ${ACTIVES[g.active].desc}</div>`);
   // the hero's true totals with it on (abilities, sets and all), and how far each is from now
   const on = player.gear[g.slot] === g.id && worn !== 'bag';
-  if (fits(g, player.path)) { const rows = on ? gearRows(player, g.slot, null, true) : gearRows(player, g.slot, g.id); lines.push(`<div class="gtot"><b>${on ? 'Your totals, and what this gives' : player.gear[g.slot] ? `Your totals, instead of ${GEAR[player.gear[g.slot]].name}` : 'Your totals with this on'}</b>${rowsHtml(rows) || 'Nothing would change.'}</div>`); }
+  if (fits(g, player.path)) { const rows = on ? gearRows(player, g.slot, null, true) : gearRows(player, g.slot, g.id); lines.push(`<div class="gtot"><b>${on ? 'Your totals, and what this gives' : 'New Totals if equipped:'}</b>${rowsHtml(rows) || 'Nothing would change.'}</div>`); }
   if (g.set) lines.push(describeSet(g.set));
   if (!fits(g, player.path)) lines.push(`<div class="worse">${{ crunch: 'Christmas Crunch Santa fights with swords.', magic: 'Arctic Magic Santa casts with wands.', elf: 'The Elf works with wands.', reindeer: 'The Reindeer fights with swords.' }[player.path] || `${HeroName()} ${['direwolf', 'huntsman', 'krampus', 'yeti'].includes(player.path) ? 'fights with swords' : 'works with wands'}.`}</div>`);
   return lines.join('');

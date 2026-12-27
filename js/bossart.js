@@ -191,8 +191,9 @@ function reflections(santa) {
 
 /* --------------------------------------------------------------- the Yeti (secret) */
 // A huge, shaggy white beast with a slate-blue face, long arms and small, sad eyes.
-function yeti(f, roar) {
-  const W = 72, H = 76, pb = new PixBuf(W, H);
+// blow: null, or 0 (arms at its sides) to 1 (thrown up) to 2 (brought down in front of it), with more room to swing them
+function yeti(f, roar, blow = null) {
+  const W = 72, H = 76, big = blow !== null, buf = new PixBuf(big ? W + 72 : W, big ? H + 24 : H), pb = big ? shifted(buf, 36, 24) : buf;
   const F = K('#eef3f8'), Fd = K('#c9d6e6'), Fs = K('#a9b8cc'), S = K('#5a6a8a'), Sd = K('#3a4868'), E = roar ? K('#ff6a5a') : K('#1a1a2a');
   // legs
   const lift = f ? 2 : 0;
@@ -202,7 +203,8 @@ function yeti(f, roar) {
   pb.ellipse(36, 44, 25, 22, F);
   for (let i = 0; i < 70; i++) { const x = 12 + ((i * 37) % 48), y = 26 + ((i * 23) % 36); pb.set(x, y, (x + y) % 3 ? Fd : Fs); pb.set(x, y + 1, Fd); }
   // long arms hanging to the ground (raised when it roars)
-  if (roar) { pb.thick(14, 34, 4, 12, 8, F); pb.thick(58, 34, 68, 12, 8, F); pb.ellipse(4, 10, 5, 5, S); pb.ellipse(68, 10, 5, 5, S); }
+  if (big) { /* (the arms go on last, over all of it) */ }
+  else if (roar) { pb.thick(14, 34, 4, 12, 8, F); pb.thick(58, 34, 68, 12, 8, F); pb.ellipse(4, 10, 5, 5, S); pb.ellipse(68, 10, 5, 5, S); }
   else { pb.thick(13, 34, 8, 60 + lift, 8, F); pb.thick(59, 34, 64, 60 - lift, 8, F); pb.ellipse(8, 63 + lift, 5, 4, S); pb.ellipse(64, 63 - lift, 5, 4, S); }
   // head with a blue face and a crest of fur
   pb.ellipse(36, 20, 15, 13, F);
@@ -212,8 +214,19 @@ function yeti(f, roar) {
   pb.line(28, 17, 33, 18, Sd); pb.line(44, 17, 39, 18, Sd); // worried brows
   if (roar) { pb.rect(31, 25, 10, 6, K('#2a1a2a')); pb.rect(32, 25, 2, 2, F); pb.rect(38, 25, 2, 2, F); }
   else pb.rect(33, 28, 6, 1, Sd);
-  pb.outline(INK);
-  return pb.toCanvas();
+  if (big) for (const s of [-1, 1]) {
+    const up = Math.min(1, blow), dn = Math.max(0, blow - 1), a = ((up < 1 ? 80 - 150 * up : -70 + 172 * dn) * Math.PI) / 180, len = 29 + 5 * Math.sin(Math.PI * Math.min(1, dn)), r = 6 + 2 * up, sx = 36 + s * 21, sy = 34, x = sx + s * Math.cos(a) * len, y = sy + Math.sin(a) * len, c = s > 0 ? a : Math.PI - a;
+    pb.thick(sx, sy, x, y, 11, F); pb.thick(sx + (x - sx) * 0.3, sy + (y - sy) * 0.3 + 3, x, y + 3, 4, Fd); for (const k of [0.3, 0.5, 0.7]) pb.rect(Math.round(sx + (x - sx) * k), Math.round(sy + (y - sy) * k), 2, 2, Fs);
+    pb.ellipse(x, y, r, r * 0.9, S); pb.ellipse(x - Math.cos(c) * r * 0.5, y - Math.sin(c) * r * 0.5, r * 0.6, r * 0.55, Fd);
+    for (const q of [-0.65, -0.05, 0.55]) pb.thick(x + Math.cos(c + q) * r, y + Math.sin(c + q) * r, x + Math.cos(c + q) * (r + 5), y + Math.sin(c + q) * (r + 5), 2.4, F);
+  }
+  buf.outline(INK);
+  return buf.toCanvas();
+}
+// a view of a PixBuf that draws (dx, dy) further on
+function shifted(pb, dx, dy) {
+  const o = { set: (x, y, c) => pb.set(Math.floor(x) + dx, Math.floor(y) + dy, c), rect: (x, y, w, h, c) => pb.rect(x + dx, y + dy, w, h, c), ellipse: (x, y, a, b, c) => pb.ellipse(x + dx, y + dy, a, b, c), poly: (p, c) => pb.poly(p.map(([x, y]) => [x + dx, y + dy]), c), line: (a, b, c, d, q) => pb.line(a + dx, b + dy, c + dx, d + dy, q), thick: (a, b, c, d, w, q) => pb.thick(a + dx, b + dy, c + dx, d + dy, w, q) };
+  return o;
 }
 /* --------------------------------------------------------------- the Evil Snowman (secret) */
 // Three snowballs, a battered top hat, a long carrot nose and coal eyes that glow.
@@ -263,7 +276,7 @@ export function buildBossArt(santa) {
     chocoSmall: set([choco(0, true), choco(1, true)]),
     money: set([money(0), money(1)]),
     popup: popup(), popupFlash: whiteOf(popup()), coin: coin(), bubble: bubble(), reflections: reflections(santa),
-    yeti: { ...set([yeti(0, false), yeti(1, false)]), roar: set([yeti(0, true)]) },
+    yeti: { ...set([yeti(0, false), yeti(1, false)]), roar: set([yeti(0, true)]), blow: set([0.25, 0.5, 0.75, 1, 1.35, 1.7, 2, 1.9].map((b) => yeti(0, b >= 1, b))) },
     snowman: { ...set([snowman(0), snowman(1)]), top: set([snowman(0, 'top'), snowman(1, 'top')]), base: snowman(0, 'base') },
     snowling: set([snowling(0), snowling(1)]),
   };
