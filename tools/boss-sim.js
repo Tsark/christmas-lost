@@ -18,14 +18,15 @@ export async function setupBossSim({ blind = true } = {}) {
   P.update = function (dt, inp, w, fr, c) { return P.__orig.call(this, dt, window.__bossOn ? pad : inp, w, fr, c); };
   const shut = () => { if (G.dialog.open) { G.dialog.open = false; document.getElementById('dialog').classList.remove('on'); } };
 
-  function run(id, { tier = 0, path = 'crunch', react = 0.75, secs = 240 } = {}) {
-    const last = id === 'krampus'; if (last) tier = 6;
+  function run(id, { tier = 0, path = 'crunch', react = 0.75, secs = 240, level = 0, gear = 0 } = {}) {
+    const last = id === 'krampus', valley = ['clod', 'gawk', 'meathook'].includes(id); if (last || valley) tier = 6;
     C.clearAll(); G.game.bossFight = null; G.game.finale = null; G.world.setArena(null);
-    makeSanta(path, STAGE[tier][0], STAGE[tier][1], Math.min(6, tier));
+    makeSanta(path, level || (valley ? 20 : STAGE[tier][0]), gear || (valley ? 5 : STAGE[tier][1]), Math.min(6, tier));
     // the guardian being fought must still be standing
-    const order = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'].filter((k) => k !== id).slice(0, last ? 6 : tier);
+    const order = ['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'].filter((k) => k !== id).slice(0, last || valley ? 6 : tier);
     if (last) order.push(...['phone', 'mirror', 'laptop', 'sportscar', 'chocolate', 'money'].filter((k) => !order.includes(k)));
     G.game.flags.defeated = Object.fromEntries(order.map((k) => [k, true])); G.game.flags.beat = { ...G.game.flags.defeated }; G.game.keys = order.length; G.game.flags.sawVision = true;
+    G.game.flags.sawDoor = true; if (valley && G.game.place !== 'valley') { G.game.flags.p2 = { father: true, flown: true, saw: true }; G.goPlace('valley'); }
     if (last) {
       if (!G.game.inCave) G.enterCave();
       const k = G.game.krampus; P.x = k.x; P.y = k.y + 150; G.step(1 / 60, 2);
@@ -47,7 +48,7 @@ export async function setupBossSim({ blind = true } = {}) {
         // danger: shots about to land, marked ground underfoot, or a swing being wound up close by
         const shot = C.proj.find((q) => { if (q.team !== 'enemy') return false; const dx = P.x - q.x, dy = py - q.y, L = Math.hypot(dx, dy); return L < 60 && dx * q.vx + dy * q.vy > 0 && Math.abs(dx * q.vy - dy * q.vx) / (Math.hypot(q.vx, q.vy) || 1) < 16; });
         const mark = C.groundFx.find((g) => g.r && g.t < 1.2 && Math.hypot(g.x - P.x, (g.y - P.y) * 1.3) < g.r + 8);
-        const swing = C.enemies.find((e) => !e.dead && /windup|swipe|tail|slamUp|poundUp|buzz|inflate|flare|crouch|aim/.test(e.state || '') && Math.hypot(e.x - P.x, e.y - P.y) < (e.boss ? 105 : 46));
+        const swing = C.enemies.find((e) => !e.dead && /Tell|windup|swipe|tail|slamUp|poundUp|buzz|inflate|flare|crouch|aim/.test(e.state || '') && Math.hypot(e.x - P.x, e.y - P.y) < (e.boss ? 105 : 46));
         think -= 1 / 30;
         if ((shot || mark || swing) && think <= 0) {
           think = 0.14;

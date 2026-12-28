@@ -64,6 +64,7 @@ body.touch.playing #touch { display: block; }
 .b-a3 { width: 42px; height: 42px; right: 88px; bottom: 98px; }
 .b-a4 { width: 42px; height: 42px; right: 40px; bottom: 136px; }
 .b-a5 { width: 42px; height: 42px; right: 172px; bottom: 108px; }
+.b-a6 { width: 42px; height: 42px; right: 122px; bottom: 146px; }
 .b-act { width: 40px; height: 40px; right: 0; bottom: 140px; font-size: 16px !important; }
 #menuBtn { position: absolute; right: 92px; top: calc(var(--gp) * 20 + 4px); width: 34px; height: 34px; border-radius: 50%;
   font-family: var(--font); font-size: 13px; color: #f5f1ea; background: rgba(20,24,48,0.75); border: 3px solid #f5f1ea;
@@ -329,6 +330,14 @@ body.cine #wallet, body.intro #wallet { visibility: hidden; }
 .inv-info .stat, .shop-info .stat { color: #cfe8c8; } .inv-info .worse, .shop-info .worse { color: #ff8a7a; } .inv-info .better, .shop-info .better { color: #7dff9a; } .inv-info .spec, .shop-info .spec { color: #9fdcff; } .inv-info .act, .shop-info .act { color: #ffd36b; }
 .shop-info h3 { margin: 6px 0; font-size: clamp(9px, 1.3vw, 12px); }
 .inv-info .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.gift-slot { display: none !important; }
+body.has-gifts .gift-slot { display: flex !important; }
+.gift-slot .gift-ico { width: 21px; height: 24px; image-rendering: pixelated; }
+.gift-slot .count { position: absolute; left: 3px; top: 2px; font-family: var(--font); font-size: 8px; color: #fff; text-shadow: 1px 1px 0 #000; }
+.gift-slot.empty { opacity: 0.45; }
+.b-gift { width: 42px; height: 42px; right: 220px; bottom: 58px; }
+.b-gift .gift-ico { width: 18px; height: 20px; }
+.b-gift .count { left: 50%; top: auto; bottom: -2px; transform: translateX(-50%); font-size: 7px; }
 .gear-slot { display: none !important; }
 body.has-active .gear-slot { display: flex !important; }
 /* the shop */

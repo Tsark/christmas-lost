@@ -2,6 +2,7 @@
 // and their minions. Everything is drawn in code.
 import { PixBuf, col, makeCanvas, hash2 } from './util.js';
 import { mirror, whiteOf } from './chars.js';
+import { buildYuleArt } from './yuleart.js';
 
 const K = (h, a) => col(h, a);
 const INK = K('#120c14');
@@ -279,5 +280,6 @@ export function buildBossArt(santa) {
     yeti: { ...set([yeti(0, false), yeti(1, false)]), roar: set([yeti(0, true)]), blow: set([0.25, 0.5, 0.75, 1, 1.35, 1.7, 2, 1.9].map((b) => yeti(0, b >= 1, b))) },
     snowman: { ...set([snowman(0), snowman(1)]), top: set([snowman(0, 'top'), snowman(1, 'top')]), base: snowman(0, 'base') },
     snowling: set([snowling(0), snowling(1)]),
+    ...buildYuleArt(), // the valley (Part Two)
   };
 }

@@ -23,8 +23,8 @@ export function createSkyMenu(H) {
     cv.width = LW; cv.height = LH; g.imageSmoothingEnabled = false;
     const pw = compact ? 0 : 312, reg = (W - pw) / K, top = (compact ? 44 : 64) / K, bar = (compact ? 74 : 124) / K;
     L = { pw, reg, top, bar, cw: reg / 4, ch: (LH - top - bar) / 3 };
-    L.r = Math.min(L.cw * 0.26, L.ch * 0.36); L.slot = compact ? 24 : 24; L.slotY = LH - (compact ? 34 : 62 / K); L.gap = compact ? 62 : 54;
-    L.slotX = (i) => (compact ? reg / 2 + (i - 2) * L.gap : reg / 2 + (i - 2) * L.gap);
+    L.r = Math.min(L.cw * 0.26, L.ch * 0.36); L.slot = compact ? 24 : 24; L.slotY = LH - (compact ? 34 : 62 / K); L.gap = compact ? Math.min(62, reg / 6.1) : 50;
+    L.slotX = (i) => reg / 2 + (compact ? 0 : 11) + (i - (SLOT_KEYS.length - 1) / 2) * L.gap;
     const y0 = (compact ? 60 : 132) / K; L.bx = reg / 2; L.br = Math.min(reg * 0.3, (LH - y0 - (compact ? 12 : 26) / K) * 0.485); L.by = y0 + L.br * 1.02;
     box.classList.toggle('compact', compact); paintSky(); cache.clear();
   }
@@ -74,7 +74,7 @@ export function createSkyMenu(H) {
       if (mask(id) === FULL) for (let k = 0; k < 8; k++) { const a = t * 0.8 + (k / 8) * 6.28; g.fillStyle = k % 2 ? '#ffffff' : ab.pal.c; g.fillRect(Math.round(x + Math.cos(a) * L.r * 1.17), Math.round(y + Math.sin(a) * L.r * 1.17), 2, 2); }
     });
     const n = slotsAt(P().level), why = H.swapWhy(), want = M.pick || (M.drag && M.drag.on);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < SLOT_KEYS.length; i++) {
       const x = L.slotX(i), y = L.slotY, id = P().slots[i], lock = i >= n, near = M.drag && M.drag.on && !lock && Math.hypot(M.drag.x - x, M.drag.y - y) < 32, r = L.slot;
       poly(g, hexPts(x, y, r, Math.PI / 6), '#0a1026'); poly(g, hexPts(x, y, r - 2, Math.PI / 6), lock ? '#3a466a' : near || (want && !why && Math.sin(t * 6) > 0) ? '#ffd36b' : id ? AB[id].pal.c : '#56658a'); poly(g, hexPts(x, y, r - 4, Math.PI / 6), lock ? '#161f3c' : '#13224a');
       if (lock) { g.fillStyle = '#7f8fb5'; g.fillRect(x - 6, y - 2, 12, 9); g.fillRect(x - 4, y - 8, 8, 2); g.fillRect(x - 5, y - 7, 2, 5); g.fillRect(x + 3, y - 7, 2, 5); g.fillStyle = '#0c1430'; g.fillRect(x - 1, y + 1, 2, 3); } else if (id) put(AB[id], x, y, r - 7, M.drag && M.drag.on && M.drag.from === i + 1 ? 0.3 : 1);
@@ -102,7 +102,7 @@ export function createSkyMenu(H) {
       o.push(`<div class="sk-head"><h2>Abilities</h2><div class="sk-tabs"><button class="sk-tab ${M.tab ? '' : 'on'}" data-tab="0">${esc(POOL_NAMES[p.path])}</button><button class="sk-tab ${M.tab ? 'on' : ''}" data-tab="1">For Everyone</button></div><span class="sk-pts">${pts} point${pts === 1 ? '' : 's'}</span>${undoable() ? '<button class="pbtn ghost undo" data-do="undo">Undo</button>' : ''}</div>`);
       list().forEach((id, i) => { const [x, y] = place(i), m = mask(id); o.push(at(x * K - 90, (y + L.r * 1.12) * K + 3, 180, `${esc(AB[id].name)}${m & 1 ? '' : AB[id].type === 'p' ? '<br><i>passive</i>' : ''}`, m & 1 ? 'nm own' : 'nm')); });
       const n = slotsAt(p.level);
-      for (let i = 0; i < 5; i++) { const id = p.slots[i], lab = i >= n ? `level ${SLOT_LEVELS[i]}` : id && AB[id].type === 'p' ? 'passive' : H.touch() ? i + 1 : H.keyName(i); o.push(at(L.slotX(i) * K - 45, (L.slotY + L.slot) * K - 3, 90, `<b>${lab}</b>`, 'key')); }
+      for (let i = 0; i < SLOT_KEYS.length; i++) { const id = p.slots[i], lab = i >= n ? `level ${SLOT_LEVELS[i]}` : id && AB[id].type === 'p' ? 'passive' : H.touch() ? i + 1 : H.keyName(i); o.push(at(L.slotX(i) * K - 45, (L.slotY + L.slot) * K - 3, 90, `<b>${lab}</b>`, 'key')); }
       const why = H.swapWhy(), hint = M.msg || (why ? why : M.pick ? (M.pick.slot ? `${AB[M.pick.id].name}: choose another slot, or take it out.` : `Choose a slot for ${AB[M.pick.id].name}.`) : compact ? 'Tap a snowflake to open it.' : 'Drag snowflakes into the slots to use them. Only selected abilities count.');
       o.push(`<div class="sk-hint">${esc(hint)}</div>`);
       if (M.hover && !compact && !M.drag) o.push(card(M.hover, list().indexOf(M.hover)));
@@ -185,7 +185,7 @@ export function createSkyMenu(H) {
   });
   const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / K, (e.clientY - r.top) / K]; };
   const flakeAt = (x, y) => { const l = list(); for (let i = 0; i < l.length; i++) { const [px, py] = place(i); if (Math.hypot(x - px, y - py) < L.r * 1.15) return l[i]; } return null; };
-  const slotAt = (x, y) => { for (let i = 0; i < 5; i++) if (Math.hypot(x - L.slotX(i), y - L.slotY) < L.slot + 6) return i; return -1; };
+  const slotAt = (x, y) => { for (let i = 0; i < SLOT_KEYS.length; i++) if (Math.hypot(x - L.slotX(i), y - L.slotY) < L.slot + 6) return i; return -1; };
   const partAt = (x, y) => { if (Math.hypot(x - L.bx, y - L.by) < L.br / 4) return [-1, -1]; let best = null, bd = compact ? 30 : Math.max(12, 26 / K); for (const n of nodes(AB[M.cur].type)) { const d = Math.hypot(x - L.bx - n.x * L.br, y - L.by - n.y * L.br); if (d < bd) { bd = d; best = [n.arm, n.fork]; } } if (best) return best; for (const n of nodes(AB[M.cur].type)) if (n.fork < 0) { const a = Math.max(0, Math.min(1, ((x - L.bx) * n.x + (y - L.by) * n.y) / (L.br * (n.x * n.x + n.y * n.y)))); if (a > 0.3 && Math.hypot(x - L.bx - n.x * L.br * a, y - L.by - n.y * L.br * a) < 8) return [n.arm, -1]; } return null; };
   cv.addEventListener('pointerdown', (e) => {
     const [x, y] = pos(e); if (M.stats && compact) { M.stats = false; return text(); }

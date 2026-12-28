@@ -21,6 +21,8 @@ import { Chat, drawBubble } from './chat.js';
 import { Intro } from './intro.js';
 import { setupFullscreen, goFullscreen, installed } from './fullscreen.js';
 import { VisionScene, LairScene, EndingScene } from './cine.js';
+import { createPart2, P2_BOSSES } from './part2.js';
+import { GIFT_MOST } from './gifts.js';
 import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
@@ -76,13 +78,14 @@ addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
 document.body.classList.toggle('touch', input.touchMode);
 
-let art, world, player, combat, mapView, mp = null;
+let art, world, player, combat, mapView, mp = null, p2 = null;
 let wilds = null, overworld = null, cave = null, doorSpot = null; // the forest, the ice cave, and the spot outside the cave door
 const game = {
   state: 'loading', t: 0, cam: { x: 0, y: 0 }, view: { x: 0, y: 0 }, zone: null, keys: 0,
   flags: {}, checkpoint: null, deadT: 0, paused: false,
   // multiplayer groundwork: party size drives difficulty; menus don't pause the world in multiplayer
   multiplayer: false, partySize: 1,
+  place: '', // where the story is: '' the forest, 'cave', 'hall' (the workshop), 'valley' (part2.js)
   pvp: null, // while in the lobby or an arena (pvp.js)
 };
 
@@ -97,8 +100,9 @@ function init() {
   art.boss = buildBossArt(santa);
   Object.assign(art, buildItemArt());
   for (const c of document.querySelectorAll('.item-ico')) c.getContext('2d').drawImage(art.potion, 0, 0);
+  for (const c of document.querySelectorAll('.gift-ico')) c.getContext('2d').drawImage(art.gift, 0, 0);
   $('walletIco').getContext('2d').drawImage(art.cookie, 0, 0);
-  world = overworld = buildWorld();
+  world = overworld = buildWorld(); art.land = overworld.art;
   // presents open: the game draws them, shut or opened, from the save
   for (const p of world.props) if (p.present) p.draw = (g, cx, cy, t) => drawPresent(g, p.present, cx, cy, t);
   const door = world.interact.find((i) => i.door);
@@ -115,10 +119,14 @@ function init() {
     startBoss: (z, remote) => startBoss(z, remote), onKeyRemote: (id) => onKeyRemote(id),
     respawnMember: (enc, i) => { const f = foeScale(); combat.spawnMember(enc, i, f.scale, f.party); },
     onJoined: () => onJoined(),
-    enterCaveRemote: () => enterCaveRemote(), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
+    enterCaveRemote: () => enterCaveRemote(), goRemote: (w) => goRemote(w), goPlace: (w) => goPlace(w), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
+  });
+  p2 = createPart2({
+    game, combat, ui, dialog, player: () => player, art: () => art, play: playCine, save: () => save(), mp: () => mp, move: moveTo, text: heroText, touch: () => input.touchMode, key: shortKey, doorSpot: () => doorSpot,
+    drawPresent, rematch: () => rematch(), leaveCave: () => leaveCave(), confirm: (text, yes) => confirmBox(text, yes),
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
-  window.__game = { get map() { return { view: mapView, screen: mapScreen }; }, get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h), get pvp() { return game.pvp; }, input };
+  window.__game = { get p2() { return p2; }, moveTo, goPlace, get map() { return { view: mapView, screen: mapScreen }; }, get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h), get pvp() { return game.pvp; }, input };
   game.state = 'title';
   $('loading').remove();
   try { localStorage.removeItem('christmas-lost-save-v1'); } catch { /* ignore */ }
@@ -137,9 +145,10 @@ function save() {
   // in the PvP lobby only what was learned, chosen or worn is kept: the story's save stays exactly as it was
   if (game.pvp) { const old = roster.load(); if (old) roster.write(game.pvp.saveFor(old, player)); return; }
   const s = {
-    worldVer: WORLD_VER, checkpoint: game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
+    worldVer: WORLD_VER, checkpoint: p2.here() ? game.homeCp || { ...doorSpot } : game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
+    place: p2.here() ? game.place : '', cp2: game.place === 'valley' ? game.checkpoint : game.cp2 || null, seen2: p2.seen() || null,
     p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, flakes: player.flakes, slots: player.slots,
-      inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length } },
+      inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length }, gotGifts: player.gotGifts || undefined },
   };
   const out = mp ? mp.saveFor(s) : s;
   roster.write(out);
@@ -149,23 +158,23 @@ function dressHero(pl, s) {
   let refunded = false;
   // own stats first (gear is put on afterwards, on top of them)
   pl.gear = { weapon: null, hat: null, robe: null, boots: null };
-  pl.slots = [null, null, null, null, null]; pl.flakes = {};
+  pl.slots = [null, null, null, null, null, null]; pl.flakes = {};
   const sp = { ...(s.p || {}) };
   if (!sp.flakes) { // from before the snowflakes: every point comes back, at the new rate
     const had = (sp.points || 0) + Object.values(sp.ranks || {}).reduce((n, r) => n + r, 0), lv = sp.level || 1;
-    sp.points = POINTS_PER_LEVEL * (lv - 1) + Math.max(0, had - 2 * (lv - 1)); sp.flakes = {}; sp.slots = [null, null, null, null, null];
+    sp.points = POINTS_PER_LEVEL * (lv - 1) + Math.max(0, had - 2 * (lv - 1)); sp.flakes = {}; sp.slots = [null, null, null, null, null, null];
     refunded = lv > 1;
   }
   delete sp.ranks; const { flakes, slots, ...rest } = sp;
   Object.assign(pl, { ...rest, gear: undefined });
-  pl.flakes = Object.fromEntries(Object.entries(flakes).filter(([id]) => AB[id])); pl.slots = [0, 1, 2, 3, 4].map((i) => (slots && AB[slots[i]] ? slots[i] : null)); pl.uses = {}; pl.touchKit();
+  pl.flakes = Object.fromEntries(Object.entries(flakes).filter(([id]) => AB[id])); pl.slots = [0, 1, 2, 3, 4, 5].map((i) => (slots && AB[slots[i]] ? slots[i] : null)); pl.uses = {}; pl.touchKit();
   pl.gear = { weapon: null, hat: null, robe: null, boots: null, ...((s.p && s.p.gear) || {}) };
   if (!Array.isArray(pl.bag)) pl.bag = [];
   pl._b.speed = (HEROES[pl.char] || HEROES.santa).stats.speed; // (not in the save: every hero has a pace of their own)
   return refunded;
 }
 function applySave(s) {
-  game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start };
+  game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start }; game.cp2 = s.cp2 || null; game.seen2 = s.seen2 || null;
   // a save from the smaller, older world: everything carries over except where Santa stood and the map
   const oldWorld = !(s.worldVer >= 2);
   if (oldWorld) { game.checkpoint = { ...world.start }; s.explored = null; }
@@ -186,9 +195,10 @@ function applySave(s) {
   if (game.flags.won && Math.hypot(player.x - doorSpot.x, player.y - doorSpot.y) < 40) game.recall = true; // (straight after the ending)
   for (const enc of world.encounters) if (enc.first && game.flags.firstDone) enc.dead = enc.members.map(() => true);
   // a guardian beaten before the key was picked up leaves its key waiting in the arena
-  for (const id in game.flags.defeated || {}) if (!game.flags.beat?.[id] && !SECRET_IDS.includes(id)) { const z = world.zone(id); if (z) dropKey(id, z.x, z.y); }
+  for (const id in game.flags.defeated || {}) if (!game.flags.beat?.[id] && BOSS_IDS.includes(id)) { const z = world.zone(id); if (z) dropKey(id, z.x, z.y); }
   // saves from before rewards existed get theirs now
   for (const id in game.flags.beat || {}) grantReward(id);
+  if (s.place && game.flags.won) p2.enter(s.place);
   player.hp = player.maxHp;
   refreshSkillUi();
 }
@@ -206,8 +216,9 @@ function objective() {
   if (!player.path) return `Open the ability menu (${input.touchMode ? 'tap i' : shortKey('menu')})`;
   if (!game.flags.sawDoor) return 'Follow the claw tracks to the ice cave';
   if (game.keys < 6) return `Defeat the six guardians and take their keys (${game.keys}/6)`;
-  if (game.inCave) return game.flags.won ? 'Face the shadow' : game.bossFight ? 'Stop Krampus' : 'Find the creature';
-  if (game.flags.won) return 'Merry Christmas';
+  if (p2.here()) return p2.objective();
+  if (game.inCave) return game.flags.won ? (game.bossFight ? 'Face the shadow' : 'Step into a light') : game.bossFight ? 'Stop Krampus' : 'Find the creature';
+  if (game.flags.won) return 'Peter is still out there. Go back into the ice cave';
   return 'Return to the ice cave';
 }
 
@@ -324,7 +335,7 @@ function refreshSkillUi() {
   });
   const act = player.gs().active;
   for (const el of document.querySelectorAll('[data-slot="gear"], [data-act="gear"]')) el.title = act ? ACTIVES[act].name : 'Weapon ability';
-  for (const k of ['attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'dash', 'roll', 'potion', 'gear']) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) el.textContent = shortKey(k); }
+  for (const k of ['attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'dash', 'roll', 'potion', 'gift', 'gear']) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) el.textContent = shortKey(k); }
   $('menuBtn').classList.toggle('glow', player.level >= 2 && (player.points > 0 || !player.path));
 }
 
@@ -610,6 +621,7 @@ function showOverlay(name, on) {
 function saveHere() {
   if (game.pvp) { save(); return; }
   if (game.inCave) game.checkpoint = { ...doorSpot };
+  else if (game.place === 'hall') { /* (the workshop is always entered by its door) */ }
   else if (game.state === 'play' && !player.dead) game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
   save();
 }
@@ -789,17 +801,19 @@ $('optClose').addEventListener('click', () => closeOptions());
 function openMap() {
   if (game.state !== 'play' && game.state !== 'dead') return;
   if (game.inCave) { ui.banner("The map can't see inside the cave"); return; }
+  if (game.place === 'hall') { ui.banner('You know your way around in here'); return; }
   if (game.pvp && !lobbyMap()) return;
   $('mapName').textContent = game.pvp ? world.name : 'Map';
   $('mapHint').textContent = input.touchMode ? 'Pinch to zoom, drag to move' : `Scroll to zoom, drag to move. ${shortKey('map')} closes`;
   $('mapNote').textContent = game.pvp ? 'Stand on a sigil to play.' : 'Only places you have explored are shown.';
   closeHeld = false; showOverlay('map', true);
-  mapScreen.open(game.pvp ? lobbyMap() : mapView, player); drawMap();
+  mapScreen.open(game.pvp ? lobbyMap() : storyMap(), player); drawMap();
 }
 // (Close lies where the map button was: the tap that opened the map must not shut it again as the finger lifts)
 let closeHeld = false;
 $('mapClose').addEventListener('pointerdown', () => { closeHeld = true; });
 $('mapClose').addEventListener('click', (e) => { if (closeHeld || !e.detail) showOverlay('map', false); });
+const storyMap = () => (game.place === 'valley' ? p2.map : mapView);
 const mapScreen = new MapScreen($('mapc'));
 $('mapIn').addEventListener('click', () => mapScreen.zoomBy(1.6)); $('mapOut').addEventListener('click', () => mapScreen.zoomBy(1 / 1.6)); $('mapMe').addEventListener('click', () => { mapScreen.zoom = Math.max(mapScreen.zoom, Math.min(mapScreen.most, 4)); mapScreen.find(player); });
 addEventListener('keydown', (e) => { if (!overlays.map) return; const f = { Equal: 1.35, NumpadAdd: 1.35, Minus: 1 / 1.35, NumpadSubtract: 1 / 1.35 }[e.code]; if (f && !e.ctrlKey && !e.metaKey) { e.preventDefault(); mapScreen.zoomBy(f); } });
@@ -810,9 +824,9 @@ function lobbyMap() {
   if (!lobbyMaps.has(world)) lobbyMaps.set(world, new MapView(world, true));
   return lobbyMaps.get(world);
 }
-const MARK = { hub: '#ff9a3c', workshop: '#d8433b', cave: '#7fd0ff' };
+const MARK = { hub: '#ff9a3c', camp: '#ff9a3c', tree: '#b48cff', workshop: '#d8433b', cave: '#7fd0ff' };
 function drawMap() {
-  const inPvp = !!game.pvp, list = inPvp ? [...game.pvp.remotes.values()] : mp ? [...mp.remotes.values()].filter((r) => !r.cave) : [];
+  const inPvp = !!game.pvp, list = inPvp ? [...game.pvp.remotes.values()] : mp ? [...mp.remotes.values()].filter((r) => (r.place || '') === game.place) : [];
   const marks = inPvp ? world.sigils.map((s) => { const z = world.zoneAt(s.x, s.y), m = MODES[s.mode]; return { x: s.x, y: s.y, c: MODE_COLOR[s.mode], name: m.name, sub: z ? z.name.split('  -  ')[0] : '', note: s.n ? `${s.n} waiting` : '', big: 1 }; }).concat({ x: world.cx, y: world.cy, c: '#ff9a3c', name: world.name })
     : world.zones.map((z) => ({ x: z.x, y: z.y, c: MARK[z.id] || (z.secret ? '#b48cff' : z.boss ? '#ff5a5a' : '#f0c94e'), name: z.name, big: MARK[z.id] || z.boss ? 1 : 0 }));
   // (when the game is paused, the keys that walk move the map instead)
@@ -1056,7 +1070,7 @@ function onKill(e) {
   const enc = e.enc;
   const first = !!(enc && enc.first && !game.flags.firstDone);
   // the very first foe always lifts Santa to level 2, so the ability menu opens up right away
-  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * ((player.has('starlight') ? 1.1 : 1) + player.pas('xp'))));
+  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * (e.enc ? world.xpMul || 1 : 1) * ((player.has('starlight') ? 1.1 : 1) + player.pas('xp'))));
   player.addXp(xp, (lvl) => {
     ui.banner(slotsAt(lvl) > slotsAt(lvl - 1) ? `Level ${lvl}!  A new ability slot opens` : `Level ${lvl}!  +${POINTS_PER_LEVEL} ability points`);
     sfx('level');
@@ -1065,6 +1079,7 @@ function onKill(e) {
   });
   killPerks(e);
   if (e.boss) { onBossDefeated(e); return; }
+  if (game.place === 'valley' && !e.minion && Math.random() < (e.T.big ? 0.28 : 0.06)) combat.pickups.push({ kind: 'gift', x: e.x, y: e.y + 4, z: 14, vz: 90, t: 0 });
   if (first) {
     game.flags.firstDone = true;
     save();
@@ -1098,10 +1113,8 @@ function onDoor(it) {
   const vision = !game.flags.sawVision && !game.flags.won;
   const withVision = (then) => (vision ? playCine(new VisionScene(art), () => { game.flags.sawVision = true; save(); then(); }) : then());
   if (game.flags.won) {
-    const quiet = 'The great door stands open. Inside there is only torn paper, and it is quiet.';
-    // the shadow can be faced again, a while after each time (the host's call, like the first time)
-    if (!bossBack('krampus') || (mp && mp.isGuest())) dialog.show([quiet]);
-    else dialog.show([quiet, 'But the ice remembers. Deep in it, something horned is still standing.'], () => confirmBox('Go in, and face the shadow again?', () => { if (mp) mp.caveOpened(); enterCave(); }));
+    if (mp && mp.isGuest()) dialog.show(['The great door stands open, and two lights burn a long way in. They wait for the host of this world.']);
+    else { if (mp) mp.caveOpened(); enterCave(); }
   } else if (!game.flags.sawDoor) {
     dialog.show([
       'A colossal door of ice seals the cave. The claw tracks end here.',
@@ -1133,18 +1146,48 @@ function onDoor(it) {
 }
 
 /* ---------------------------------------------------------------- The finale */
+// from one place of the story to another. Every way in and out comes through here
+function moveTo(place, at, dir = 'down') {
+  combat.clearAll(); combat.pickups = []; liveCaches.clear();
+  for (const w of [overworld, world]) { for (const enc of w.encounters) enc.spawned = false; w.setArena(null); }
+  if (game.place === 'valley') game.cp2 = game.checkpoint;
+  if (!game.place) game.homeCp = game.checkpoint;
+  if (place === 'cave' && !cave) cave = buildCave();
+  world = combat.world = place === 'cave' ? cave : place === 'hall' ? p2.hall() : place === 'valley' ? p2.valley() : overworld;
+  game.place = place; game.inCave = place === 'cave';
+  game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null; game.look = null; game.haven = null; game.justFought = null; game.recall = false; $('bossbar').classList.remove('on');
+  player.x = at.x; player.y = at.y; player.vx = player.vy = 0; player.dir = dir; player.invuln = Math.max(player.invuln > 1e6 ? 0 : player.invuln, 1.5);
+  for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
+  if (place === 'valley') game.checkpoint = { x: Math.round(at.x), y: Math.round(at.y) }; else if (place !== 'hall') game.checkpoint = place === 'cave' ? { ...doorSpot } : { x: Math.round(at.x), y: Math.round(at.y) };
+  game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2 - (place === 'cave' ? 60 : 0); game.fadeA = 1;
+}
+// the party is somewhere else already: go and stand with them
+function goPlace(place) {
+  if (place === game.place) return;
+  if (cine) endCine();
+  if (game.scene) afterEnd();
+  if (place === 'cave') enterCave(); else if (place) p2.enter(place); else moveTo('', doorSpot);
+}
+function goRemote(what) {
+  if (cine) endCine(); // (whatever the scene led to still happens: a slow reader loses nothing)
+  if (game.scene) afterEnd();
+  dialog.open = false; $('dialog').classList.remove('on');
+  p2.go(what);
+}
 function enterCave() {
   if (!cave) cave = buildCave();
-  combat.clearAll();
-  for (const enc of overworld.encounters) enc.spawned = false;
-  world = cave; combat.world = cave;
-  game.inCave = true; game.zone = null;
+  moveTo('cave', cave.start, 'up');
   cave.door.state = 'open'; cave.door.grow = 0;
-  player.x = cave.start.x; player.y = cave.start.y; player.vx = player.vy = 0; player.dir = 'up';
-  game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2 - 60;
-  game.fadeA = 1;
+  cave.choice = !!game.flags.won; // (once the story here is over he is not simply waiting: whoever comes in chooses)
+  if (game.flags.won) return;
   spawnKrampus();
-  game.finale = { stage: game.flags.won ? 'approach2' : 'approach', again: !!game.flags.won };
+  game.finale = { stage: 'approach', again: false };
+}
+// the red light in the floor: what the ice remembers of him stands up again
+function rematch() {
+  if (!game.inCave) enterCave();
+  cave.choice = false; player.invuln = 2.5; spawnKrampus();
+  game.finale = { stage: 'approach2', again: true };
 }
 function spawnKrampus() {
   const { c: cor, party: p0 } = foeScale();
@@ -1161,7 +1204,7 @@ function spawnKrampus() {
 function krampusIntro() {
   const again = game.finale.stage === 'approach2';
   game.finale.stage = 'intro';
-  if (game.finale.again) { sfx('roar', 1.4); combat.shake(10); ui.banner('The shadow turns around'); startKrampusFight(); return; }
+  if (game.finale.again) { sfx('roar', 1.4); combat.shake(10); ui.banner('The shadow stands up'); startKrampusFight(); return; }
   // the first meeting is a scene of its own; after a fall, the fight starts again quickly
   if (!again) { playCine(new LairScene(art), startKrampusFight); return; }
   dialog.show([
@@ -1217,6 +1260,7 @@ function gather() {
     if (q.kind === 'item') { player.bag.push(q.id); chat.add(`Found ${GEAR[q.id].name}.`, 'sys'); }
     else if (q.kind === 'potion') player.inv.potion = (player.inv.potion || 0) + 1;
     else if (q.kind === 'star') player.points++;
+    else if (q.kind === 'gift') player.inv.gift = Math.min(GIFT_MOST, (player.inv.gift || 0) + 1);
     else player.cookies = (player.cookies || 0) + 1;
   }
   combat.pickups = combat.pickups.filter((q) => !q.taken);
@@ -1230,16 +1274,20 @@ function finishGame() {
   game.finale.stage = 'credits';
   setScene('end');
 }
-// back out into the snow, after facing the shadow again
+// after the end card: still in the cave, with the way on (and the way back) lit in the floor
+function afterEnd() {
+  setScene(null); game.finale = null; game.krampus = null; game.fadeA = 1; player.invuln = 2; player.hp = player.maxHp; combat.enemies = [];
+  document.body.classList.remove('cine'); cave.door.state = 'open'; cave.door.grow = 0; cave.choice = true;
+  player.x = cave.CX; player.y = cave.CY + 150; player.dir = 'up'; player.vx = player.vy = 0; game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2;
+}
+// back out into the snow
 function leaveCave() {
-  gather(); combat.clearAll();
-  world = overworld; combat.world = overworld;
-  game.inCave = false; game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null;
-  game.flags.felled = { ...(game.flags.felled || {}), krampus: Date.now() };
-  player.x = doorSpot.x; player.y = doorSpot.y; player.vx = player.vy = 0; player.dir = 'down'; player.invuln = 3;
-  for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
-  game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2; game.fadeA = 1;
-  game.checkpoint = { ...doorSpot }; game.recall = true; save();
+  gather(); moveTo('', doorSpot); player.invuln = 3; game.recall = true; save();
+}
+// the shadow has gone out again: the lights come back
+function shadowDown() {
+  gather(); game.flags.felled = { ...(game.flags.felled || {}), krampus: Date.now() };
+  combat.enemies = []; game.krampus = null; game.finale = null; player.invuln = 2; cave.door.state = 'open'; cave.door.grow = 0; cave.choice = true; save();
 }
 function updateFinale(dt) {
   const f = game.finale, k = game.krampus;
@@ -1253,9 +1301,9 @@ function updateFinale(dt) {
     if (!f.again && Math.random() < dt * 10) combat.parts.push({ x: k.x + (Math.random() - 0.5) * 50, y: k.y - Math.random() * 40, vx: 0, vy: -20, life: 0.8, max: 0.8, c: '#f0c94e', size: 1, grav: -10 });
     // his hoard slides over the ice to the hero
     if (f.t > 1) for (const q of combat.pickups) { const d = Math.hypot(q.x - player.x, q.y - player.y); if (d > 4) { const v = Math.min(d, 260 * dt); q.x += ((player.x - q.x) / d) * v; q.y += ((player.y - q.y) / d) * v; } }
-    if (f.t > 4) { f.started = true; if (f.again) { leaveCave(); return; } gather(); playCine(new EndingScene(art), finishGame); }
+    if (f.t > 4) { f.started = true; if (f.again) { shadowDown(); return; } gather(); playCine(new EndingScene(art), finishGame); }
   }
-  if (f.stage === 'credits' && game.scene && game.scene.t > 9 && (input.pressed('start') || input.pressed('attack') || input.anyTap)) location.reload();
+  if (f.stage === 'credits' && game.scene && game.scene.t > 5.5 && (input.pressed('start') || input.pressed('attack') || input.anyTap)) afterEnd();
 }
 
 // with foes on your heels there is no time to sit down, but the fire is still yours to come back to
@@ -1266,10 +1314,11 @@ function claimFire() {
 function rest(it) {
   player.hp = player.maxHp;
   restockShop(); // Tinsel has new things in
+  const sack = p2.rested();
   game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
   if (!combat.enemies.some(isFighting)) resetEncounters(); // (a friend may be fighting somewhere else)
   save();
-  dialog.show(it.text.slice(0, 1).concat([`${HeroName()} rests by the fire. Health restored. Progress saved.`]));
+  dialog.show(it.text.slice(0, 1).concat([`${HeroName()} rests by the fire. Health restored. Progress saved.${sack ? ' The sack is full again.' : ''}`]));
 }
 
 // Clears the elves currently on screen (they reappear, at home, the next time Santa comes near).
@@ -1370,7 +1419,7 @@ const bossBack = (id) => Date.now() - (game.flags.felled?.[id] || 0) > BACK;
 const waiting = new Set(); // beaten bosses who haven't come back yet, to say so when they do
 let tBack = 0;
 function tellBack() {
-  for (const id of [...BOSS_IDS, ...SECRET_IDS]) {
+  for (const id of game.place === 'valley' ? P2_BOSSES : [...BOSS_IDS, ...SECRET_IDS]) {
     if (!game.flags.defeated?.[id]) continue;
     if (!bossBack(id)) waiting.add(id); else if (waiting.delete(id)) chat.add(`${BOSS_INFO[id].name} has come back.`, 'sys');
   }
@@ -1388,7 +1437,7 @@ function manageBoss() {
     if (game.justFought === z.id && d > z.r * 1.1) game.justFought = null; // (it never comes back on top of whoever beat it: they must leave first)
     if (d > z.r * 0.55 || game.justFought === z.id) continue;
     // beaten before: not until its key has been taken, and not until its time has passed
-    if (game.flags.defeated?.[z.id] && ((!SECRET_IDS.includes(z.id) && !game.flags.beat?.[z.id]) || !bossBack(z.id))) continue;
+    if (game.flags.defeated?.[z.id] && ((BOSS_IDS.includes(z.id) && !game.flags.beat?.[z.id]) || !bossBack(z.id))) continue;
     startBoss(z); return;
   }
 }
@@ -1427,6 +1476,10 @@ function onBossDefeated(boss) {
   game.flags.felled = { ...(game.flags.felled || {}), [id]: Date.now() };
   game.justFought = id; game.recall = true;
   save();
+  if (p2.isBoss(id)) {
+    combat.dropItem(boss.x + 30, boss.y + 10, rollItem(5, 7, Math.random, null, { not: [...player.bag, ...Object.values(player.gear).filter(Boolean)] })); if (!again) combat.dropItem(boss.x - 30, boss.y + 10, rollItem(5, 6));
+    bossPoints(`${boss.T.name} is defeated!`); game.victoryT = 4.5; p2.fell(id, boss, again); save(); return;
+  }
   if (SECRET_IDS.includes(id)) { onSecretDefeated(id, boss, again); return; }
   // (a friend helping in somebody else's world may still be owed this one's reward)
   if (!again || !player.rewarded?.[id]) dropKey(id, boss.x, boss.y + 6);
@@ -1511,7 +1564,7 @@ function recall() {
   player.x = h.x + 46; player.y = h.y + 70; player.vx = player.vy = 0; player.dir = 'down';
   for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2; game.fadeA = 1;
-  mapView.reveal(player.x, player.y, 320); sfx('magic', 1); combat.fx.blast(player.x, player.y, 36, { c: '#bfe0ee', hi: '#ffffff', deep: '#12365a', x: ['#ffffff', '#bfe0ee', '#ffd36b'] }, 0.6, 1);
+  storyMap().reveal(player.x, player.y, 320); sfx('magic', 1); combat.fx.blast(player.x, player.y, 36, { c: '#bfe0ee', hi: '#ffffff', deep: '#12365a', x: ['#ffffff', '#bfe0ee', '#ffd36b'] }, 0.6, 1);
   save();
 }
 
@@ -1554,6 +1607,7 @@ function onKey(id) {
 // joining a friend's world: start at the clearing (no foes there), and at level 2 at least, so a
 // brand-new Santa can pick an ability path straight away
 function onJoined() {
+  if (game.inCave || game.place === 'hall') { player.dead = false; player.hp = player.maxHp; if (!game.checkpoint) game.checkpoint = { ...doorSpot }; save(); return; }
   const h = world.hub;
   player.x = h.x + 46; player.y = h.y + 70; player.vx = player.vy = 0; player.dead = false; player.hp = player.maxHp;
   for (const s of combat.sentries) { s.x = player.x + 20; s.y = player.y + 6; }
@@ -1578,7 +1632,7 @@ function onKeyRemote(id) {
 }
 // the host opened the great door: the whole party goes in
 function enterCaveRemote() {
-  if (game.inCave) return;
+  if (game.inCave && !cave.choice) return;
   if (cine) { cineDone = null; endCine(); }
   dialog.open = false; $('dialog').classList.remove('on');
   ui.banner('The great door is open! Into the cave...');
@@ -1590,6 +1644,7 @@ function enterCaveRemote() {
 // spent a few seconds in the new area, so walking along a border doesn't flip between them.
 let regionNow = 'overworld', regionWant = 'overworld', regionT = 0;
 function regionSong(dt) {
+  const own = p2.song(); if (own) return own;
   const dx = player.x - world.hub.x, dy = player.y - world.hub.y;
   let want = 'overworld';
   const ws = world.zone('workshop');
@@ -1637,7 +1692,7 @@ function update(dt) {
   if (overlays.map) { if (game.pvp && !lobbyMap()) showOverlay('map', false); else drawMap(); }
   if (game.paused) { updateHudDom(); return; }
   game.playT = (game.playT || 0) + dt;
-  if (!game.inCave && !game.pvp && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) mapView.reveal(player.x, player.y, 320);
+  if (!game.inCave && !game.pvp && game.place !== 'hall' && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) storyMap().reveal(player.x, player.y, 320);
 
   // the mouse aims attacks at the cursor while clicking or holding
   const m = input.click || (input.mouseDown && !input.touchMode ? input.mouse : null);
@@ -1650,7 +1705,7 @@ function update(dt) {
   if (dialog.open) dialog.update(dt);
   const pvp = game.pvp; if (pvp) pvp.before(dt);
   LOOT.path = game.multiplayer && !pvp ? null : player.path; // alone, everything found or sold is something this hero can use
-  if (!pvp && !game.inCave) wilds.update(dt, player.x, player.y, [player, ...(mp ? [...mp.remotes.values()].map((r) => r.pl) : []), ...combat.enemies.filter((e) => !e.object && isFighting(e))]);
+  if (!pvp && !game.place) wilds.update(dt, player.x, player.y, [player, ...(mp ? [...mp.remotes.values()].map((r) => r.pl) : []), ...combat.enemies.filter((e) => !e.object && isFighting(e))]);
   player.update(dt, input, world, busy || !!pvp?.frozen(), combat);
   if (player.itemMsg) { ui.banner(player.itemMsg); player.itemMsg = null; }
   if (player.lastBlocked) {
@@ -1659,7 +1714,7 @@ function update(dt) {
     ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Nothing is in that slot yet (${how})`);
   }
   if (!busy || pvp) {
-    if (!game.inCave && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
+    if (!game.inCave && game.place !== 'hall' && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
     combat.update(dt, player);
     for (const ev of combat.events) {
       if (ev.type === 'kill') { if (pvp) { killPerks(ev.e); pvp.onKill(ev.e); } else onKill(ev.e); }
@@ -1672,13 +1727,15 @@ function update(dt) {
         else { player.bag.push(ev.id); sfx('pickup'); ui.banner(`Found: ${g.name} (${RARITY[g.tier].name})`); chat.add(`Found ${g.name}.`, 'sys'); save(); }
       }
       else if (ev.type === 'point') { player.points++; refreshSkillUi(); ui.banner(`+1 ability point  (${player.points} to spend)`); save(); }
-      else if (ev.type === 'item') { player.inv[ev.id] = (player.inv[ev.id] || 0) + 1; ui.banner(`+1 ${ITEMS[ev.id].name}  (${player.inv[ev.id]})`); save(); }
+      else if (ev.type === 'item') { player.inv[ev.id] = Math.min(ev.id === 'gift' ? GIFT_MOST : 1e6, (player.inv[ev.id] || 0) + 1); ui.banner(`+1 ${ITEMS[ev.id].name}  (${player.inv[ev.id]})`); save(); }
 
     }
     combat.events.length = 0;
   }
   if (pvp) pvp.after(dt);
   if (game.inCave) updateFinale(dt);
+  if (!pvp) p2.update(dt);
+  if (cave?.choice) for (const q of cave.sigils) q.hot = Math.hypot(player.x - q.x, player.y - q.y) < 44;
   if (game.scene) game.scene.t += dt;
   game.fadeA = Math.max(0, (game.fadeA || 0) - dt * 0.8);
 
@@ -1700,8 +1757,8 @@ function update(dt) {
       if (game.inCave) {
         player.x = cave.start.x; player.y = cave.start.y; player.dir = 'up';
         cave.door.state = 'open'; cave.door.grow = 0;
-        spawnKrampus();
-        game.finale = { stage: 'approach2', again: !!game.flags.won };
+        if (game.flags.won) { game.krampus = null; game.finale = null; combat.enemies = []; cave.choice = true; } // (back to the two lights)
+        else { spawnKrampus(); game.finale = { stage: 'approach2', again: false }; }
       } else { player.x = game.checkpoint.x; player.y = game.checkpoint.y; game.haven = { ...game.checkpoint }; }
       game.state = 'play';
     }
@@ -1717,12 +1774,14 @@ function update(dt) {
   const bf = game.bossFight?.boss;
   const at = pvp?.camera(); if (at) { fx = at.x; fy = at.y - 18; }
   const focus = bf || (game.inCave && game.finale?.stage !== 'approach' && game.finale?.stage !== 'approach2' ? game.krampus : null);
+  if (game.look) { fx = game.look.x; fy = game.look.y; if ((game.look.t -= dt) <= 0 && !dialog.open) game.look = null; }
   if (focus && !focus.dead) {
     fx += clamp((focus.x - player.x) * 0.4, -VW * 0.3, VW * 0.3);
     fy += clamp((focus.y - 30 - player.y) * 0.4, -VH * 0.28, VH * 0.28);
   }
-  game.cam.x += (fx - VW / 2 - game.cam.x) * k;
-  game.cam.y += (fy - VH / 2 - game.cam.y) * k;
+  const k2 = game.look || game.lookT > 0 ? Math.min(1, dt * 1.6) : k; game.lookT = game.look ? 1.4 : Math.max(0, (game.lookT || 0) - dt); // (a slow look at something far off, and back)
+  game.cam.x += (fx - VW / 2 - game.cam.x) * k2;
+  game.cam.y += (fy - VH / 2 - game.cam.y) * k2;
   // music follows the action
   game.victoryT = Math.max(0, (game.victoryT || 0) - dt);
   const sk = game.scene?.kind;
@@ -1740,11 +1799,12 @@ function update(dt) {
   if (ui.bannerT > 0 && (ui.bannerT -= dt) <= 0) $('banner').classList.remove('on');
 
   let near = null;
-  if (!dialog.open && !player.dead && !pvp?.inMatch()) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present])) { near = it; break; }
+  if (!dialog.open && !player.dead && !pvp?.inMatch()) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present]) && !it.gone?.()) { near = it; break; }
   const fighting = combat.enemies.some((e) => isFighting(e) && Math.hypot(e.x - player.x, e.y - player.y) < 260);
-  ui.prompt(near ? (fighting && near.rest ? (input.touchMode ? 'Tap \u270B to set your respawn here' : `[${shortKey('act')}] Set respawn here`) : input.touchMode ? `Tap \u270B to ${near.label}` : `[${shortKey('act')}] ${near.label}`) : '');
+  ui.prompt(near ? (fighting && near.rest ? (input.touchMode ? 'Tap \u270B to set your respawn here' : `[${shortKey('act')}] Set respawn here`) : input.touchMode ? `Tap \u270B to ${near.label[0].toLowerCase() + near.label.slice(1)}` : `[${shortKey('act')}] ${near.label}`) : '');
   if (near && !dialog.open && !talking && !cine && input.pressed('act')) {
     if (pvp && pvp.act(near)) { /* a sigil, or somebody to talk to */ }
+    else if (!pvp && p2.act(near)) { /* a light in the floor, a present to pack, the sleigh */ }
     else if (near.rest) { if (fighting) claimFire(); else rest(near); }
     else if (near.door) onDoor(near);
     else if (near.present) openPresent(near.present);
@@ -1754,7 +1814,7 @@ function update(dt) {
   }
   if ((tBack -= dt) <= 0) { tBack = 1; if (!pvp) tellBack(); }
   if (input.pressed('recall')) recall();
-  if (game.recall && Math.hypot(player.x - overworld.hub.x, player.y - overworld.hub.y) < overworld.hub.r) game.recall = false; // (home already)
+  if (game.recall && world.hub && !game.inCave && Math.hypot(player.x - world.hub.x, player.y - world.hub.y) < world.hub.r) game.recall = false; // (home already)
   updateHudDom();
 }
 
@@ -1775,12 +1835,13 @@ function render() {
 
   const playing = game.state !== 'title';
   const list = world.visibleProps(cx, cy, VW, VH).map((p) => ({ y: p.flat ? -1e9 + p.y : p.y, p }));
-  if (!game.inCave && !game.pvp) for (const d of wilds.drawables(cx, cy, VW, VH)) list.push(d);
+  if (!game.place && !game.pvp) for (const d of wilds.drawables(cx, cy, VW, VH)) list.push(d);
   if (playing) {
     if (!game.pvp?.hidden()) list.push({ y: player.y, who: player });
     if (game.pvp) for (const d of game.pvp.drawables(cx, cy, VW, VH)) list.push(d);
     if (mp) for (const d of mp.drawables()) list.push(d);
     for (const d of combat.drawables()) list.push(d);
+    if (p2.here()) for (const d of p2.drawables()) list.push(d);
   }
   list.sort((a, b) => a.y - b.y);
   let coverCount = 0;
@@ -1818,7 +1879,7 @@ function render() {
   }
   if (playing) combat.drawEffects(ctx, cx, cy);
   // falling snow lives in the world: each flake is lit by the lights it falls through
-  const outside = !game.inCave;
+  const outside = !game.inCave && game.place !== 'hall';
   if (outside && weather) {
     const wdt = Math.min(0.05, Math.max(0, game.t - lastWeatherT)); lastWeatherT = game.t;
     weather.update(wdt, cx, cy, VW, VH);
@@ -1829,6 +1890,7 @@ function render() {
   // while the night hushes around a spell, whoever cast it stays lit
   if (playing && combat.fx.hushA > 0.12 && !game.scene && !player.dead && !game.pvp?.hidden()) player.draw(ctx, cx, cy, game.t);
   if (playing) combat.drawOver(ctx, cx, cy, game.t);
+  if (playing && !game.scene) p2.drawOver(ctx, cx, cy, cave);
   if (game.pvp) { game.pvp.drawStorm(ctx, cx, cy, game.t); game.pvp.drawOver(ctx, cx, cy, game.t); }
   else if (playing && mp && !game.scene) mp.drawOver(ctx, cx, cy);
   if (playing && player.bubble && !game.scene) drawBubble(ctx, player.x - cx, player.y - cy - 40, player.bubble.text, Math.min(1, player.bubble.t * 2));
@@ -1857,8 +1919,8 @@ function drawScene() {
     drawSnow();
     sceneText('Christmas Lost', VH * 0.3, 16, '#f0c94e', t - 1.5);
     sceneText('Merry Christmas', VH * 0.45, 8, '#ffffff', t - 3.5);
-    sceneText('Thank you for playing.', VH * 0.58, 8, '#bcd0ec', t - 5.5);
-    sceneText(input.touchMode ? 'Tap to return to the title' : 'Press Enter to return to the title', VH * 0.82, 8, '#7f8fa8', t > 9 ? 0.5 + 0.5 * Math.sin(t * 3) : 0);
+    sceneText('But the night is not over.', VH * 0.58, 8, '#bcd0ec', t - 4.6);
+    sceneText(input.touchMode ? 'Tap to go on' : 'Press Enter to go on', VH * 0.82, 8, '#7f8fa8', t > 5.5 ? 0.5 + 0.5 * Math.sin(t * 3) : 0);
     return;
   }
 }
@@ -1868,8 +1930,8 @@ function drawLighting(cx, cy) {
   lctx.clearRect(0, 0, VW, VH);
   const kp = game.inCave && game.bossFight ? game.bossFight.boss.phase : 0;
   // the night slowly turns a sickly red as the corruption spreads
-  const ct = game.inCave || game.pvp ? 0 : guardiansBeaten();
-  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp >= 5 ? 0.86 : kp >= 4 ? 0.8 : kp >= 2 ? 0.7 : 0.62})` : game.pvp ? `rgba(${world.tint || '8,11,36'},${world.dark})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
+  const ct = game.place || game.pvp ? 0 : guardiansBeaten();
+  lctx.fillStyle = game.inCave ? `rgba(4,6,20,${kp >= 5 ? 0.86 : kp >= 4 ? 0.8 : kp >= 2 ? 0.7 : 0.62})` : game.pvp || world.dark !== undefined ? `rgba(${world.tint || '8,11,36'},${world.dark})` : `rgba(${8 + ct * 6},11,${36 - ct * 3},0.6)`;
   lctx.fillRect(0, 0, VW, VH);
   const vg = lctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
   vg.addColorStop(0, 'rgba(4,6,20,0)');
@@ -1968,13 +2030,15 @@ function updateHudDom() {
     const c = el.querySelector('.count');
     if (c.textContent !== pc) { c.textContent = pc; el.classList.toggle('empty', pc === '0'); }
   }
-  const rb = $('recallBtn'), show = canRecall(); if (rb.hidden === show) { rb.hidden = !show; rb.textContent = `Recall to the Clearing${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
+  const rb = $('recallBtn'), show = canRecall(); if (rb.hidden === show) { rb.hidden = !show; rb.textContent = `Recall to ${game.place === 'valley' ? 'the Landing' : 'the Clearing'}${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
+  document.body.classList.toggle('has-gifts', player.inv?.gift !== undefined && game.place === 'valley' && !game.pvp);
+  const gc = String(player.inv?.gift || 0); for (const el of document.querySelectorAll('.gift-slot')) { const c = el.querySelector('.count'); if (c.textContent !== gc) { c.textContent = gc; el.classList.toggle('empty', gc === '0'); } }
   const wn = String(player.cookies || 0);
   if ($('walletN').textContent !== wn) $('walletN').textContent = wn;
   document.body.classList.toggle('has-active', !!player.gs().active);
-  const map = { attack: 'basic', a1: 'Q', a2: 'R', a3: 'T', a4: 'F', a5: 'Z', dash: 'dash', roll: 'roll', potion: 'potion', gear: 'gear' };
+  const map = { attack: 'basic', a1: 'Q', a2: 'R', a3: 'T', a4: 'F', a5: 'Z', a6: 'X', dash: 'dash', roll: 'roll', potion: 'potion', gift: 'gift', gear: 'gear' };
   for (const k in map) {
-    if (k === 'a5' && player.level < 20) continue;
+    if ((k === 'a5' && player.level < 20) || (k === 'a6' && player.level < 50)) continue;
     const f = Math.min(1, player.cd[map[k]] / (player.cdMax[map[k]] || 1));
     for (const el of document.querySelectorAll(`[data-act="${k}"], [data-slot="${k}"]`)) el.style.setProperty('--cd', f.toFixed(3));
   }

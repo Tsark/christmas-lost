@@ -4,8 +4,8 @@
 import { has, countBits } from './flake.js';
 
 export const POINTS_PER_LEVEL = 3;
-export const SLOT_KEYS = ['Q', 'R', 'T', 'F', 'Z'];       // how the game names the five slots inside
-export const SLOT_LEVELS = [1, 1, 1, 10, 20];              // the level each slot opens at
+export const SLOT_KEYS = ['Q', 'R', 'T', 'F', 'Z', 'X'];  // how the game names the six slots inside
+export const SLOT_LEVELS = [1, 1, 1, 10, 20, 50];           // the level each slot opens at
 export const slotsAt = (level) => SLOT_LEVELS.filter((l) => level >= l).length;
 const pct = (x) => Math.round(x * 100) + '%', sec = (x) => x.toFixed(1) + ' s';
 

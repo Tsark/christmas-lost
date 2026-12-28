@@ -518,6 +518,7 @@ export class Combat {
         k.taken = true;
         if (k.kind === 'key') { sfx('key'); this.events.push({ type: 'key', id: k.id }); this.burst(k.x, k.y - 8, ['#f0c94e', '#ffffff'], 24, 80); continue; }
         if (k.kind === 'potion') { sfx('pickup'); this.events.push({ type: 'item', id: 'potion' }); this.burst(k.x, k.y - 8, ['#d8433b', '#ffffff'], 12, 60); continue; }
+        if (k.kind === 'gift') { sfx('pickup'); sfx('chain', 0.4); this.events.push({ type: 'item', id: 'gift' }); this.burst(k.x, k.y - 8, ['#c4342e', '#f0c94e'], 12, 60); continue; }
         if (k.kind === 'star') { sfx('level', 0.7); this.events.push({ type: 'point' }); this.burst(k.x, k.y - 8, ['#ffe066', '#ffffff'], 20, 80); continue; }
         if (k.kind === 'item') { this.events.push({ type: 'gear', id: k.id, k }); continue; }
         // a cookie: a bite of health, and one more cookie for the wallet (to spend at the clearing)
@@ -531,7 +532,7 @@ export class Combat {
         this.burst(k.x, k.y - 4, ['#cf8c4a', '#ffffff'], 8, 40);
       }
     }
-    this.pickups = this.pickups.filter((k) => !k.taken && (k.kind === 'key' || k.kind === 'potion' || k.kind === 'star' || k.kind === 'item' || k.t < 40));
+    this.pickups = this.pickups.filter((k) => !k.taken && (k.kind === 'key' || k.kind === 'potion' || k.kind === 'gift' || k.kind === 'star' || k.kind === 'item' || k.t < 40));
   }
 
   drawables() {
@@ -542,6 +543,7 @@ export class Combat {
       ctx.drawImage(this.art.shadowS, sx - 8, sy - 3);
       if (k.kind === 'key') { ctx.drawImage(this.art.key, sx - 7, sy - 30 + Math.round(Math.sin(k.t * 3) * 2), 14, 24); return; }
       if (k.kind === 'potion') { ctx.drawImage(this.art.potion, sx - 6, sy - 18 - Math.round(k.z) + Math.round(Math.sin(k.t * 3 + k.x) * 1.5)); return; }
+      if (k.kind === 'gift') { ctx.drawImage(this.art.gift, sx - 7, sy - 18 - Math.round(k.z) + Math.round(Math.sin(k.t * 3 + k.x) * 1.5)); return; }
       if (k.kind === 'star') { ctx.drawImage(this.art.caches.star, sx - 5, sy - 16 - Math.round(k.z) + Math.round(Math.sin(k.t * 3 + k.x) * 2)); return; }
       if (k.kind === 'item') {
         const g = GEAR[k.id], bob = Math.round(Math.sin(k.t * 3 + k.x) * 2), iy = sy - 20 - Math.round(k.z) + bob;
@@ -680,9 +682,9 @@ export class Combat {
   lights() {
     const out = this.proj.filter((p) => p.kind !== 'snowball').slice(0, 26).map((p) => ({ x: p.x, y: p.y, c: p.pal && pure(p.pal.c), r: p.team === 'fx' ? 9 : p.pal ? 18 : p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
     out.push(...this.fx.lights());
-    for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold });
+    for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold, c: e.light.c });
     for (const k of this.pickups) if (k.kind === 'key') out.push({ x: k.x, y: k.y - 20, r: 50 });
-    for (const k of this.pickups) if (k.kind === 'potion' || k.kind === 'star' || k.kind === 'item') out.push({ x: k.x, y: k.y - 10, r: 22, cold: k.kind !== 'potion' });
+    for (const k of this.pickups) if (k.kind === 'potion' || k.kind === 'gift' || k.kind === 'star' || k.kind === 'item') out.push({ x: k.x, y: k.y - 10, r: 22, cold: k.kind !== 'potion' });
     return out;
   }
 }

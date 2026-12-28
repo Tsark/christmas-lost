@@ -4,18 +4,18 @@ const KEY = 'christmas-lost-settings-v1';
 export const ACTIONS = [
   ['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'],
   ['attack', 'Attack (left-click also works)'],
-  ['a1', 'Ability 1'], ['a2', 'Ability 2'], ['a3', 'Ability 3'], ['a4', 'Ability 4'], ['a5', 'Ability 5 (level 20)'],
+  ['a1', 'Ability 1'], ['a2', 'Ability 2'], ['a3', 'Ability 3'], ['a4', 'Ability 4'], ['a5', 'Ability 5 (level 20)'], ['a6', 'Ability 6 (level 50)'],
   ['dash', 'Dash'], ['roll', 'Roll'], ['act', 'Interact / talk'],
-  ['potion', 'Drink healing potion'], ['gear', 'Weapon ability (legendary weapons and finer)'], ['inv', 'Inventory'],
+  ['potion', 'Drink healing potion'], ['gift', 'Throw a wrapped weapon (Part Two)'], ['gear', 'Weapon ability (legendary weapons and finer)'], ['inv', 'Inventory'],
   ['menu', 'Ability menu'], ['map', 'Map'], ['pause', 'Pause menu'], ['chat', 'Chat'], ['recall', 'Recall to the clearing (after a boss)'],
 ];
 
 export const DEFAULT_BINDS = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   attack: ['KeyJ', null],
-  a1: ['KeyQ', null], a2: ['KeyR', null], a3: ['KeyT', null], a4: ['KeyF', null], a5: ['KeyZ', null],
+  a1: ['KeyQ', null], a2: ['KeyR', null], a3: ['KeyT', null], a4: ['KeyF', null], a5: ['KeyZ', null], a6: ['Digit2', null],
   dash: ['ShiftLeft', 'KeyC'], roll: ['Space', 'KeyX'], act: ['KeyE', 'Enter'],
-  potion: ['Digit1', 'KeyG'], gear: ['KeyV', null], inv: ['KeyB', null],
+  potion: ['Digit1', 'KeyG'], gift: ['Digit3', null], gear: ['KeyV', null], inv: ['KeyB', null],
   menu: ['KeyI', 'Tab'], map: ['KeyM', null], pause: ['Escape', 'KeyP'], chat: ['KeyY', 'Slash'], recall: ['KeyH', null],
 };
 

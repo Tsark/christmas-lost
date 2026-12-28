@@ -53,8 +53,9 @@ export function createMultiplayer(H) {
   let tState = 0, tWorld = 0, tFlags = 0, tEncs = 0, lastFlagsJson = '', lastEncsJson = '', applying = false;
 
   const P = () => H.player, G = H.game, C = H.combat;
-  // only the Santas in the same place as us (the forest, or the ice cave)
-  const others = () => [...remotes.values()].filter((r) => r.pl && !!r.cave === !!G.inCave);
+  // only the Santas in the same place as us (the forest, the ice cave, the workshop or the valley: game.place)
+  const here = (r) => (r.place || '') === (G.place || '');
+  const others = () => [...remotes.values()].filter((r) => r.pl && here(r));
   const setParty = () => { G.partySize = 1 + remotes.size; G.multiplayer = net.active; };
 
   /* ------------------------------------------------ remote Santas */
@@ -79,13 +80,13 @@ export function createMultiplayer(H) {
   function applyState(r, s) {
     if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return;
     for (const k of STATE_KEYS) if (k in s && k !== 'x' && k !== 'y') r.pl[k] = s[k];
-    r.tx = s.x; r.ty = s.y; r.cave = !!s.cave;
+    r.tx = s.x; r.ty = s.y; r.place = typeof s.at === 'string' ? s.at : '';
     // their helpers and companions, so you see the whole party: [look, x, y, left, moving, size, sitting]
     const old = r.crew || [];
     r.crew = (Array.isArray(s.crew) ? s.crew : []).slice(0, 9).filter((q) => LOOKS[q[0]] && Number.isFinite(q[1]) && Number.isFinite(q[2])).map((q, i) => { const o = old[i] && old[i].look === LOOKS[q[0]] && Math.hypot(old[i].x - q[1], old[i].y - q[2]) < 120 ? old[i] : { x: q[1], y: q[2], anim: i }; return Object.assign(o, { look: LOOKS[q[0]], tx: q[1], ty: q[2], left: !!q[3], moving: !!q[4], big: Math.min(2, Math.max(0.5, (q[5] || 10) / 10)), sit: !!q[6] }); });
     if (Math.hypot(r.pl.x - s.x, r.pl.y - s.y) > 300) { r.pl.x = s.x; r.pl.y = s.y; }
   }
-  function myState() { const p = P(), o = { t: 'st' }; for (const k of STATE_KEYS) o[k] = round(p[k]); o.name = M.name; o.cave = !!G.inCave; const crew = C.sentries.filter((s) => !(s.born > 0)).slice(0, 9); if (crew.length) o.crew = crew.map((s) => [Math.max(0, LOOKS.indexOf(s.look)), Math.round(s.x), Math.round(s.y - (s.z || 0) * 0.5), s.left ? 1 : 0, s.moving ? 1 : 0, Math.round((s.big || 1) * 10), s.sit ? 1 : 0]); return o; }
+  function myState() { const p = P(), o = { t: 'st' }; for (const k of STATE_KEYS) o[k] = round(p[k]); o.name = M.name; if (G.place) o.at = G.place; const crew = C.sentries.filter((s) => !(s.born > 0)).slice(0, 9); if (crew.length) o.crew = crew.map((s) => [Math.max(0, LOOKS.indexOf(s.look)), Math.round(s.x), Math.round(s.y - (s.z || 0) * 0.5), s.left ? 1 : 0, s.moving ? 1 : 0, Math.round((s.big || 1) * 10), s.sit ? 1 : 0]); return o; }
 
   /* ------------------------------------------------ enemies: hits, kills, health */
   const byId = () => { const m = new Map(); for (const e of C.enemies) { const id = netId(e); if (id && !e.dead) m.set(id, e); } return m; };
@@ -143,7 +144,7 @@ export function createMultiplayer(H) {
   C.pickTarget = (e, me) => {
     if (!remotes.size) return me;
     let best = me.dead ? null : me, bd = best ? Math.hypot(me.x - e.x, me.y - e.y) : 1e9;
-    for (const r of remotes.values()) { if (r.pl.dead || r.away || !!r.cave !== !!G.inCave) continue; const d = Math.hypot(r.pl.x - e.x, r.pl.y - e.y); if (d < bd) { bd = d; best = r.pl; } }
+    for (const r of remotes.values()) { if (r.pl.dead || r.away || !here(r)) continue; const d = Math.hypot(r.pl.x - e.x, r.pl.y - e.y); if (d < bd) { bd = d; best = r.pl; } }
     return best || me;
   };
 
@@ -179,7 +180,7 @@ export function createMultiplayer(H) {
       }
     }
   }
-  M.nearestPlayer = (x, y) => { let d = Math.hypot(P().x - x, P().y - y); for (const r of remotes.values()) if (!r.cave && !r.away) d = Math.min(d, Math.hypot(r.pl.x - x, r.pl.y - y)); return d; };
+  M.nearestPlayer = (x, y) => { let d = Math.hypot(P().x - x, P().y - y); for (const r of remotes.values()) if (here(r) && !r.away) d = Math.min(d, Math.hypot(r.pl.x - x, r.pl.y - y)); return d; };
 
   function worldSnapshot() {
     const list = [];
@@ -234,7 +235,7 @@ export function createMultiplayer(H) {
         // the same player on a new connection (they reloaded their line, not their game): the old place is theirs
         for (const [id, r] of [...remotes]) if (id !== from && m.pid && r.pid === m.pid) { remotes.delete(id); net.forget(id); net.send({ t: 'bye', id, quietly: true }); }
         const back = remotes.has(from) || m.again; remoteFor(from, m.name, m.again).pid = m.pid; setAway(from, false); setParty();
-        net.send({ t: 'welcome', again: !!m.again, cave: !!G.inCave, you: from, dead: encDead(), flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
+        net.send({ t: 'welcome', again: !!m.again, cave: !!G.inCave && !!G.bossFight, place: G.place || '', you: from, dead: encDead(), flags: G.flags, keys: G.keys, at: { x: Math.round(P().x), y: Math.round(P().y) }, checkpoint: G.checkpoint, w: [H.weather.seed, H.weather.clock], players: [['host', M.name], ...[...remotes].filter(([id]) => id !== from).map(([id, r]) => [id, r.name])], party: G.partySize, boss: G.bossFight && !G.inCave ? G.bossFight.zone.id : null }, from);
         net.send({ t: 'hi', id: from, name: m.name, again: !!back, except: from });
         net.send({ t: 'party', n: G.partySize });
         return;
@@ -266,7 +267,7 @@ export function createMultiplayer(H) {
       case 'cast': {
         const id = host ? from : (m.who || 'host'), r = id === net.myId ? null : remotes.get(id);
         if (host) net.send({ ...m, who: from, except: from });
-        if (r && !!r.cave === !!G.inCave && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.hypot(m.x - P().x, m.y - P().y) < 700) r.pl.spell(String(m.id), m.m | 0, C, H.world, null, null, { ang: +m.a || 0, tx: +m.tx || m.x, ty: +m.ty || m.y, mv: +m.mv || 0 });
+        if (r && here(r) && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.hypot(m.x - P().x, m.y - P().y) < 700) r.pl.spell(String(m.id), m.m | 0, C, H.world, null, null, { ang: +m.a || 0, tx: +m.tx || m.x, ty: +m.ty || m.y, mv: +m.mv || 0 });
         return;
       }
       case 'aid': {
@@ -289,8 +290,10 @@ export function createMultiplayer(H) {
           // a guest found something (a cache, a present, a key...): it becomes part of the host's world
           if (union(G.flags, m.add || {})) { G.keys = H.keysFromFlags(); H.save(); }
         } else {
+          // (anything found here since the last word from the host must not be lost to this one)
+          const mine = additions(G.flags, M.hostFlags); if (mine) net.send({ t: 'flags', add: mine });
           M.hostFlags = JSON.parse(JSON.stringify(m.flags));
-          G.flags = m.flags; G.keys = m.keys;
+          G.flags = m.flags; G.keys = m.keys; if (mine) { union(G.flags, mine); union(M.hostFlags, mine); }
           lastFlagsJson = JSON.stringify(G.flags);
         }
         return;
@@ -304,6 +307,8 @@ export function createMultiplayer(H) {
         return;
       }
       case 'cave': { if (!host) { if (m.won) G.flags.won = true; H.enterCaveRemote(); } return; }
+      // Part Two: the host has decided what the party does next (part2.js)
+      case 'go': { if (!host) H.goRemote(String(m.w)); return; }
       // Krampus is down in somebody's game: so he is in everybody's, and everyone sees the end of it
       case 'bound': { const k = G.inCave && G.krampus; if (k && !k.bound) { k.downed = true; if (k.state === 'read') k.state = 'move'; } if (host) net.send({ t: 'bound', except: from }); return; }
       // host -> guests
@@ -322,12 +327,14 @@ export function createMultiplayer(H) {
           G.partySize = m.party; G.multiplayer = true;
           if (found) { net.send({ t: 'flags', add: found }); union(G.flags, found); union(M.hostFlags, found); lastFlagsJson = JSON.stringify(G.flags); }
           // whatever began in the meantime
+          if ((m.place || '') !== (G.place || '')) H.goPlace(m.place || '');
           if (m.cave && !G.inCave) H.enterCaveRemote();
           else if (m.boss) { const z = H.world.bossZone(m.boss); if (z && !G.bossFight) H.startBoss(z, true); }
           H.ui.banner('Reconnected!'); H.chat.add('Reconnected.', 'sys');
           return;
         }
         M.joined = true;
+        H.goPlace(m.place || ''); // (wherever the party is)
         // the roadside foes are the host's: drop whatever this game had spawned, then follow the host
         C.enemies = C.enemies.filter((e) => { if (e.enc) { if (e.onRemove) e.onRemove(C); e.enc.spawned = false; return false; } return true; });
         for (const enc of H.world.encounters) { enc.dead = []; enc.deadAt = []; enc.spawned = false; }
@@ -410,6 +417,7 @@ export function createMultiplayer(H) {
   M.bossStarted = (id) => { if (talking()) net.send({ t: 'boss', id }); };
   M.keyTaken = (id) => { if (net.role === 'guest') net.send({ t: 'key', id }); };
   M.caveOpened = () => { if (net.role === 'host') net.send({ t: 'cave', won: !!G.flags.won }); };
+  M.go = (w) => { if (net.role === 'host') net.send({ t: 'go', w }); };
   M.krampusBound = () => { if (talking()) net.send({ t: 'bound' }); };
   M.isGuest = () => net.role === 'guest';
   M.isHost = () => net.role === 'host';

@@ -222,10 +222,14 @@ export function buildCave() {
     ctx.fillStyle = '#d8eeff'; for (let k = 0; k < 6; k++) ctx.fillRect(sx - 30 + k * 12, sy - hh, 2, hh);
   } };
   props.push(door);
+  // once the story here is over: two lights in the floor to choose between, and the way out (part2.js, main.js)
+  const sigils = [{ x: CX - 104, y: CY + 78, p2: 'next', c: '#ffd36b', rgb: '255,205,110' }, { x: CX + 104, y: CY + 78, p2: 'fight', c: '#ff6a5a', rgb: '255,80,60' }];
+  for (const s of sigils) props.push({ x: s.x, y: s.y, h: 20, flat: true, draw(ctx, cx, cy, t) { if (world.choice) drawChoice(ctx, Math.round(s.x - cx), Math.round(s.y - cy), t, s); } });
   props.sort((a, b) => a.y - b.y);
 
   const lights = [
     { x: CX, y: CY - 70, r: 90, cold: true },
+    ...sigils.map((s) => (s.lamp = { x: s.x, y: s.y - 8, r: 0, c: s.rgb })),
     ...[0.8, 2.4, 4.0, 5.4].map((a) => ({ x: CX + Math.cos(a) * RX * 0.8, y: CY + Math.sin(a) * RY * 0.8 - 20, r: 70, cold: true })),
     { x: CX, y: corridor.y1 - 30, r: 70, cold: true },
   ];
@@ -239,8 +243,11 @@ export function buildCave() {
     return false;
   }
   const zone = { id: 'lair', name: "Krampus' Lair", x: CX, y: CY, r: 400 };
-  return {
-    cave: true, W, H, CX, CY, RX, RY, door,
+  let choice = false;
+  const world = {
+    cave: true, W, H, CX, CY, RX, RY, door, sigils,
+    get choice() { return choice; },
+    set choice(on) { choice = on; for (const s of sigils) s.lamp.r = on ? 112 : 0; world.interact = on ? [...sigils.map((s) => ({ x: s.x, y: s.y, r: 44, p2: s.p2, sigil: s, label: s.p2 === 'next' ? 'Continue the campaign' : 'Fight Krampus again' })), { x: CX, y: corridor.y1 - 14, r: 34, label: 'Leave the cave', p2: 'out' }] : []; },
     props, fgTrees: [], maxPropH: 80, zones: [zone], dests: [], pois: [], hub: { x: CX, y: CY }, lights, smokes: [], interact: [], encounters: [], trails: [],
     start: { x: CX, y: corridor.y1 - 40 }, pile: { x: CX, y: CY - 40 },
     dyn, setArena(a) { arena = a; }, getArena() { return arena; },
@@ -254,6 +261,16 @@ export function buildCave() {
     prefetch() {},
     visibleProps(cx, cy, vw, vh) { return props.filter((p) => p.x > cx - 80 && p.x < cx + vw + 80 && p.y > cy - 20 && p.y < cy + vh + 100).map((p) => ({ ...p, custom: true })); },
   };
+  return world;
+}
+// a ring of light on the ice, with a mark in it: a star that points the way, or a pair of horns. It brightens as somebody steps in
+function drawChoice(ctx, x, y, t, s) {
+  const hot = s.hot ? 1 : 0, r = 34, dots = (rr, n, w, off, gap) => { for (let i = 0; i < n; i++) { if (gap && i % gap === 0) continue; const a = (i / n) * Math.PI * 2 + off; ctx.fillRect(Math.round(x + Math.cos(a) * rr - w / 2), Math.round(y + Math.sin(a) * rr * 0.62 - w / 2), w, w); } };
+  ctx.save(); ctx.globalAlpha = 0.4; ellipseFill(ctx, x, y, r + 5, 24, '#101a34'); ctx.fillStyle = s.c; ctx.globalAlpha = 0.75 + 0.25 * hot; dots(r + 3, 110, 2, 0); ctx.globalAlpha = 0.5 + 0.4 * hot; dots(r - 6, 70, 1, t * 0.3, 6);
+  const m = s.p2 === 'next' ? [[-1, -13, 3, 26], [-13, -1, 27, 3], [-5, -5, 11, 11], [-8, -2, 17, 5], [-2, -8, 5, 17]] : [[-5, -2, 11, 10], [-9, -8, 4, 8], [6, -8, 4, 8], [-12, -13, 4, 7], [9, -13, 4, 7], [-2, 8, 5, 3]]; ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 3); for (const [a, b, w, h] of m) ctx.fillRect(x + a, y + Math.round(b * 0.8), w, h);
+  if (s.p2 === 'fight') { ctx.fillStyle = '#1a0a10'; ctx.fillRect(x - 3, y, 2, 2); ctx.fillRect(x + 2, y, 2, 2); ctx.fillStyle = s.c; }
+  ctx.globalCompositeOperation = 'screen'; for (let i = 0; i < 16 + 18 * hot; i++) { const a = i * 2.4 + t * 0.6, u = (t * 0.6 + i * 0.13) % 1; ctx.globalAlpha = (0.5 + 0.5 * hot) * (1 - u); ctx.fillRect(Math.round(x + Math.cos(a) * r * (0.4 + (i % 7) / 9)), Math.round(y + Math.sin(a) * r * 0.62 * (0.4 + (i % 5) / 7) - u * 38), 1, 3 + (i % 3)); }
+  ctx.restore();
 }
 
 /* ======================================================================== Krampus

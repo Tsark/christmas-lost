@@ -17,21 +17,21 @@ const dirOf = (a) => {
   return Math.abs(c) > Math.abs(s) * 0.9 ? (c > 0 ? 'right' : 'left') : s > 0 ? 'down' : 'up';
 };
 export const DASH_CD = 2.0, ROLL_CD = 1.5, ROLL_T = 0.28;
-const BUFFERED = ['roll', 'dash', 'attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'potion', 'gear'];
+const BUFFERED = ['roll', 'dash', 'attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'potion', 'gift', 'gear'];
 
 export class Player {
   constructor(x, y, art) {
     this.x = x; this.y = y; this.vx = 0; this.vy = 0;
     this.dir = 'down'; this.anim = 0; this.art = art;
-    this.level = 1; this.xp = 0; this.points = 0; this.flakes = {}; this.slots = [null, null, null, null, null]; this.uses = {}; this.coldN = 0; this._hpMax = 100;
+    this.level = 1; this.xp = 0; this.points = 0; this.flakes = {}; this.slots = [null, null, null, null, null, null]; this.uses = {}; this.coldN = 0; this._hpMax = 100;
     // Santa's own stats; worn gear is added on top (see the getters below), so saves keep them apart
     this._b = { power: 10, maxHp: 100, armor: 0, speed: 104 };
     this.gear = { weapon: null, hat: null, robe: null, boots: null };
     this.bag = []; this.cookies = 0; this.char = 'santa';
     this.hp = 100;
     this.path = null;
-    this.cd = { basic: 0, Q: 0, R: 0, T: 0, F: 0, Z: 0, dash: 0, roll: 0, potion: 0, gear: 0 };
-    this.cdMax = { basic: 0.4, Q: 1, R: 1, T: 1, F: 1, Z: 1, dash: DASH_CD, roll: ROLL_CD, potion: 1, gear: 1 };
+    this.cd = { basic: 0, Q: 0, R: 0, T: 0, F: 0, Z: 0, X: 0, dash: 0, roll: 0, potion: 0, gift: 0, gear: 0 };
+    this.cdMax = { basic: 0.4, Q: 1, R: 1, T: 1, F: 1, Z: 1, X: 1, dash: DASH_CD, roll: ROLL_CD, potion: 1, gift: 0.7, gear: 1 };
     this.inv = START_INVENTORY();
     this.attackT = 0; this.attackAng = 0; this.combo = 0; this.comboT = 0; this.castT = 0;
     this.invuln = 0; this.flash = 0; this.dead = false;
@@ -348,6 +348,7 @@ export class Player {
   actions(combat, world, input) {
     const want = (a) => this.buf[a] > 0, use = (a) => { this.buf[a] = 0; };
     if (want('potion')) { use('potion'); this.useItem('potion', combat); }
+    if (want('gift')) { use('gift'); if (this.inv.gift !== undefined) this.useItem('gift', combat, input.aimAt); }
     if (want('gear')) { use('gear'); this.useGear(combat, input.aimAt); }
     if (input.aimAt) this.dir = dirOf(Math.atan2(input.aimAt.y - (this.y - 14), input.aimAt.x - this.x));
     SLOT_KEYS.forEach((s, i) => {
@@ -360,16 +361,16 @@ export class Player {
   }
 
   // drink or use an item from the inventory; a message explains when it can't be used
-  useItem(id, combat) {
+  useItem(id, combat, aim) {
     const it = ITEMS[id];
     if (!it || !it.use) return;
     if (this.noPotion && id === 'potion') { this.itemMsg = 'No potions here: win it fair'; return; }
     if (!(this.inv[id] > 0)) { this.itemMsg = `No ${it.name.toLowerCase()}s left`; return; }
-    if (id === 'potion' && this.cd.potion > 0) return;
-    const why = it.use(this, combat);
+    if (this.cd[id] > 0) return;
+    const why = it.use(this, combat, aim, ANG[this.dir]); if (why === '') return;
     if (why) { this.itemMsg = why; return; }
     this.inv[id]--;
-    if (id === 'potion') this.cd.potion = this.cdMax.potion;
+    this.cd[id] = this.cdMax[id] || 0;
   }
   // a legendary weapon's own ability (the gear key)
   useGear(combat, aimAt) {

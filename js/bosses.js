@@ -2008,15 +2008,18 @@ const CLASSES = { phone: Phone, mirror: Mirror, laptop: Laptop, sportscar: Car, 
 // keys = keys collected so far (guardians grow tougher as you go), party = partyScale(...)
 export function createBoss(id, zone, art, world, keys, level, party) {
   const b = BASE[id];
-  const kk = b.secret ? Math.max(keys, 3) : keys;
+  const kk = b.flat ? 6 : b.secret ? Math.max(keys, 3) : keys;
   const rage = bossRage(Math.min(5, kk));
-  const hp = Math.round(b.hp * (1 + 0.33 * kk) * rage.hp * party.bossHp);
-  const dmg = Math.round(b.dmg * (1 + 0.15 * kk) * rage.dmg * party.bossDmg);
+  const hp = Math.round((b.flat ? b.hp : b.hp * (1 + 0.33 * kk) * rage.hp) * party.bossHp);
+  const dmg = Math.round((b.flat ? b.dmg : b.dmg * (1 + 0.15 * kk) * rage.dmg) * party.bossDmg);
   const arena = { x: zone.x, y: zone.y, r: zone.r * 0.9 };
   return new CLASSES[id]({
-    id, x: zone.x, y: zone.y - 30, hp, dmg, xp: (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color, rage, party, family: b.secret ? 'coal' : id,
+    id, x: zone.x, y: zone.y - 30, hp, dmg, xp: b.xp ?? (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color, rage, party, family: b.secret ? 'coal' : id,
     minionScale: party.minion ? party.minion.hp : 1 + 0.15 * (level - 1) + 0.3 * keys,
   });
 }
+
+// bosses kept in files of their own (yule.js) join the list here. b.flat: their numbers already are what they should be
+export function enlist(id, cls, base, info, tells = []) { CLASSES[id] = cls; BASE[id] = { ...base, flat: true }; BOSS_INFO[id] = info; for (const t of tells) TELLS.add(t); }
 
 export { Boss, Unit, ellipseFill, ringDots, shadow, dashLine };

@@ -231,6 +231,25 @@ SONGS.peter = {
     { wave: 'square', v: 0.03, seq: 'A5 . F#5 . D6 . A5 . B5 . F#5 . D6 . B5 . G5 . D5 . B5 . G5 . A5 . E5 . C#6 . A5 . A5 . F#5 . D6 . A5 . B5 . F#5 . D6 . B5 . G5 . B5 . A5 . E5 . F#5 . A5 . D6 . A5 .' },
   ],
 };
+// The valley (Part Two): C minor, wide and cold, with a slow bell a long way off
+SONGS.valley = {
+  bpm: 58, spb: 2,
+  voices: [
+    { wave: 'triangle', v: 0.13, seq: 'G4 - - - C5 - Eb5 - D5 - - - G4 - - - Ab4 - - - C5 - D5 - Bb4 - - - - - . . G4 - - - C5 - Eb5 - F5 - Eb5 - D5 - C5 - B4 - - - D5 - G4 - C5 - - - - - - -' },
+    { wave: 'sine', v: 0.2, seq: 'C2 - - - - - - - G2 - - - - - - - Ab2 - - - - - - - Eb2 - - - - - - - C2 - - - - - - - F2 - - - - - - - G2 - - - - - - - C2 - - - - - - -' },
+    { wave: 'sine', v: 0.06, seq: 'Eb6 . . . . . . . . . . . D6 . . . C6 . . . . . . . . . . . Bb5 . . . Eb6 . . . . . . . . . . . Ab5 . . . D6 . . . . . . . G5 . . . . . . .' },
+  ],
+};
+// The sleigh ride: eight reindeer at full gallop (G major, in a hurry)
+SONGS.sleigh = {
+  bpm: 176, spb: 2,
+  voices: [
+    { wave: 'triangle', v: 0.15, seq: 'G5 G5 D5 G5 B5 - A5 G5 A5 - F#5 D5 - . D5 E5 F#5 - E5 F#5 G5 - A5 B5 A5 - - - - . . . G5 G5 D5 G5 B5 - C6 B5 A5 - C6 E6 D6 - C6 B5 A5 - B5 C6 B5 A5 G5 F#5 G5 - - - . . . .' },
+    { wave: 'square', v: 0.045, seq: 'G3 D4 B3 D4 G3 D4 B3 D4 D3 A3 F#3 A3 D3 A3 F#3 A3 D3 A3 F#3 A3 G3 D4 B3 D4 D3 A3 F#3 A3 D3 A3 F#3 A3 G3 D4 B3 D4 G3 D4 B3 D4 C3 G3 E3 G3 C3 G3 E3 G3 D3 A3 F#3 A3 D3 A3 F#3 A3 G3 D4 B3 D4 G3 D4 B3 D4' },
+    { wave: 'triangle', v: 0.2, seq: 'G2 - G2 - G2 - G2 - D2 - D2 - D2 - D2 - D2 - D2 - G2 - G2 - D2 - D2 - D2 - D2 - G2 - G2 - G2 - G2 - C2 - C2 - C2 - C2 - D2 - D2 - D2 - D2 - G2 - G2 - G2 - G2 -' },
+    { wave: 'noise', v: 0.045, seq: 'x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x x . x x' },
+  ],
+};
 for (const s of Object.values(SONGS)) for (const v of s.voices) v.steps = v.seq.split(/\s+/);
 
 let cur = null, curName = null, step = 0, nextT = 0, songGain = null;

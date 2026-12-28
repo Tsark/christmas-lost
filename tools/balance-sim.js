@@ -39,7 +39,7 @@ export async function setupSim() {
     if (order.includes('money')) P._b.power = Math.round(P._b.power * 1.15);
     P.boons = Object.fromEntries(order.map((k) => [k, true]));
     // a sensible, not perfect, build: a few abilities in the open slots, their snowflakes filled in branch by branch
-    P.flakes = {}; P.slots = [null, null, null, null, null]; P.uses = {}; let pts = S.POINTS_PER_LEVEL * (level - 1);
+    P.flakes = {}; P.slots = [null, null, null, null, null, null]; P.uses = {}; let pts = S.POINTS_PER_LEVEL * (level - 1);
     const use = LOADOUT[path].slice(0, S.slotsAt(level));
     use.forEach((id, i) => { if (pts > 0) { P.slots[i] = id; P.flakes[id] = 1; pts--; } });
     for (let arm = 0; arm < 6 && pts > 0; arm++) for (const part of [-1, 0, 1, 2]) for (const id of use) if (pts > 0 && P.flakes[id]) { P.flakes[id] |= part < 0 ? 1 << (arm + 1) : 1 << (7 + arm * 3 + part); pts--; }

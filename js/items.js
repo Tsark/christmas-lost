@@ -1,6 +1,7 @@
 // Items Santa carries. Each entry: name, description, icon art, and what using it does.
 // Weapons and armor will join this list later (they'll use the 'weapon' and 'armor' slots).
 import { sfx } from './audio.js';
+import { throwGift, giftIcon } from './gifts.js';
 
 // a small glass bottle of glowing red cordial, corked
 function potionArt() {
@@ -36,10 +37,18 @@ export const ITEMS = {
       return null;
     },
   },
+  gift: {
+    name: 'Wrapped Weapon',
+    desc: 'A present from the top shelf of the workshop. Throw it, and stand well back. Resting at a fire in the valley fills the sack again.',
+    kind: 'consumable',
+    art: null,
+    use: (player, combat, aim, ang) => throwGift(player, combat, aim, ang),
+  },
 };
 
 export function buildItemArt() {
   ITEMS.potion.art = potionArt();
-  return { potion: ITEMS.potion.art };
+  ITEMS.gift.art = giftIcon();
+  return { potion: ITEMS.potion.art, gift: ITEMS.gift.art };
 }
 export const START_INVENTORY = () => ({ potion: 3 });

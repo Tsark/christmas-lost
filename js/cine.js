@@ -69,6 +69,9 @@ export const ENDING_LINES = [
   { shot: 'glove', dur: 5, text: 'The man picks up the glove. It is much too small for him. He puts his hand in it anyway.' },
   { shot: 'glove', dur: 3, who: "Peter's father", text: '...Thank you.' },
   { shot: 'snow', dur: 4.2, text: 'Outside, the snow keeps falling.' },
+];
+// (left out for now, at the owner's wish: the story goes straight on from the cave in Part Two. EndingScene still knows how to draw it)
+export const STUDY_LINES = [
   { shot: 'study', dur: 5, text: 'Back at the workshop, the fire has been built up again. The clock above the desk reads a quarter to four.' },
   { shot: 'study', dur: 4.6, text: 'The letters the creature left behind are stacked on the desk, a little crumpled. Santa picks up the first one.' },
   { shot: 'study', dur: 3.4, who: 'Santa', text: '"I\'ll get to them tomorrow"...' },
@@ -698,3 +701,6 @@ export class EndingScene extends Scene {
     const a = 1 - clamp01(s / 1.6); if (a > 0) { g.fillStyle = `rgba(5,4,10,${a})`; g.fillRect(0, 0, RW, RH); }
   }
 }
+
+// what the scenes of Part Two (cine2.js) are drawn with
+export { Scene, canvas, px, glow, lit, poly, spike, facets, kit, caveBack, shaft, grade, front, floorShadow, CR, ST };

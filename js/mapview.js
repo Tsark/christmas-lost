@@ -51,7 +51,7 @@ export class MapView {
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const wx = x0 + (x + 0.25) * px, wy = y0 + (y + 0.25) * px, t = this.look(wx, wy), i = (y * w + x) * 4;
-        let [r, gg, b] = RGB[t];
+        let [r, gg, b] = this.world.place === 'valley' && t === 0 ? [96, 108, 138] : RGB[t];
         if (t === 0 && (x + y) % 3 === 0) { r -= 10; gg -= 12; b -= 10; } // a little tree texture
         d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
       }

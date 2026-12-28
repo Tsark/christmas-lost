@@ -78,6 +78,11 @@ Christmas Eve 2026 is the deadline for the family to play it.
   `mp.js` + `net.js` (multiplayer over PeerJS; the host's world is authoritative), `props.js` (scenery
   sprites), `audio.js` (all music and sound, synthesised).
 
+- Part Two (branch `part-2`; not on `main` until the owner has played and approved each stage): `part2.js` (the choice in the cave,
+  the workshop, the valley's story: `createPart2`), `valley.js` (`buildHall`, `buildValley`, both made with `land()`), `valleyart.js`,
+  `yule.js` + `yuleart.js` (the three valley bosses, enlisted into bosses.js with `enlist`), `mobs2.js` (nine creatures), `gifts.js`
+  (wrapped weapons to throw), `cine2.js` (`FatherScene`, `SleighScene`).
+
 ## The story (the owner's own; keep to it)
 - Santa dozes instead of reading the last letters ("I'll get to them tomorrow"). At midnight on Christmas
   Eve a shadow creature steals them and leaps from the fifth-story window; Santa follows.
@@ -91,11 +96,21 @@ Christmas Eve 2026 is the deadline for the family to play it.
   He thinks of letters as lists of presents, and his replies to the torn scraps miss the point. No sign,
   noticeboard or door may give away the father, the son or the grief before the ending.
 - Santa binds Krampus, reads Peter's letter aloud (the same three summers, now with the father in them), the creature becomes a man again, and Santa gives him
-  the pedals, glove and arrows. Epilogue: Santa back at his desk, reading every letter: "Not tomorrow.
-  Tonight."
+  the pedals, glove and arrows. Part One ends there, with the snow falling. (The epilogue at Santa's desk, "Not tomorrow.
+  Tonight.", was taken out for now at the owner's wish: `STUDY_LINES` in cine.js.)
 - Peter's letter is the owner's exact wording and must never change:
   "Dear Santa, for Christmas, I would like new pedals for my bike, a new baseball glove, and three new
   arrows for my bow. - sincerely, Peter"
+- Part Two (planned with the owner, 2026-12-27). Peter did not die: he was taken, and he is alive. In the cave the father tells
+  Santa (the lighter version: a wrecked room, an open window, hoofprints, a rotten potato in a shoe; never blood). Santa packs
+  weapons instead of gifts, flies north by the snow globe, and lands between the two highest peaks. Six of Grýla's sons are in the
+  way: Sheep-Cote Clod, Gully Gawk and Meat-Hook in the valley (any order; each lets go of one root across the cave mouth),
+  Doorway-Sniffer, Door-Slammer and Candle-Stealer in the cave (in order). Then a child's bedroom, a boy of ice as the bait, and
+  Grýla: three heads, Peter in her sack. Santa flies him home to his father in time for Christmas Eve dinner, and gets ready to
+  fly out. The other seven sons are hinted at three times (thirteen coat hooks; a line of hers; footprints in the globe).
+  Stage 1 (up to the cave mouth) is built. Stage 2: the cave (always visible but dark, fully lit only by the flashlight) and its
+  three bosses. Stage 3: the bedroom, Grýla, the ending. It must feel like Part One: fight along roads to bosses, then a main boss.
+  Folklore is free to use, but nothing may be taken from the 1932 Icelandic poem.
 - Theme: children don't ask for more things, they ask for more of us; adults mistake love for gifts, and
   the father learns that what he already gave his son was enough.
 - Point of view is restricted to Santa. No narration of Krampus's thoughts: show them through what he
@@ -120,7 +135,7 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Abilities: each path has 12 (6 cast, 6 passive) and 12 more are shared. Each is a snowflake of 25 parts (center, 6
   stems, 3 forks on each), one point a part, 3 points a level, saved as one bitmask per ability (`player.flakes`).
   Only what sits in `player.slots` counts, passives included. Slots: 3, a 4th at level 10, a 5th at level 20 (the owner
-  wants the 5th to stay hard to reach). Swapping is free except during a boss fight. In the
+  wants the 5th to stay hard to reach), a 6th at level 50. Swapping is free except during a boss fight. In the
   menu one tap on the center learns an ability, a double tap buys an upgrade (or one tap, then Confirm), and Undo
   (Ctrl/Cmd+Z) takes purchases back, newest first, until the page is reloaded. Saves from before this
   (`ranks`) get every point back at the new rate.
@@ -164,7 +179,7 @@ Christmas Eve 2026 is the deadline for the family to play it.
   companions that foes turn on), the Lost Boy (magic) and the Huntsman (knife within reach, bow beyond it, by himself). Free
   and unlocked for everyone for now. In the Steam version (November 2027) they are meant to be a paid pack: don't add payment
   until the owner asks.
-- The Lost Boy is Peter's ghost. Players are never told: he is only ever "the Lost Boy", his magic is sweet and tender (never
+- The Lost Boy is the part of Peter that goes wandering while he is held (since Part Two; he used to be his ghost). Players are never told: he is only ever "the Lost Boy", his magic is sweet and tender (never
   necromancy), he leaves no footprints, and Catch, Downhill and Wishing Stars quietly echo the glove, the bike and the arrows.
   Once the story has been finished (`profile.krampus`), the hero menu shows him with the new glove. His name there
   stays "The Lost Boy", never Peter (the owner's wish, 2026-12-27). Nothing explains the glove, and no text may.
@@ -232,3 +247,11 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - The bots use one fixed build per path; other builds haven't been measured. Friends see each other's helpers and companions
   (`crew` in mp.js), but only their owner's game decides what they hit. The three newest heroes were tuned with practice
   dummies and the bots, not by people.
+
+## Part Two: how it hangs together
+- `game.place` says where the story is: '' the forest, 'cave', 'hall', 'valley'. `moveTo` in main.js is the only way between them. A party
+  is always in one place: the host chooses, `mp.go(what)` tells the rest, `p2.go(what)` does it. `net.js` PREFIX went to v8 for this.
+- Once Krampus has been beaten, entering the cave starts nothing: `cave.choice` lights two sigils (continue, or fight him again).
+- `game.flags.p2` holds the progress ({ father, pack, flown, saw, mouth }) and is only ever added to, so co-op can merge it. Saves also
+  carry `place`, `cp2` (the last spot in the valley) and `seen2` (its map). Valley bosses use `flags.defeated` like all the others.
+- The valley pays double experience (`xpMul`). Bosses marked `flat` in `enlist` have their final numbers written down as they are.
