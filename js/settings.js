@@ -7,7 +7,7 @@ export const ACTIONS = [
   ['a1', 'Ability 1'], ['a2', 'Ability 2'], ['a3', 'Ability 3'], ['a4', 'Ability 4'], ['a5', 'Ability 5 (level 20)'], ['a6', 'Ability 6 (level 50)'],
   ['dash', 'Dash'], ['roll', 'Roll'], ['act', 'Interact / talk'],
   ['potion', 'Drink healing potion'], ['gift', 'Throw a wrapped weapon (Part Two)'], ['gear', 'Weapon ability (legendary weapons and finer)'], ['inv', 'Inventory'],
-  ['menu', 'Ability menu'], ['map', 'Map'], ['pause', 'Pause menu'], ['chat', 'Chat'], ['recall', 'Recall to the clearing (after a boss)'],
+  ['menu', 'Ability menu'], ['map', 'Map'], ['zoomOut', 'See more (zoom out)'], ['zoomIn', 'See less (zoom in)'], ['pause', 'Pause menu'], ['chat', 'Chat'], ['recall', 'Recall to the clearing (after a boss)'],
 ];
 
 export const DEFAULT_BINDS = {
@@ -16,7 +16,7 @@ export const DEFAULT_BINDS = {
   a1: ['KeyQ', null], a2: ['KeyR', null], a3: ['KeyT', null], a4: ['KeyF', null], a5: ['KeyZ', null], a6: ['Digit2', null],
   dash: ['ShiftLeft', 'KeyC'], roll: ['Space', 'KeyX'], act: ['KeyE', 'Enter'],
   potion: ['Digit1', 'KeyG'], gift: ['Digit3', null], gear: ['KeyV', null], inv: ['KeyB', null],
-  menu: ['KeyI', 'Tab'], map: ['KeyM', null], pause: ['Escape', 'KeyP'], chat: ['KeyY', 'Slash'], recall: ['KeyH', null],
+  menu: ['KeyI', 'Tab'], map: ['KeyM', null], pause: ['Escape', 'KeyP'], chat: ['KeyY', 'Slash'], recall: ['KeyH', null], zoomOut: ['Minus', 'NumpadSubtract'], zoomIn: ['Equal', 'NumpadAdd'],
 };
 
 const clone = (b) => JSON.parse(JSON.stringify(b));
@@ -25,6 +25,7 @@ export const settings = {
   binds: clone(DEFAULT_BINDS),
   music: 0.5,
   sfx: 0.7,
+  zoom: 0, // how much more of the world is on screen (a place in ZOOMS, main.js)
   name: '',
   load() {
     try {
@@ -33,9 +34,10 @@ export const settings = {
       if (s && typeof s.music === 'number') this.music = s.music;
       if (s && typeof s.sfx === 'number') this.sfx = s.sfx;
       if (s && typeof s.name === 'string') this.name = s.name;
+      if (s && Number.isInteger(s.zoom)) this.zoom = Math.max(0, Math.min(3, s.zoom));
     } catch { /* ignore */ }
   },
-  save() { try { localStorage.setItem(KEY, JSON.stringify({ binds: this.binds, music: this.music, sfx: this.sfx, name: this.name })); } catch { /* ignore */ } },
+  save() { try { localStorage.setItem(KEY, JSON.stringify({ binds: this.binds, music: this.music, sfx: this.sfx, name: this.name, zoom: this.zoom })); } catch { /* ignore */ } },
   reset() { this.binds = clone(DEFAULT_BINDS); this.save(); },
   // put `code` on action/slot, removing it from wherever else it was bound
   bind(action, slot, code) {

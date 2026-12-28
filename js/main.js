@@ -56,9 +56,14 @@ const safe = { l: 0, r: 0 }, safeProbe = document.createElement('div');
 safeProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)';
 document.body.appendChild(safeProbe);
 // Each game pixel is a whole number of device pixels, with the view about 300 game pixels tall.
+// Zoomed out, that number is seldom whole: the picture is then blown up sharply on a canvas of its own (c2), a little
+// too big, and the browser brings it down to size, so that no row of pixels comes out thicker than the next.
+const ZOOMS = [1, 1.15, 1.3, 1.5], ZOOM_NAMES = ['Normal', 'Wide', 'Wider', 'Widest'];
+const big = $('c2'), bctx = big.getContext('2d');
+const mostZoom = () => (matchMedia('(pointer: coarse)').matches ? 2 : 3); // (on a phone the words would get too small)
 function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  const dev = Math.max(1, Math.round((innerHeight * dpr) / 300));
+  const dpr = window.devicePixelRatio || 1, whole = Math.max(1, Math.round((innerHeight * dpr) / 300)), z = ZOOMS[Math.min(mostZoom(), settings.zoom || 0)], want = whole / z, near = Math.round(want);
+  const dev = z === 1 ? whole : near >= 1 && near < whole && Math.abs(near - want) / want < 0.07 ? near : want, k = dev % 1 && dpr < 2.5 ? Math.ceil(dev) : 0;
   const css = dev / dpr;
   VW = Math.ceil(innerWidth / css); VH = Math.ceil(innerHeight / css);
   canvas.width = VW; canvas.height = VH;
@@ -66,13 +71,27 @@ function resize() {
   canvas.style.height = VH * css + 'px';
   light.width = VW; light.height = VH;
   ctx.imageSmoothingEnabled = false;
+  big.hidden = !k; canvas.style.opacity = k ? 0 : 1;
+  if (k) { big.width = VW * k; big.height = VH * k; big.style.width = canvas.style.width; big.style.height = canvas.style.height; bctx.imageSmoothingEnabled = false; }
   document.documentElement.style.setProperty('--gp', css + 'px');
   // keep the health bar and the keys clear of a phone's notch and rounded corners
   const q = getComputedStyle(safeProbe);
   safe.l = Math.ceil((parseFloat(q.paddingLeft) || 0) / css); safe.r = Math.ceil((parseFloat(q.paddingRight) || 0) / css);
 }
+const present = () => { if (!big.hidden) bctx.drawImage(canvas, 0, 0, big.width, big.height); };
 addEventListener('resize', resize);
 resize();
+// one step wider or closer, keeping the hero where they are on the screen
+function setZoom(z, tell = true) {
+  z = clamp(z, 0, mostZoom()); if (z === Math.min(mostZoom(), settings.zoom)) return; const mx = game.cam.x + VW / 2, my = game.cam.y + VH / 2;
+  settings.zoom = z; settings.save(); resize(); game.cam.x = mx - VW / 2; game.cam.y = my - VH / 2; showZoom(); if (tell) ui.banner(`View: ${ZOOM_NAMES[z]}`);
+}
+function showZoom() { const z = Math.min(mostZoom(), settings.zoom); $('zoomName').textContent = ZOOM_NAMES[z]; $('zoomInBtn').disabled = z <= 0; $('zoomOutBtn').disabled = z >= mostZoom(); $('zoomKeys').textContent = input.touchMode ? '' : `(${shortKey('zoomOut')} and ${shortKey('zoomIn')}, or the mouse wheel)`; }
+$('zoomInBtn').addEventListener('click', () => setZoom(settings.zoom - 1, false)); $('zoomOutBtn').addEventListener('click', () => setZoom(settings.zoom + 1, false));
+let wheelAt = 0, wheelSum = 0;
+canvas.addEventListener('wheel', (e) => { // (a trackpad sends a great many small steps: they are added up)
+  e.preventDefault(); if (game.state !== 'play' || e.ctrlKey) return; const now = performance.now(); if (now - wheelAt > 400) wheelSum = 0; wheelAt = now; wheelSum += e.deltaY * (e.deltaMode ? 33 : 1); if (Math.abs(wheelSum) >= 90) { setZoom(settings.zoom + Math.sign(wheelSum)); wheelSum = 0; }
+}, { passive: false });
 
 const input = new Input();
 // browsers only allow sound after the player interacts with the page
@@ -765,7 +784,7 @@ for (const id of ['mpName', 'mpCode']) $(id).addEventListener('keydown', (e) => 
 
 function openOptions() {
   renderBinds();
-  $('volMusic').value = settings.music; $('volSfx').value = settings.sfx;
+  $('volMusic').value = settings.music; $('volSfx').value = settings.sfx; showZoom();
   showOverlay('options', true);
 }
 for (const id of ['volMusic', 'volSfx']) {
@@ -1089,6 +1108,7 @@ function handleMenuKeys() {
   if (menu.open && sky.on && input.pressed('act')) { sky.enter(); return; }
   if (input.pressed('inv')) { if (overlays.inv) showOverlay('inv', false); else if (!menu.open && !overlays.map) openInventory(); return; }
   if (overlays.inv) return;
+  if (game.state === 'play' && !dialog.open && !Object.values(overlays).some(Boolean) && !menu.open) { if (input.pressed('zoomOut')) setZoom(settings.zoom + 1); if (input.pressed('zoomIn')) setZoom(settings.zoom - 1); }
   if (input.pressed('map')) { if (overlays.map) showOverlay('map', false); else if (!menu.open) openMap(); }
   else if (input.pressed('menu') && !overlays.map) menu.toggle();
 }
@@ -1403,8 +1423,8 @@ function manageEncounters() {
     const allDead = enc.dead && enc.dead.length && enc.members.every((_, i) => enc.dead[i]);
     // the host keeps foes awake near any player, so it always knows about the fights its friends are in
     const dNear = guest ? d : dAll;
-    if (!enc.spawned && dNear < 520 && !allDead && !game.bossFight) combat.spawnEncounter(enc, scale, party);
-    else if (enc.spawned && dNear > 900 && !combat.enemies.some((e) => e.enc === enc && e.state !== 'idle')) combat.despawn(enc);
+    if (!enc.spawned && dNear < Math.max(520, VW / 2 + 110) && !allDead && !game.bossFight) combat.spawnEncounter(enc, scale, party);
+    else if (enc.spawned && dNear > Math.max(900, VW / 2 + 480) && !combat.enemies.some((e) => e.enc === enc && e.state !== 'idle')) combat.despawn(enc);
   }
 }
 
@@ -2148,6 +2168,7 @@ function frame(now) {
   if (combat && combat.fx.list.length > 3) { slowF += (dt - slowF) * 0.06; combat.fx.quality = slowF > 0.03 ? 0.35 : slowF > 0.022 ? 0.65 : 1; }
   // whatever goes wrong in one frame, there is always a next one
   try { runFrame(dt); } catch (e) { reportOnce(e); }
+  present();
   input.endFrame();
   requestAnimationFrame(frame);
 }
