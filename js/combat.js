@@ -4,7 +4,7 @@ import { friendFell } from './traits.js';
 import { drawNumber } from './chars.js';
 import { sfx } from './audio.js';
 import { MOB_TYPES, familyType } from './mobs.js';
-import { LOOK } from './shots.js';
+import { LOOK, echo } from './shots.js';
 import { rollItem, RARITY, GEAR } from './gear.js';
 import { hash2 } from './util.js';
 import { lootBand } from './difficulty.js';
@@ -622,6 +622,13 @@ export class Combat {
     }
   }
 
+  // over the dark: whatever is about to hurt somebody. A light is for looking about with, not for finding out what hit you
+  drawDark(ctx, cx, cy) {
+    echo.on = false; for (const [fn, a] of echo.list) fn(...a); echo.list.length = 0;
+    for (const p of this.proj) if (p.team === 'enemy') { const x = Math.round(p.x - cx), y = Math.round(p.y - cy); if (x < -20 || y < -20 || x > ctx.canvas.width + 20 || y > ctx.canvas.height + 20) continue; if (p.draw) p.draw(ctx, x, y, p); }
+    for (const e of this.enemies) if (e.state === 'windup' && !e.boss && !e.dead && !e.custom) { const x = Math.round(e.x - cx), y = Math.round(e.y - cy); if (e.T.aoe) { const u = 1 - e.t / e.T.windup, ax = x + (e.dir === 'right' ? 14 : -14); ctx.fillStyle = `rgba(255,80,40,${0.2 + 0.4 * u})`; for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; ctx.fillRect(Math.round(ax + Math.cos(a) * e.T.aoe), Math.round(y + Math.sin(a) * e.T.aoe * 0.6), 2, 2); } } else { ctx.fillStyle = '#ff5a3a'; ctx.fillRect(x - 1, y - 38, 2, 5); ctx.fillRect(x - 1, y - 32, 2, 2); } }
+  }
+
   drawEffects(ctx, cx, cy) {
     for (const r of this.rings) {
       const p = r.t / r.max, rad = r.r * (0.3 + 0.7 * p);
@@ -686,7 +693,7 @@ export class Combat {
   lights() {
     const out = this.proj.filter((p) => p.kind !== 'snowball').slice(0, 26).map((p) => ({ x: p.x, y: p.y, c: p.pal && pure(p.pal.c), r: p.team === 'fx' ? 9 : p.pal ? 18 : p.team === 'enemy' && p.hr ? 11 : 26, cold: p.kind === 'bolt' || p.cold }));
     out.push(...this.fx.lights());
-    for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold, c: e.light.c });
+    for (const e of this.enemies) if (e.light) out.push({ x: e.x, y: e.y - e.light.h, r: e.light.r, cold: e.light.cold, c: e.light.c, full: e.light.full });
     for (const k of this.pickups) if (k.kind === 'key') out.push({ x: k.x, y: k.y - 20, r: 50 });
     for (const k of this.pickups) if (k.kind === 'potion' || k.kind === 'gift' || k.kind === 'star' || k.kind === 'item') out.push({ x: k.x, y: k.y - 10, r: 22, cold: k.kind !== 'potion' });
     return out;

@@ -81,7 +81,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
 - Part Two (branch `part-2`; not on `main` until the owner has played and approved each stage): `part2.js` (the choice in the cave,
   the workshop, the valley's story: `createPart2`), `valley.js` (`buildHall`, `buildValley`, both made with `land()`), `valleyart.js`,
   `yule.js` + `yuleart.js` (the three valley bosses, enlisted into bosses.js with `enlist`), `mobs2.js` (nine creatures), `gifts.js`
-  (wrapped weapons to throw), `cine2.js` (`FatherScene`, `SleighScene`).
+  (wrapped weapons to throw), `cine2.js` (`FatherScene`, `SleighScene`). The cave under the tree: `deep.js` (`buildDeep`), `deepart.js`,
+  `deepboss.js` + `deepbossart.js` (its three bosses), `mobs3.js`. `trade.js`: swapping things with a friend at Tinsel's counter.
 
 ## The story (the owner's own; keep to it)
 - Santa dozes instead of reading the last letters ("I'll get to them tomorrow"). At midnight on Christmas
@@ -249,9 +250,21 @@ Christmas Eve 2026 is the deadline for the family to play it.
   dummies and the bots, not by people.
 
 ## Part Two: how it hangs together
-- `game.place` says where the story is: '' the forest, 'cave', 'hall', 'valley'. `moveTo` in main.js is the only way between them. A party
+- `game.place` says where the story is: '' the forest, 'cave', 'hall', 'valley', 'deep' (the cave under the tree). `moveTo` in main.js is the only way between them. A party
   is always in one place: the host chooses, `mp.go(what)` tells the rest, `p2.go(what)` does it. `net.js` PREFIX went to v8 for this.
 - Once Krampus has been beaten, entering the cave starts nothing: `cave.choice` lights two sigils (continue, or fight him again).
-- `game.flags.p2` holds the progress ({ father, pack, flown, saw, mouth }) and is only ever added to, so co-op can merge it. Saves also
-  carry `place`, `cp2` (the last spot in the valley) and `seen2` (its map). Valley bosses use `flags.defeated` like all the others.
-- The valley pays double experience (`xpMul`). Bosses marked `flat` in `enlist` have their final numbers written down as they are.
+- `game.flags.p2` holds the progress ({ father, pack, flown, saw, mouth, under }) and is only ever added to, so co-op can merge it. Saves also
+  carry `place`, `cp2` (the last spot in the valley), `seen2` (its map), and `cp3`, `seen3` for the cave. `VALLEY_VER`: raise it when the valley's roads
+  move, and old saves start again at the Landing with a clean map. Valley bosses use `flags.defeated` like all the others.
+- The valley is laid out like the forest: the Landing in the middle, three loops that leave it and come back, and one road north to the tree.
+- After each boss of Part Two the camera goes to look at what gave way (`game.far`: a root, or a door in the cave). `game.view` is something
+  else: where the camera is. The Recall button is an offer (`game.recall = { x, y, t }`): it fades 420 px from the boss, or after a minute.
+- The cave (`world.torch`) is dark (0.78): `castBeam` in main.js cuts the hero's light out of it, and friends' lights, and stops them at rock.
+  Warnings and enemy shots are drawn a second time above the dark (`echo` in shots.js, `combat.drawDark`): anything drawn with `ringDots`,
+  `dashLine` or `mark` gets this by itself, so draw warnings with those. A boss with a `beam` has taken the hero's light for himself.
+- The three cave bosses come in order; each minds a door (`world.setGate`). Bosses of Part Two bring their own clock (`rage`) and `songs`.
+- Experience to the next level is `xpNeeded()` in player.js: it always grows, and faster from level 14 on. Stronger places pay more
+  (`xpMul`: valley 1.5, cave 2), so it takes a few more fights each level, never fewer.
+- The backpack holds 24, and up to five expansions of 8. A full backpack leaves things on the ground (`combat.bagFull`). In a party a dropped
+  thing is one thing: the host says who gets it (`M.takeItem`), as it does for trades (the "desk" in trade.js).
+- Bosses marked `flat` in `enlist` have their final numbers written down as they are.

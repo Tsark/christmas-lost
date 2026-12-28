@@ -64,12 +64,14 @@ const SPURS = [['tree', 0.34, 1, 330], ['tree', 0.66, -1, 330], ['clod', 0.36, -
 export const VALLEY_BOSSES = ['clod', 'gawk', 'meathook'];
 
 // a smooth way through a list of places
-function curve(pts, step = 11) {
+export function curve(pts, step = 11) {
   const out = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[min(pts.length - 1, i + 2)], n = Math.ceil(hypot(c[0] - b[0], c[1] - b[1]) / step); for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3); out.push([f(0), f(1)]); } }
   out.push(pts[pts.length - 1]); return out;
 }
 // a number for every spot in the valley, kept every 16 px and read smoothly in between
-class Field {
+// a slow function of the ground, worked out only every 4 px (and only where somebody goes) and smoothed between
+export function coarse(fn, W, H) { const w = (W >> 2) + 3, h = (H >> 2) + 3, g = new Float32Array(w * h).fill(NaN), at = (i, j) => { const k = j * w + i; let v = g[k]; if (v !== v) v = g[k] = fn(i * 4, j * 4); return v; }; return (x, y) => { x = x < 0 ? 0 : x > W ? W : x; y = y < 0 ? 0 : y > H ? H : y; const i = x >> 2, j = y >> 2, u = x / 4 - i, v = y / 4 - j; return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; }; }
+export class Field {
   constructor(v) { this.w = Math.ceil(W / 16) + 2; this.h = Math.ceil(H / 16) + 2; this.d = new Float32Array(this.w * this.h).fill(v); }
   dab(x, y, r, f) { for (let j = max(0, floor((y - r) / 16)); j <= min(this.h - 1, Math.ceil((y + r) / 16)); j++) for (let i = max(0, floor((x - r) / 16)); i <= min(this.w - 1, Math.ceil((x + r) / 16)); i++) { const k = j * this.w + i, q = f(hypot(i * 16 - x, j * 16 - y)); if (q > this.d[k]) this.d[k] = q; } }
   at(x, y) { const X = clamp(x / 16, 0, this.w - 1.001), Y = clamp(y / 16, 0, this.h - 1.001), i = floor(X), j = floor(Y), u = X - i, v = Y - j, k = j * this.w + i, d = this.d; return (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + this.w] * (1 - u) + d[k + this.w + 1] * u) * v; }
@@ -94,7 +96,7 @@ export function buildValley(art) {
   way.dab(...S.camp, 170, (d) => 128 - d); way.dab(...S.farm, 110, (d) => 74 - d);
   const T = Object.fromEntries(trails.map((t) => [t.id, t]));
   const glades = SPURS.map(([id, f, s, len], n) => { const p = T[id].pts, i = floor(p.length * f), a = p[max(0, i - 6)], b = p[min(p.length - 1, i + 6)], t = atan2(b[1] - a[1], b[0] - a[0]) + s * PI / 2; let x = p[i][0], y = p[i][1], q = t; for (let k = 0; k < len; k += 14) { q = t + sin(k * 0.018 + n) * 0.5; x += cos(q) * 14; y += sin(q) * 14; open.dab(x, y, 400, (d) => 50 - d); } open.dab(x, y, 440, (d) => 92 - d); return { x: round(x), y: round(y), id, n }; });
-  const ragged = (x, y) => (fbm(x * 0.011, y * 0.011, 71) - 0.5) * 74, O = (x, y) => open.at(x, y) + ragged(x, y), edge = (x, y) => O(x, y) / 34;
+  const ragged = coarse((x, y) => (fbm(x * 0.011, y * 0.011, 71) - 0.5) * 74, W, H), O = (x, y) => open.at(x, y) + ragged(x, y), edge = (x, y) => O(x, y) / 34;
   const C = tint({ s: '#dbe5f2', s2: '#e6eef8', s3: '#cbd7e8', sp: '#b9c8de', wh: '#ffffff', st: '#c4b48c', st2: '#a8966a', wool: '#f2f0e6', ice: '#a8c8e4', ice2: '#94b7d8', ice3: '#c2dcf0', cr: '#6f9cc4', soot: '#b4b2bc', soot2: '#9a96a2', ash: '#7c7580', f0: '#2c3448', f1: '#3b4560', f2: '#4d5978', f3: '#64728f', f4: '#8292ae', rim: '#eef4fb', t0: '#7f92b4', t1: '#93a6c6', t2: '#a8b9d5', t3: '#bccbe2', r0: '#4a556e' });
   const near = (p, x, y, r) => hypot(x - p[0], y - p[1]) < r;
   const snow = (x, y, h) => { if (h < 0.02) return C.sp; if (h > 0.9985) return C.wh; const n = vnoise(x * 0.008, y * 0.008, 2) + (h - 0.5) * 0.12; return n > 0.66 ? C.s2 : n < 0.32 ? C.s3 : C.s; };
@@ -107,7 +109,7 @@ export function buildValley(art) {
   const dests = [['clod', 'The Fold', S.fold], ['gawk', 'The Gully', S.gully], ['meathook', 'The Smokehouse', S.smoke]].map(([id, name, [x, y]]) => ({ id, name, x, y, r: 300, boss: true }));
   const zones = [{ id: 'camp', name: 'The Landing', x: S.camp[0], y: S.camp[1], r: 330 }, { id: 'farm', name: 'The Long Table', x: S.farm[0], y: S.farm[1], r: 230 }, { id: 'tree', name: 'The Tree', x: S.tree[0], y: S.tree[1] + 60, r: 320 }, ...dests];
   const w = land({
-    id: 'valley', name: 'The Valley', seed: 20261224, W, H, cx: S.camp[0], cy: S.camp[1], rx: 100, ry: 100, dark: 0.64, tint: '7,10,38', song: 'valley', zones, start: { x: S.camp[0] - 130, y: S.camp[1] - 40 }, edge, keep: 260,
+    id: 'valley', name: 'The Valley', plain: true, seed: 20261224, W, H, cx: S.camp[0], cy: S.camp[1], rx: 100, ry: 100, dark: 0.64, tint: '7,10,38', song: 'valley', zones, start: { x: S.camp[0] - 130, y: S.camp[1] - 40 }, edge, keep: 260,
     trail: (x, y) => way.at(x, y) / 22 + (vnoise(x * 0.03, y * 0.03, 44) - 0.5) * 0.5,
     ice: (x, y) => (near(S.gully, x, y, 420) ? (fbm(x * 0.016, y * 0.016, 7) - 0.6) * 3 : -1),
     floor(x, y, h) {
@@ -118,7 +120,7 @@ export function buildValley(art) {
     },
     // past the edge: rock. Where the ground below it can be seen there is a face to it, taller in the canyon
     wild(x, y, h) {
-      const q = rock.at(x, y), tall = 26 + 34 * q; for (let k = 7; k <= tall; k += 7) if (O(x, y + k) > 0) { const u = (k - 7 * h) / tall, n = vnoise(x * 0.07, y * 0.022, 5) * 0.55 + vnoise(x * 0.22, y * 0.05, 8) * 0.3 + u * 0.32; return u > 0.86 ? (h < 0.2 ? C.sp : C.rim) : abs(vnoise(x * 0.05, 3, 12) - 0.5) < 0.02 ? C.f0 : n > 0.74 ? C.f4 : n > 0.58 ? C.f3 : n > 0.42 ? C.f2 : n > 0.28 ? C.f1 : C.f0; }
+      const q = rock.at(x, y), tall = 26 + 34 * q; if (open.at(x, y) > -104) for (let k = 7; k <= tall; k += 7) if (O(x, y + k) > 0) { const u = (k - 7 * h) / tall, n = vnoise(x * 0.07, y * 0.022, 5) * 0.55 + vnoise(x * 0.22, y * 0.05, 8) * 0.3 + u * 0.32; return u > 0.86 ? (h < 0.2 ? C.sp : C.rim) : abs(vnoise(x * 0.05, 3, 12) - 0.5) < 0.02 ? C.f0 : n > 0.74 ? C.f4 : n > 0.58 ? C.f3 : n > 0.42 ? C.f2 : n > 0.28 ? C.f1 : C.f0; }
       const l = (fbm(x * 0.008, y * 0.01, 61) - fbm(x * 0.008 + 0.11, y * 0.01 + 0.13, 61)) * 3 + (h - 0.5) * 0.16; return l > 0.42 ? C.t3 : l > 0.1 ? C.t2 : l > -0.22 ? C.t1 : l > -0.5 ? C.t0 : C.r0;
     },
     more: { presents, caches, secrets: [], dests, trails, encounters, roots, mouth, fires, glades, place: 'valley' },

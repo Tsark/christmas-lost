@@ -39,7 +39,7 @@ export const ITEMS = {
   },
   gift: {
     name: 'Wrapped Weapon',
-    desc: 'A present from the top shelf of the workshop. Throw it, and stand well back. Resting at a fire in the valley fills the sack again.',
+    desc: 'A present from the top shelf of the workshop. Throw it, and stand well back. Resting at any fire in the valley, or under it, fills the sack again.',
     kind: 'consumable',
     art: null,
     use: (player, combat, aim, ang) => throwGift(player, combat, aim, ang),

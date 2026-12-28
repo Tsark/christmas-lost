@@ -4,13 +4,14 @@ import { valleyArt } from './valleyart.js';
 export const GIFT_FULL = 4, GIFT_MOST = 9;
 export const flying = [];
 const { hypot, atan2, cos, sin, min, max, round, PI } = Math;
+const out = (c) => c.world.place === 'valley' || c.world.place === 'deep'; // (nowhere else)
 let bag = [];
 const next = () => { if (!bag.length) bag = [0, 1, 2, 3].sort(() => Math.random() - 0.5); return bag.pop(); };
 const PAL = [{ c: '#ffd36b', hi: '#fff6d8', deep: '#4a3410', x: ['#ffffff', '#ffd36b', '#ff9a3c'] }, { c: '#6fe0ff', hi: '#e3f8ff', deep: '#12365a', x: ['#ffffff', '#6fe0ff', '#9fb8ff'] }, { c: '#c98aff', hi: '#f2e3ff', deep: '#2c1450', x: ['#ffffff', '#c98aff', '#ffd36b'] }, { c: '#ff6a5e', hi: '#ffe0d8', deep: '#4a1420', x: ['#ffffff', '#ff6a5e', '#d8eeff'] }];
 
 // thrown at `aim`, or at the nearest foe, or straight ahead
 export function throwGift(p, c, aim, ang) {
-  if (c.world.place !== 'valley') return 'Better saved for the valley'; if (flying.length > 2) return '';
+  if (!out(c)) return 'Better saved for the valley'; if (flying.length > 2) return '';
   let tx, ty; const near = c.nearest(p.x, p.y - 12, 190); if (aim) { const a = atan2(aim.y - p.y, aim.x - p.x), d = min(180, hypot(aim.x - p.x, aim.y - p.y)); tx = p.x + cos(a) * d; ty = p.y + sin(a) * d; } else if (near) { tx = near.x; ty = near.y; } else { tx = p.x + cos(ang) * 110; ty = p.y + sin(ang) * 110; }
   flying.push({ k: next(), x: p.x, y: p.y, x0: p.x, y0: p.y, tx, ty, t: 0, T: 0.42 + hypot(tx - p.x, ty - p.y) / 700, z: 20, P: p.power }); p.castT = 0.25; sfx('swing', 0.9); return null;
 }
@@ -27,7 +28,7 @@ export function flyGifts(dt, c, p) {
     if (f.spin === undefined) { f.t += dt; const u = min(1, f.t / f.T); f.x = f.x0 + (f.tx - f.x0) * u; f.y = f.y0 + (f.ty - f.y0) * u; f.z = 18 + sin(u * PI) * 46; if (u >= 1) { f.z = 0; f.gone = !open(f, c); } continue; }
     f.spin -= dt; f.tick -= dt; const e = c.nearest(f.x, f.y - 8, 240); if (e) { const d = hypot(e.x - f.x, e.y - f.y); if (d > 6) { const v = min(d * 5, 190) * dt; f.x += ((e.x - f.x) / d) * v; f.y += ((e.y - f.y) / d) * v; } } if (f.tick <= 0) { f.tick = 0.2; if (c.hitCircle(f.x, f.y - 6, 36, f.P * 1.05, 60, { slow: 0.4 })) sfx('zing', 0.3); c.fx.sparks(f.x, f.y - 8, 5, 80, PAL[3].x, { flake: 0, life: 0.3 }); } if (f.spin <= 0) { f.gone = true; c.burst(f.x, f.y - 6, ['#c4342e', '#d8eeff'], 16, 90); }
   }
-  for (let i = flying.length - 1; i >= 0; i--) if (flying[i].gone || !p || c.world.place !== 'valley') flying.splice(i, 1);
+  for (let i = flying.length - 1; i >= 0; i--) if (flying[i].gone || !p || !out(c)) flying.splice(i, 1);
 }
 export function drawGift(g, f, cx, cy, t) {
   const W = valleyArt().wrapped[f.k], X = round(f.x - cx), Y = round(f.y - cy); g.fillStyle = 'rgba(20,30,70,0.35)'; g.fillRect(X - 7, Y - 1, 14, 3);

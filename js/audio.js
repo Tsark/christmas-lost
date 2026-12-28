@@ -71,6 +71,7 @@ export function sfx(name, strength = 1) {
     case 'hurt': tone(t, 180, 0.2, 'sawtooth', v * 0.8, b, { slide: 0.5 }); noise(t, 0.15, v * 0.5, b, { lp: 900 }); break;
     case 'warn': tone(t, 660, 0.09, 'square', v * 0.55, b); tone(t + 0.11, 880, 0.12, 'square', v * 0.55, b); break;
     case 'charge': tone(t, 200, 0.6, 'sawtooth', v * 0.4, b, { slide: 3, attack: 0.3 }); break;
+    case 'fire': noise(t, 0.22, v * 0.7, b, { lp: 1500 }); tone(t, 190 * vary, 0.2, 'sawtooth', v * 0.22, b, { slide: 0.45 }); break;
     case 'boom': tone(t, 120, 0.5, 'sine', v * 1.6, b, { slide: 0.3 }); noise(t, 0.45, v * 1.1, b, { lp: 700 }); break;
     case 'crash': noise(t, 0.6, v * 1.4, b, { lp: 2500 }); tone(t, 90, 0.4, 'square', v, b, { slide: 0.5 }); break;
     case 'roar': tone(t, 140, 0.9, 'sawtooth', v * 0.9, b, { slide: 0.45, attack: 0.05 }); tone(t, 147, 0.9, 'square', v * 0.5, b, { slide: 0.42 }); noise(t, 0.8, v * 0.6, b, { lp: 600 }); break;

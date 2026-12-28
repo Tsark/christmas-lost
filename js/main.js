@@ -14,6 +14,7 @@ import { MapView, MapScreen } from './mapview.js';
 import { partyScale, MODE, corruption, lootBand, TIER_LEVEL, bossRage, LEVELS, DIALS, levelOf, setLevel } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
+import { echo } from './shots.js';
 import { initAudio, sfx, music, setVolumes } from './audio.js';
 import { ITEMS, buildItemArt, START_INVENTORY } from './items.js';
 import { buildCave, Krampus } from './finale.js';
@@ -87,7 +88,7 @@ const game = {
   flags: {}, checkpoint: null, deadT: 0, paused: false,
   // multiplayer groundwork: party size drives difficulty; menus don't pause the world in multiplayer
   multiplayer: false, partySize: 1,
-  place: '', // where the story is: '' the forest, 'cave', 'hall' (the workshop), 'valley' (part2.js)
+  place: '', // where the story is: '' the forest, 'cave', 'hall' (the workshop), 'valley', 'deep' (the cave under the tree) (part2.js)
   pvp: null, // while in the lobby or an arena (pvp.js)
 };
 
@@ -150,7 +151,7 @@ function save() {
   if (game.pvp) { const old = roster.load(); if (old) roster.write(game.pvp.saveFor(old, player)); return; }
   const s = {
     worldVer: WORLD_VER, checkpoint: p2.here() ? game.homeCp || { ...doorSpot } : game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
-    place: p2.here() ? game.place : '', cp2: game.place === 'valley' ? game.checkpoint : game.cp2 || null, seen2: p2.seen() || null, valleyVer: VALLEY_VER,
+    place: p2.here() ? game.place : '', cp2: game.place === 'valley' ? game.checkpoint : game.cp2 || null, seen2: p2.seen('valley') || null, cp3: game.place === 'deep' ? game.checkpoint : game.cp3 || null, seen3: p2.seen('deep') || null, valleyVer: VALLEY_VER,
     p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, packs: player.packs || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, flakes: player.flakes, slots: player.slots,
       inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length }, gotGifts: player.gotGifts || undefined },
   };
@@ -178,7 +179,7 @@ function dressHero(pl, s) {
   return refunded;
 }
 function applySave(s) {
-  game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start }; { const now = s.valleyVer === VALLEY_VER; game.cp2 = (now && s.cp2) || null; game.seen2 = (now && s.seen2) || null; }
+  game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start }; { const now = s.valleyVer === VALLEY_VER; game.cp2 = (now && s.cp2) || null; game.seen2 = (now && s.seen2) || null; game.cp3 = s.cp3 || null; game.seen3 = s.seen3 || null; }
   // a save from the smaller, older world: everything carries over except where Santa stood and the map
   const oldWorld = !(s.worldVer >= 2);
   if (oldWorld) { game.checkpoint = { ...world.start }; s.explored = null; }
@@ -818,7 +819,7 @@ function openMap() {
 let closeHeld = false;
 $('mapClose').addEventListener('pointerdown', () => { closeHeld = true; });
 $('mapClose').addEventListener('click', (e) => { if (closeHeld || !e.detail) showOverlay('map', false); });
-const storyMap = () => (game.place === 'valley' ? p2.map : mapView);
+const storyMap = () => (game.place === 'valley' || game.place === 'deep' ? p2.map : mapView);
 const mapScreen = new MapScreen($('mapc'));
 $('mapIn').addEventListener('click', () => mapScreen.zoomBy(1.6)); $('mapOut').addEventListener('click', () => mapScreen.zoomBy(1 / 1.6)); $('mapMe').addEventListener('click', () => { mapScreen.zoom = Math.max(mapScreen.zoom, Math.min(mapScreen.most, 4)); mapScreen.find(player); });
 addEventListener('keydown', (e) => { if (!overlays.map) return; const f = { Equal: 1.35, NumpadAdd: 1.35, Minus: 1 / 1.35, NumpadSubtract: 1 / 1.35 }[e.code]; if (f && !e.ctrlKey && !e.metaKey) { e.preventDefault(); mapScreen.zoomBy(f); } });
@@ -1116,7 +1117,7 @@ function onKill(e) {
   });
   killPerks(e);
   if (e.boss) { onBossDefeated(e); return; }
-  if (game.place === 'valley' && !e.minion && Math.random() < (e.T.big ? 0.28 : 0.06)) combat.pickups.push({ kind: 'gift', x: e.x, y: e.y + 4, z: 14, vz: 90, t: 0 });
+  if ((game.place === 'valley' || game.place === 'deep') && !e.minion && Math.random() < (e.T.big ? 0.28 : 0.06)) combat.pickups.push({ kind: 'gift', x: e.x, y: e.y + 4, z: 14, vz: 90, t: 0 });
   if (first) {
     game.flags.firstDone = true;
     save();
@@ -1187,15 +1188,15 @@ function onDoor(it) {
 function moveTo(place, at, dir = 'down') {
   combat.clearAll(); combat.pickups = []; liveCaches.clear();
   for (const w of [overworld, world]) { for (const enc of w.encounters) enc.spawned = false; w.setArena(null); }
-  if (game.place === 'valley') game.cp2 = game.checkpoint;
+  if (game.place === 'valley') game.cp2 = game.checkpoint; if (game.place === 'deep') game.cp3 = game.checkpoint;
   if (!game.place) game.homeCp = game.checkpoint;
   if (place === 'cave' && !cave) cave = buildCave();
-  world = combat.world = place === 'cave' ? cave : place === 'hall' ? p2.hall() : place === 'valley' ? p2.valley() : overworld;
+  world = combat.world = place === 'cave' ? cave : place === 'hall' ? p2.hall() : place === 'valley' ? p2.valley() : place === 'deep' ? p2.deep() : overworld;
   game.place = place; game.inCave = place === 'cave';
   game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null; game.look = game.far = null; game.haven = null; game.justFought = null; game.recall = false; $('bossbar').classList.remove('on');
   player.x = at.x; player.y = at.y; player.vx = player.vy = 0; player.dir = dir; player.invuln = Math.max(player.invuln > 1e6 ? 0 : player.invuln, 1.5);
   for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
-  if (place === 'valley') game.checkpoint = { x: Math.round(at.x), y: Math.round(at.y) }; else if (place !== 'hall') game.checkpoint = place === 'cave' ? { ...doorSpot } : { x: Math.round(at.x), y: Math.round(at.y) };
+  if (place === 'valley' || place === 'deep') game.checkpoint = { x: Math.round(at.x), y: Math.round(at.y) }; else if (place !== 'hall') game.checkpoint = place === 'cave' ? { ...doorSpot } : { x: Math.round(at.x), y: Math.round(at.y) };
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2 - (place === 'cave' ? 60 : 0); game.fadeA = 1;
 }
 // the party is somewhere else already: go and stand with them
@@ -1455,7 +1456,7 @@ const bossBack = (id) => Date.now() - (game.flags.felled?.[id] || 0) > BACK;
 const waiting = new Set(); // beaten bosses who haven't come back yet, to say so when they do
 let tBack = 0;
 function tellBack() {
-  for (const id of game.place === 'valley' ? P2_BOSSES : [...BOSS_IDS, ...SECRET_IDS]) {
+  for (const id of p2.here() ? P2_BOSSES : [...BOSS_IDS, ...SECRET_IDS]) {
     if (!game.flags.defeated?.[id]) continue;
     if (!bossBack(id)) waiting.add(id); else if (waiting.delete(id)) chat.add(`${BOSS_INFO[id].name} has come back.`, 'sys');
   }
@@ -1749,7 +1750,7 @@ function update(dt) {
 
   if (combat.stopT > 0) { combat.stopT -= dt; dt *= 0.12; } // a heavy blow lands
   if (menu.open && game.multiplayer && player.hp < menu.hp0 - 1) menu.close(); // hurt while choosing: back to the fight
-  updateView(dt);
+  updateView(dt); turnTorch(dt);
   const busy = dialog.open || !!(game.far && game.far.t) || game.finale?.stage === 'credits';
   const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
@@ -1879,9 +1880,9 @@ function render() {
   let cy = Math.round(world.H < VH ? (world.H - VH) / 2 : clamp(game.cam.y, 0, world.H - VH));
   game.view.x = cx; game.view.y = cy;
   if (combat.shakeA > 0) { cx += Math.round((Math.random() - 0.5) * combat.shakeA * 2); cy += Math.round((Math.random() - 0.5) * combat.shakeA * 2); }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 1; echo.on = !!world.torch; echo.list.length = 0;
   world.drawGround(ctx, cx, cy, VW, VH);
-  if (game.state !== 'title') { if (!game.inCave) player.drawPrints(ctx, cx, cy); combat.drawGround(ctx, cx, cy, game.t); }
+  if (game.state !== 'title') { if (!game.inCave && !world.torch) player.drawPrints(ctx, cx, cy); combat.drawGround(ctx, cx, cy, game.t); }
   world.prefetch(cx, cy, VW, VH);
   updateSmoke(1 / 60, cx, cy);
 
@@ -1931,13 +1932,14 @@ function render() {
   }
   if (playing) combat.drawEffects(ctx, cx, cy);
   // falling snow lives in the world: each flake is lit by the lights it falls through
-  const outside = !game.inCave && game.place !== 'hall';
+  const outside = !game.inCave && game.place !== 'hall' && !world.torch;
   if (outside && weather) {
     const wdt = Math.min(0.05, Math.max(0, game.t - lastWeatherT)); lastWeatherT = game.t;
     weather.update(wdt, cx, cy, VW, VH);
   }
 
   drawLighting(cx, cy);
+  if (world.torch && playing) combat.drawDark(ctx, cx, cy);
   if (outside && weather) weather.draw(ctx, cx, cy, VW, VH, lastLights.map((v) => ({ x: v.x, y: v.y, r: v.r, cold: v.L.cold })), playing ? { x: player.x - cx, y: player.y - 18 - cy, r: 105 } : null);
   // while the night hushes around a spell, whoever cast it stays lit
   if (playing && combat.fx.hushA > 0.12 && !game.scene && !player.dead && !game.pvp?.hidden()) player.draw(ctx, cx, cy, game.t);
@@ -1978,6 +1980,34 @@ function drawScene() {
   }
 }
 
+// The light Santa carries under the tree. Where it points, everything can be seen as it is; it stops a little way into the rock.
+// a: where it points now (it swings round, it does not jump)
+const torch = { a: -Math.PI / 2, on: 1, mx: 0, my: 0, idle: 99 };
+const FACE = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+const TORCH = { len: 330, half: 0.44 };
+function turnTorch(dt) {
+  if (!world.torch) return;
+  // (it follows the mouse for as long as the mouse is being used, and otherwise the way the hero is going)
+  const m = input.touchMode ? null : input.mouse; torch.idle += dt; if (m && (Math.hypot(m.x - torch.mx, m.y - torch.my) > 3 || input.mouseDown)) { torch.mx = m.x; torch.my = m.y; torch.idle = 0; }
+  const at = input.aimAt || (m && torch.idle < 7 ? { x: game.view.x + (m.x / innerWidth) * VW, y: game.view.y + (m.y / innerHeight) * VH } : null);
+  const mv = Math.hypot(player.vx, player.vy) > 30 && !player.rollT, want = at ? Math.atan2(at.y - (player.y - 14), at.x - player.x) : mv ? Math.atan2(player.vy, player.vx) : FACE[player.dir] ?? torch.a;
+  const d = Math.atan2(Math.sin(want - torch.a), Math.cos(want - torch.a)); if (!mv && !at && Math.abs(d) < 0.8) { /* (standing still, it stays where it was) */ } else torch.a += d * Math.min(1, dt * 11);
+  const taken = !!game.bossFight?.boss?.beam; torch.on = clamp(torch.on + (taken ? -dt * 4 : dt * 2), 0, 1);
+}
+// one beam of light, cut out of the dark: a soft edge, a clear middle, and rock that stops it
+function castBeam(g, x, y, a, cx, cy, { len, half }, k = 1) {
+  const N = 30, W = half * 1.3, reach = [], shut = (world.gates || []).filter((q) => !q.open); for (let i = 0; i <= N; i++) { const q = a - W + (i / N) * W * 2, c = Math.cos(q), s = Math.sin(q); let d = 24; while (d < len && world.isOpen(x + c * d, y + 12 + s * d) && !shut.some((q) => Math.abs(q.x - x - c * d) < 64 && Math.abs(q.y - 8 - y - 12 - s * d) < 12)) d += 15; reach.push(Math.min(len, d + (s < -0.2 ? 58 : 26))); }
+  for (const [w, al] of [[1.3, 0.12], [1.24, 0.16], [1.18, 0.2], [1.11, 0.26], [1.04, 0.34], [0.97, 0.5], [0.9, 1]]) {
+    const gr = g.createRadialGradient(x - cx, y - cy, 0, x - cx, y - cy, len); gr.addColorStop(0, `rgba(0,0,0,${al * k})`); gr.addColorStop(0.72, `rgba(0,0,0,${al * k})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(x - cx - Math.cos(a) * 4, y - cy - Math.sin(a) * 4);
+    for (let i = 0; i <= N; i++) { const q = a - W + (i / N) * W * 2; if (Math.abs(q - a) > half * w + 0.02) continue; g.lineTo(x - cx + Math.cos(q) * reach[i], y - cy + Math.sin(q) * reach[i]); } g.closePath(); g.fill();
+  }
+}
+const handAt = (x, y, a) => [x + Math.cos(a) * 9, y - 13 + Math.sin(a) * 5];
+function drawTorches(g, cx, cy) {
+  if (!world.torch) return; if (torch.on > 0.02 && !player.dead) castBeam(g, ...handAt(player.x, player.y, torch.a), torch.a, cx, cy, TORCH, torch.on);
+  const b = game.bossFight?.boss?.beam; if (!b && mp) for (const q of mp.torches()) castBeam(g, ...handAt(q.x, q.y, q.a), q.a, cx, cy, TORCH);
+  if (b && !b.off) for (const o of b.twin ? [0, Math.PI] : [0]) castBeam(g, b.x, b.y, b.a + o, cx, cy, b);
+}
 function drawLighting(cx, cy) {
   lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, VW, VH);
@@ -1988,7 +2018,7 @@ function drawLighting(cx, cy) {
   lctx.fillRect(0, 0, VW, VH);
   const vg = lctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.35, VW / 2, VH / 2, Math.max(VW, VH) * 0.75);
   vg.addColorStop(0, 'rgba(4,6,20,0)');
-  vg.addColorStop(1, `rgba(${4 + ct * 9},6,${20 - ct * 2},${0.45 + ct * 0.02})`);
+  vg.addColorStop(1, `rgba(${4 + ct * 9},6,${20 - ct * 2},${world.torch ? 0.2 : 0.45 + ct * 0.02})`);
   lctx.fillStyle = vg;
   lctx.fillRect(0, 0, VW, VH);
   lctx.globalCompositeOperation = 'destination-out';
@@ -2003,12 +2033,13 @@ function drawLighting(cx, cy) {
     const x = L.x - cx, y = L.y - cy;
     if (x < -L.r || y < -L.r || x > VW + L.r || y > VH + L.r) continue;
     const r = L.flicker ? L.r * (0.94 + 0.06 * Math.sin(game.t * 13 + L.x) * Math.sin(game.t * 7.3)) : L.r;
-    hole(x, y, r * 1.15, L.c ? 0.45 : 1);
+    hole(x, y, r * 1.15, L.c && !L.full ? 0.45 : 1);
     vis.push({ L, x, y, r });
   }
-  if (game.state !== 'title' && !game.pvp?.hidden()) hole(player.x - cx, player.y - 18 - cy, 105, 0.72);
+  if (game.state !== 'title' && !game.pvp?.hidden()) hole(player.x - cx, player.y - 18 - cy, world.torch ? 84 : 105, world.torch ? 0.55 : 0.72);
+  drawTorches(lctx, cx, cy);
   if (game.pvp) for (const q of game.pvp.lights(cx, cy)) hole(q.x, q.y, 95, 0.66);
-  if (mp && game.state !== 'title') for (const q of mp.lightSpots(cx, cy)) hole(q.x, q.y, 95, 0.66);
+  if (mp && game.state !== 'title') for (const q of mp.lightSpots(cx, cy)) hole(q.x, q.y, world.torch ? 74 : 95, world.torch ? 0.5 : 0.66);
   lastLights = vis;
   ctx.drawImage(light, 0, 0);
   ctx.globalCompositeOperation = 'lighter';
@@ -2084,7 +2115,7 @@ function updateHudDom() {
     if (c.textContent !== pc) { c.textContent = pc; el.classList.toggle('empty', pc === '0'); }
   }
   const rb = $('recallBtn'), show = canRecall() && !game.far; if (rb.classList.contains('on') !== show) { rb.classList.toggle('on', show); if (show) rb.textContent = `Recall to ${game.place === 'valley' ? 'the Landing' : game.place === 'deep' ? 'the Coat Room' : 'the Clearing'}${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
-  document.body.classList.toggle('has-gifts', player.inv?.gift !== undefined && game.place === 'valley' && !game.pvp);
+  document.body.classList.toggle('has-gifts', player.inv?.gift !== undefined && (game.place === 'valley' || game.place === 'deep') && !game.pvp);
   const gc = String(player.inv?.gift || 0); for (const el of document.querySelectorAll('.gift-slot')) { const c = el.querySelector('.count'); if (c.textContent !== gc) { c.textContent = gc; el.classList.toggle('empty', gc === '0'); } }
   const wn = String(player.cookies || 0);
   if ($('walletN').textContent !== wn) $('walletN').textContent = wn;

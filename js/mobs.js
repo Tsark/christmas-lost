@@ -5,6 +5,7 @@
 import { PixBuf, col, hash2 } from './util.js';
 import { mirror, whiteOf } from './chars.js';
 import { MOB_TYPES2, FAMILIES2, MAKERS2 } from './mobs2.js';
+import { MOB_TYPES3, FAMILIES3, MAKERS3 } from './mobs3.js';
 
 // stats; role decides the brain. shot = bullet look (shots.js), shots = spread of angles
 export const MOB_TYPES = {
@@ -36,7 +37,7 @@ export const MOB_TYPES = {
   wisp: { name: 'Cold Wisp', role: 'shooter', hp: 26, dmg: 9, speed: 56, ranged: true, keep: 110, windup: 0.6, recover: 0.9, cd: 1.9, xp: 0, r: 7, shot: 'icicle', shotSpeed: 130, shots: [0], float: true },
   gloom: { name: 'Gloom', role: 'heavy', hp: 190, dmg: 24, speed: 38, range: 28, aoe: 42, windup: 0.85, recover: 1.1, xp: 0, r: 12, big: true, lunge: 80 },
   piggy: { name: 'Piggy-Bank Brute', role: 'heavy', hp: 175, dmg: 25, speed: 40, range: 28, aoe: 44, windup: 0.8, recover: 1.0, xp: 30, r: 12, big: true, lunge: 90 },
-  ...MOB_TYPES2, // the valley (Part Two)
+  ...MOB_TYPES2, ...MOB_TYPES3, // the valley, and the cave under it (Part Two)
 };
 
 // which creature fills each role on each road (the cave road and the home road keep coal elves)
@@ -48,7 +49,7 @@ export const FAMILIES = {
   sportscar: { chaser: 'toycar', shooter: 'hubcap', heavy: 'tow' },
   chocolate: { chaser: 'fudge', shooter: 'gumdrop', heavy: 'ginger' },
   money: { chaser: 'goblin', shooter: 'billfly', heavy: 'piggy' },
-  ...FAMILIES2,
+  ...FAMILIES2, ...FAMILIES3,
 };
 export const ROLE_OF = { coal: 'chaser', ember: 'shooter', brute: 'heavy' };
 // the creature that fills an elf's role in a road's family (e.g. 'ember' on the Money road -> Bill Flier)
@@ -286,7 +287,7 @@ const MAKERS = {
 // same layout as the coal elves: right/left x [walk0, walk1, hot0, hot1], plus white flash copies
 export function buildMobArt() {
   const out = {};
-  for (const [id, make] of Object.entries({ ...MAKERS, ...MAKERS2 })) {
+  for (const [id, make] of Object.entries({ ...MAKERS, ...MAKERS2, ...MAKERS3 })) {
     const right = [make(0, 0), make(1, 0), make(0, 1), make(1, 1)];
     const left = right.map(mirror);
     out[id] = { right, left, flashR: right.map(whiteOf), flashL: left.map(whiteOf) };

@@ -40,7 +40,7 @@ export function land(o) {
   // o: { id, name, W, H, floor, edge(x,y) >0 inside, trail, river, ice, dark, song, zones }
   const { W, H } = o, R = rng(o.seed || 1), none = () => -1;
   const nz = (x, y) => fbm(x * 0.012, y * 0.012, 5) - 0.5, nz2 = (x, y) => vnoise(x * 0.05, y * 0.05, 8) - 0.5;
-  const edge = (x, y) => o.edge(x, y) + nz(x, y) * 0.5, trail = o.trail ? (x, y) => o.trail(x, y) + nz2(x, y) * 0.5 : none, river = o.river ? (x, y) => o.river(x, y) + nz(x, y) * 0.5 : none, ice = o.ice ? (x, y) => o.ice(x, y) + nz(x, y) * 0.5 : none;
+  const edge = o.plain ? o.edge : (x, y) => o.edge(x, y) + nz(x, y) * 0.5, trail = o.trail ? (x, y) => o.trail(x, y) + nz2(x, y) * 0.5 : none, river = o.river ? (x, y) => o.river(x, y) + nz(x, y) * 0.5 : none, ice = o.ice ? (x, y) => o.ice(x, y) + nz(x, y) * 0.5 : none;
   const spans = o.bridges || [], over = (x, y, m = 0) => { for (const b of spans) { const px = x - b.x, py = y - b.y; if (abs(px * b.dx + py * b.dy) <= b.hl + m && abs(-px * b.dy + py * b.dx) <= b.hw + m) return true; } return false; };
   const props = [], flats = [], solids = [], circles = [], grid = new Map(), cell = (x, y) => floor(x / 64) + ',' + floor(y / 64), lights = [], smokes = [], interact = [], dyn = [], kept = [];
   let arena = null, maxPropH = 60;

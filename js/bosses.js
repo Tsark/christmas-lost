@@ -5,7 +5,7 @@
 //  - heavy attacks leave the boss open for a moment (it takes extra damage, shown with gold sparkles)
 //  - hitboxes match the sprites; nothing covers the whole arena, so every hit is avoidable
 import { sfx } from './audio.js';
-import { LOOK } from './shots.js';
+import { LOOK, echo } from './shots.js';
 import { familyType } from './mobs.js';
 import { makeElite, AFFIXES } from './combat.js';
 import { bossRage, TELL_PACE } from './difficulty.js';
@@ -92,11 +92,16 @@ function ellipseFill(ctx, x, y, rx, ry, color) {
   }
 }
 const shadow = (ctx, x, y, rx) => ellipseFill(ctx, x, y, rx, 3, 'rgba(20,30,70,0.32)');
+// Where it is too dark to see the ground (world.torch), every warning is drawn a second time, above the dark (combat.drawDark)
+const again = (fn, a) => { if (echo.on && echo.list.length < 400) echo.list.push([fn, a]); };
+function mark(ctx, x, y, w, h, color) { again(mark, [ctx, x, y, w, h, color]); ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
 function ringDots(ctx, x, y, r, color, n = 40, sz = 2, squash = 0.6) {
+  again(ringDots, [ctx, x, y, r, color, n, sz, squash]);
   ctx.fillStyle = color;
   for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ctx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * squash), sz, sz); }
 }
 function dashLine(ctx, x, y, ang, len, color, gap = 6, sz = 2) {
+  again(dashLine, [ctx, x, y, ang, len, color, gap, sz]);
   ctx.fillStyle = color;
   for (let i = 10; i < len; i += gap) ctx.fillRect(Math.round(x + Math.cos(ang) * i), Math.round(y + Math.sin(ang) * i), sz, sz);
 }
@@ -2022,4 +2027,4 @@ export function createBoss(id, zone, art, world, keys, level, party) {
 // bosses kept in files of their own (yule.js) join the list here. b.flat: their numbers already are what they should be
 export function enlist(id, cls, base, info, tells = []) { CLASSES[id] = cls; BASE[id] = { ...base, flat: true }; BOSS_INFO[id] = info; for (const t of tells) TELLS.add(t); }
 
-export { Boss, Unit, ellipseFill, ringDots, shadow, dashLine };
+export { Boss, Unit, ellipseFill, ringDots, shadow, dashLine, mark };

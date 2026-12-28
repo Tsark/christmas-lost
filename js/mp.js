@@ -421,6 +421,8 @@ export function createMultiplayer(H) {
     }
     ctx.restore();
   };
+  // (which way each friend's light points: it follows them round as ours does)
+  M.torches = () => others().filter((r) => !r.pl.dead).map((r) => { const p = r.pl, dx = r.tx - p.x, dy = r.ty - p.y, want = Math.hypot(dx, dy) > 3 ? Math.atan2(dy, dx) : { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[p.dir] ?? 0; r.torchA = r.torchA ?? want; r.torchA += Math.atan2(Math.sin(want - r.torchA), Math.cos(want - r.torchA)) * 0.14; return { x: p.x, y: p.y, a: r.torchA }; });
   M.lightSpots = (cx, cy) => others().map((r) => ({ x: r.pl.x - cx, y: r.pl.y - 18 - cy }));
 
   /* ------------------------------------------------ actions from the game */
