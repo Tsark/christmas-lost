@@ -22,7 +22,9 @@ import { Intro } from './intro.js';
 import { setupFullscreen, goFullscreen, installed } from './fullscreen.js';
 import { VisionScene, LairScene, EndingScene } from './cine.js';
 import { createPart2, P2_BOSSES } from './part2.js';
+import { VALLEY_VER } from './valley.js';
 import { GIFT_MOST } from './gifts.js';
+import { createTrade } from './trade.js';
 import { Weather, WEATHERS } from './weather.js';
 import { buildMobArt } from './mobs.js';
 import { buildCacheArt, Cache } from './caches.js';
@@ -119,8 +121,10 @@ function init() {
     startBoss: (z, remote) => startBoss(z, remote), onKeyRemote: (id) => onKeyRemote(id),
     respawnMember: (enc, i) => { const f = foeScale(); combat.spawnMember(enc, i, f.scale, f.party); },
     onJoined: () => onJoined(),
-    enterCaveRemote: () => enterCaveRemote(), goRemote: (w) => goRemote(w), goPlace: (w) => goPlace(w), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
+    enterCaveRemote: () => enterCaveRemote(), goRemote: (w) => goRemote(w), tradeMsg: (from, m, name, desk) => trade.recv(from, m, name, desk), tradeLeft: (id) => trade?.left(id), tookItem: (u, mine) => tookItem(u, mine), droppedHere: (k) => combat.pickups.push(k), goPlace: (w) => goPlace(w), keysFromFlags: () => Object.keys(game.flags.beat || {}).filter((k) => game.flags.beat[k]).length,
   });
+  combat.bagFull = () => bagFull(); combat.askItem = (k) => !!(mp && mp.net.active) && mp.takeItem(k.u);
+  trade = createTrade({ mp: () => mp, player: () => player, bagMax, icon: (id) => gearIcon(id), describe: (id) => describeGear(GEAR[id], 'bag'), changed: () => { if (overlays.shop && shopTab === 'trade') renderShop(); }, save: () => save(), say: (t) => { chat.add(t, 'sys'); if (!(overlays.shop && shopTab === 'trade')) ui.banner(t.length > 60 ? t.split('. ')[0] + '.' : t); }, open: () => overlays.shop && shopTab === 'trade' });
   p2 = createPart2({
     game, combat, ui, dialog, player: () => player, art: () => art, play: playCine, save: () => save(), mp: () => mp, move: moveTo, text: heroText, touch: () => input.touchMode, key: shortKey, doorSpot: () => doorSpot,
     drawPresent, rematch: () => rematch(), leaveCave: () => leaveCave(), confirm: (text, yes) => confirmBox(text, yes),
@@ -146,8 +150,8 @@ function save() {
   if (game.pvp) { const old = roster.load(); if (old) roster.write(game.pvp.saveFor(old, player)); return; }
   const s = {
     worldVer: WORLD_VER, checkpoint: p2.here() ? game.homeCp || { ...doorSpot } : game.checkpoint, keys: game.keys, flags: game.flags, explored: mapView.serialize(),
-    place: p2.here() ? game.place : '', cp2: game.place === 'valley' ? game.checkpoint : game.cp2 || null, seen2: p2.seen() || null,
-    p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, flakes: player.flakes, slots: player.slots,
+    place: p2.here() ? game.place : '', cp2: game.place === 'valley' ? game.checkpoint : game.cp2 || null, seen2: p2.seen() || null, valleyVer: VALLEY_VER,
+    p: { char: player.char || 'santa', shop: player.shop || null, rewarded: player.rewarded || {}, path: player.path, level: player.level, xp: player.xp, maxHp: player._b.maxHp, power: player._b.power, armor: player._b.armor, gear: player.gear, bag: player.bag, cookies: player.cookies || 0, packs: player.packs || 0, points: player.points + combat.pickups.filter((k) => k.kind === 'star').length, flakes: player.flakes, slots: player.slots,
       inv: { ...player.inv, potion: (player.inv.potion || 0) + combat.pickups.filter((k) => k.kind === 'potion').length }, gotGifts: player.gotGifts || undefined },
   };
   const out = mp ? mp.saveFor(s) : s;
@@ -174,7 +178,7 @@ function dressHero(pl, s) {
   return refunded;
 }
 function applySave(s) {
-  game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start }; game.cp2 = s.cp2 || null; game.seen2 = s.seen2 || null;
+  game.keys = s.keys || 0; game.flags = s.flags || {}; game.checkpoint = s.checkpoint || { ...world.start }; { const now = s.valleyVer === VALLEY_VER; game.cp2 = (now && s.cp2) || null; game.seen2 = (now && s.seen2) || null; }
   // a save from the smaller, older world: everything carries over except where Santa stood and the map
   const oldWorld = !(s.worldVer >= 2);
   if (oldWorld) { game.checkpoint = { ...world.start }; s.explored = null; }
@@ -192,7 +196,7 @@ function applySave(s) {
   mapView.load(s.explored);
   player.hp = player.maxHp;
   player.x = game.checkpoint.x; player.y = game.checkpoint.y;
-  if (game.flags.won && Math.hypot(player.x - doorSpot.x, player.y - doorSpot.y) < 40) game.recall = true; // (straight after the ending)
+  if (game.flags.won && Math.hypot(player.x - doorSpot.x, player.y - doorSpot.y) < 40) offerRecall(); // (straight after the ending)
   for (const enc of world.encounters) if (enc.first && game.flags.firstDone) enc.dead = enc.members.map(() => true);
   // a guardian beaten before the key was picked up leaves its key waiting in the arena
   for (const id in game.flags.defeated || {}) if (!game.flags.beat?.[id] && BOSS_IDS.includes(id)) { const z = world.zone(id); if (z) dropKey(id, z.x, z.y); }
@@ -614,6 +618,7 @@ function syncPause() {
   game.paused = !game.multiplayer && !game.pvp && (menu.open || overlays.pause || overlays.options || overlays.map || overlays.confirm || overlays.inv || overlays.roster || overlays.diff);
 }
 function showOverlay(name, on) {
+  if (name === 'shop' && !on && overlays.shop && shopTab === 'trade') trade.off(); // (gone from the counter)
   overlays[name] = on;
   $(overlayEl[name]).classList.toggle('on', on);
   syncPause();
@@ -867,6 +872,9 @@ function describeSet(id) {
   const mine = S.items.filter((i) => fits(GEAR[i], player.path));
   return `<div class="gset"><b>${S.name} (${Math.min(n, 4)} of 4)</b>${mine.map((i) => `<span class="${worn.includes(i) ? 'on' : player.bag.includes(i) ? 'have' : ''}">${GEAR[i].name}</span>`).join('')}${Object.keys(S.bonus).map((k) => `<em class="${n >= k ? 'on' : ''}">${k}: ${bonusText(S.bonus[k])}</em>`).join('')}</div>`;
 }
+// the backpack: 24 things, and 8 more for every bigger one bought from Tinsel
+const BAG_SIZE = 24, PACK_STEP = 8, PACK_PRICES = [120, 260, 480, 800, 1250];
+const bagMax = () => BAG_SIZE + PACK_STEP * (player.packs || 0), bagFull = () => player.bag.length >= bagMax();
 let invPick = null; // { from: 'bag'|'worn'|'potion', id, slot }
 function renderInventory() {
   $('invStats').innerHTML = statsHtml(player);
@@ -883,7 +891,7 @@ function renderInventory() {
   const cells = [];
   if (player.inv.potion > 0) cells.push({ potion: true });
   player.bag.forEach((id, i) => cells.push({ id, i }));
-  for (let k = 0; k < Math.max(BAG_SIZE + 1, cells.length); k++) { // (a prize from a mini game always finds room)
+  for (let k = 0; k < Math.max(bagMax() + 1, cells.length); k++) { // (a prize from a mini game always finds room)
     const c = cells[k], b = document.createElement('button');
     if (!c) { b.className = 'inv-cell empty'; grid.appendChild(b); continue; }
     if (c.potion) {
@@ -899,7 +907,7 @@ function renderInventory() {
     }
     grid.appendChild(b);
   }
-  $('invWallet').innerHTML = ''; { const cv = document.createElement('canvas'); cv.width = 11; cv.height = 11; cv.getContext('2d').drawImage(art.cookie, 0, 0); $('invWallet').append(cv, `${player.cookies || 0} cookies  ·  bag ${player.bag.length}/${BAG_SIZE}`); }
+  $('invWallet').innerHTML = ''; { const cv = document.createElement('canvas'); cv.width = 11; cv.height = 11; cv.getContext('2d').drawImage(art.cookie, 0, 0); $('invWallet').append(cv, `${player.cookies || 0} cookies  ·  backpack ${player.bag.length}/${bagMax()}`); }
   const info = $('invInfo');
   if (invPick && invPick.from === 'bag' && player.bag[invPick.i] !== invPick.id) invPick = null;
   if (invPick && invPick.from === 'worn' && player.gear[invPick.slot] !== invPick.id) invPick = null;
@@ -921,11 +929,25 @@ function renderInventory() {
   const btn = (txt, fn, ghost) => { const b = document.createElement('button'); b.className = 'pbtn' + (ghost ? ' ghost' : ''); b.textContent = txt; b.addEventListener('click', fn); row.appendChild(b); };
   if (invPick.from === 'bag') {
     if (fits(g, player.path)) btn('Wear', () => { player.equip(g.id); invPick = { from: 'worn', id: g.id, slot: g.slot }; sfx('pickup'); refreshSkillUi(); renderInventory(); save(); });
+    if (!game.pvp) btn('Drop', () => { dropFromBag(invPick.i); invPick = null; renderInventory(); }, true);
   } else {
-    btn('Take off', () => { if (player.bag.length >= BAG_SIZE) { info.querySelector('p').textContent = 'The bag is full.'; return; } player.unequip(g.slot); invPick = null; refreshSkillUi(); renderInventory(); save(); }, true);
+    btn('Take off', () => { if (bagFull()) { info.querySelector('p').textContent = 'Your backpack is full.'; return; } player.unequip(g.slot); invPick = null; refreshSkillUi(); renderInventory(); save(); }, true);
   }
   // (up beside the name, so it never slides out of sight under a long description)
   row.classList.add('top'); info.querySelector('p').after(row);
+}
+// laid on the snow. It is not picked up again until the hero has stepped away from it. In co-op, whoever wants it can have it
+function dropFromBag(i) {
+  const id = player.bag[i]; if (!id) return;
+  player.bag.splice(i, 1);
+  const k = { kind: 'item', id, x: player.x + (Math.random() - 0.5) * 16, y: player.y + 6, z: 14, vz: 60, t: 0, hold: true };
+  if (mp && mp.net.active) { k.u = Math.random().toString(36).slice(2, 11); mp.dropped(k); }
+  combat.pickups.push(k); sfx('land', 0.5); ui.banner(`Dropped: ${GEAR[id].name}`); save();
+}
+// something a friend dropped has been given to somebody: to us, or not
+function tookItem(u, mine) {
+  const k = combat.pickups.find((q) => q.u === u); combat.pickups = combat.pickups.filter((q) => q !== k);
+  if (mine && k) { player.bag.push(k.id); sfx('pickup'); ui.banner(`Found: ${GEAR[k.id].name} (${RARITY[GEAR[k.id].tier].name})`); save(); }
 }
 $('invClose').addEventListener('click', () => showOverlay('inv', false));
 
@@ -939,7 +961,8 @@ const SHOP_GREETS = [
   '"I don\'t take gold. Never have. You can\'t eat it."',
 ];
 const POTION_PRICE = 20;
-let shopTab = 'buy', shopPick = null;
+let shopTab = 'buy', shopPick = null, shopSel = new Set(); // shopSel: places in the backpack ticked for selling
+let trade = null;
 function restockShop() {
   const [minT, maxT] = lootBand(guardiansBeaten(), 'shop');
   const items = [];
@@ -954,7 +977,7 @@ function restockShop() {
 function openShop() {
   // (alone, Tinsel only lays out what this hero can use)
   if (!player.shop || (game.playT || 0) - player.shop.at > 480 || (!game.multiplayer && player.shop.items.some((id) => !fits(GEAR[id], player.path)))) restockShop();
-  shopPick = null;
+  shopPick = null; shopSel.clear(); if (shopTab === 'trade') { if (mp?.net.active) trade.on(); else shopTab = 'buy'; }
   $('shopGreet').textContent = 'Tinsel looks up from the counter. ' + SHOP_GREETS[Math.floor(Math.random() * SHOP_GREETS.length)];
   renderShop();
   showOverlay('shop', true);
@@ -963,49 +986,63 @@ function renderShop() {
   for (const b of document.querySelectorAll('[data-shop]')) b.classList.toggle('on', b.dataset.shop === shopTab);
   $('shopWallet').textContent = `${player.cookies || 0} cookies`;
   const list = $('shopList'), info = $('shopInfo');
-  list.innerHTML = ''; info.innerHTML = '';
-  const row = (iconCv, name, color, price, pick, sel) => {
-    const r = document.createElement('div'); r.className = 'shop-row' + (sel ? ' sel' : '');
+  const top = list.scrollTop; list.innerHTML = ''; info.innerHTML = ''; list.classList.toggle('wide', shopTab === 'trade');
+  document.querySelector('[data-shop="trade"]').hidden = !mp?.net.active; if (shopTab === 'trade' && !mp?.net.active) shopTab = 'buy';
+  if (shopTab === 'trade') { trade.draw(list, info); list.scrollTop = top; return; }
+  const row = (iconCv, name, color, price, pick, sel, tick) => {
+    const r = document.createElement('div'); r.className = 'shop-row' + (sel ? ' sel' : '') + (tick === undefined ? '' : tick ? ' tick on' : ' tick');
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name; if (color) nm.style.color = color;
     const pr = document.createElement('span'); pr.className = 'pr'; pr.textContent = price;
-    r.append(iconCv, nm, pr); r.addEventListener('click', () => { shopPick = pick; renderShop(); });
+    r.append(iconCv, nm, pr); r.addEventListener('click', () => { shopPick = pick; if (pick.sell) { if (shopSel.has(pick.i)) shopSel.delete(pick.i); else shopSel.add(pick.i); } renderShop(); });
     list.appendChild(r);
   };
   const potionIco = () => { const c = document.createElement('canvas'); c.width = 12; c.height = 16; c.getContext('2d').drawImage(ITEMS.potion.art, 0, 0); return c; };
   if (shopTab === 'buy') {
     row(potionIco(), 'Healing Potion', null, `${POTION_PRICE} cookies`, { potion: true }, shopPick && shopPick.potion);
+    { const n = player.packs || 0; if (n < PACK_PRICES.length) row(packIcon(), `Bigger Backpack (${bagMax() + PACK_STEP} slots)`, '#ffd36b', `${PACK_PRICES[n]} cookies`, { pack: true }, shopPick && shopPick.pack); }
     player.shop.items.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `${priceOf(g)} cookies`, { id, i }, shopPick && shopPick.i === i && !shopPick.sell); });
     if (!player.shop.items.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Sold out! Tinsel restocks whenever you rest at a fire.</p>');
   } else {
-    player.bag.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `+${sellPrice(g)}`, { id, i, sell: true }, shopPick && shopPick.sell && shopPick.i === i); });
-    if (!player.bag.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Nothing in the bag to sell. (Worn gear has to be taken off first.)</p>');
+    player.bag.forEach((id, i) => { const g = GEAR[id]; row(gearIcon(id, ''), g.name, RARITY[g.tier].color, `+${sellPrice(g)}`, { id, i, sell: true }, shopPick && shopPick.sell && shopPick.i === i, shopSel.has(i)); });
+    if (!player.bag.length) list.insertAdjacentHTML('beforeend', '<p class="sub2">Nothing in the backpack to sell. (Worn gear has to be taken off first.)</p>');
   }
-  if (!shopPick) { info.innerHTML = '<p class="sub2">Pick something to see more.</p>'; return; }
-  const btn = (txt, fn, ok = true) => { const b = document.createElement('button'); b.className = 'pbtn'; b.textContent = txt; b.disabled = !ok; b.addEventListener('click', fn); info.appendChild(b); };
+  list.scrollTop = top;
+  const btn = (txt, fn, ok = true) => { const b = document.createElement('button'); b.className = 'pbtn'; b.textContent = txt; b.disabled = !ok; b.addEventListener('click', fn); (btn.to || info).appendChild(b); };
+  if (shopTab === 'sell' && player.bag.length) { // tick as many as you like, and sell them together
+    const all = [...shopSel].filter((i) => player.bag[i]), sum = all.reduce((n, i) => n + sellPrice(GEAR[player.bag[i]]), 0), bar = document.createElement('div'); bar.className = 'btnrow sellbar'; info.appendChild(bar); btn.to = bar;
+    btn(all.length ? `Sell ${all.length} for ${sum}` : 'Sell', () => { const gone = new Set(all); player.bag = player.bag.filter((_, i) => !gone.has(i)); player.cookies += sum; shopSel.clear(); shopPick = null; sfx('coin'); save(); renderShop(); }, all.length > 0);
+    btn('Select all', () => { shopSel = new Set(player.bag.map((_, i) => i)); renderShop(); }, all.length < player.bag.length); btn('Clear', () => { shopSel.clear(); renderShop(); }, all.length > 0); btn.to = null;
+  }
+  if (!shopPick) { info.insertAdjacentHTML('beforeend', `<p class="sub2">${shopTab === 'sell' ? 'Tick everything you want to sell.' : 'Pick something to see more.'}</p>`); return; }
   const note = (t) => { const p = document.createElement('p'); p.className = 'sub2'; p.textContent = t; info.appendChild(p); };
   if (shopPick.potion) {
     info.innerHTML = `<h3>Healing Potion</h3><p>${ITEMS.potion.desc}</p><p>You have ${player.inv.potion || 0}.</p>`;
     btn(`Buy for ${POTION_PRICE}`, () => { if (player.cookies < POTION_PRICE) return; player.cookies -= POTION_PRICE; player.inv.potion = (player.inv.potion || 0) + 1; sfx('coin'); save(); renderShop(); }, player.cookies >= POTION_PRICE);
     return;
   }
+  if (shopPick.pack) {
+    const n = player.packs || 0, price = PACK_PRICES[n]; info.innerHTML = `<h3>Bigger Backpack</h3><p>Room for ${PACK_STEP} more things: ${bagMax()} now, ${bagMax() + PACK_STEP} with this one. It is yours for good.</p>`;
+    btn(`Buy for ${price}`, () => { if (player.cookies < price) return; player.cookies -= price; player.packs = n + 1; sfx('coin'); sfx('level', 0.7); shopPick = null; save(); renderShop(); ui.banner(`Your backpack holds ${bagMax()} now`); }, player.cookies >= price);
+    if (player.cookies < price) note(`You need ${price - player.cookies} more cookies.`); return;
+  }
   const g = GEAR[shopPick.id];
-  info.innerHTML = describeGear(g, 'bag');
-  if (shopPick.sell) {
-    btn(`Sell for ${sellPrice(g)}`, () => { const i = player.bag.indexOf(g.id); if (i < 0) return; player.bag.splice(i, 1); player.cookies += sellPrice(g); sfx('coin'); shopPick = null; save(); renderShop(); });
+  { const d = document.createElement('div'); d.innerHTML = describeGear(g, 'bag'); info.appendChild(d); }
+  if (shopPick.sell) { /* (the buttons are at the top) */
   } else {
-    const price = priceOf(g), full = player.bag.length >= BAG_SIZE;
+    const price = priceOf(g), full = bagFull();
     btn(`Buy for ${price}`, () => {
-      if (player.cookies < price || player.bag.length >= BAG_SIZE) return;
+      if (player.cookies < price || bagFull()) return;
       player.cookies -= price; player.bag.push(g.id); player.shop.items.splice(shopPick.i, 1);
       sfx('coin'); sfx('pickup'); shopPick = null; save(); renderShop();
       ui.banner(`Bought: ${g.name}. Wear it from the inventory (${input.touchMode ? 'the bag button' : shortKey('inv')}).`);
     }, player.cookies >= price && !full);
     if (player.cookies < price) note(`You need ${price - player.cookies} more cookies.`);
-    if (full) note('Your bag is full.');
+    if (full) note('Your backpack is full.');
   }
 }
-for (const b of document.querySelectorAll('[data-shop]')) b.addEventListener('click', () => { shopTab = b.dataset.shop; shopPick = null; renderShop(); });
+for (const b of document.querySelectorAll('[data-shop]')) b.addEventListener('click', () => { if (shopTab === 'trade' && b.dataset.shop !== 'trade') trade.off(); const was = shopTab; shopTab = b.dataset.shop; shopPick = null; shopSel.clear(); if (shopTab === 'trade' && was !== 'trade') trade.on(); renderShop(); });
 $('shopClose').addEventListener('click', () => showOverlay('shop', false));
+function packIcon() { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'), r = (x, y, w, h, q) => { g.fillStyle = q; g.fillRect(x, y, w, h); }; r(3, 3, 10, 12, '#1a1218'); r(5, 1, 6, 3, '#1a1218'); r(6, 2, 4, 1, '#8a6a44'); r(4, 4, 8, 10, '#8a5a34'); r(4, 4, 8, 4, '#a8744a'); r(5, 9, 6, 4, '#6a4226'); r(7, 7, 2, 3, '#f0c94e'); r(1, 6, 2, 6, '#1a1218'); r(13, 6, 2, 6, '#1a1218'); return c; }
 
 let confirmCb = null;
 function confirmBox(text, yes) { $('confirmText').textContent = text; confirmCb = yes; showOverlay('confirm', true); $('confirmNo').focus(); }
@@ -1155,7 +1192,7 @@ function moveTo(place, at, dir = 'down') {
   if (place === 'cave' && !cave) cave = buildCave();
   world = combat.world = place === 'cave' ? cave : place === 'hall' ? p2.hall() : place === 'valley' ? p2.valley() : overworld;
   game.place = place; game.inCave = place === 'cave';
-  game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null; game.look = null; game.haven = null; game.justFought = null; game.recall = false; $('bossbar').classList.remove('on');
+  game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null; game.look = game.far = null; game.haven = null; game.justFought = null; game.recall = false; $('bossbar').classList.remove('on');
   player.x = at.x; player.y = at.y; player.vx = player.vy = 0; player.dir = dir; player.invuln = Math.max(player.invuln > 1e6 ? 0 : player.invuln, 1.5);
   for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
   if (place === 'valley') game.checkpoint = { x: Math.round(at.x), y: Math.round(at.y) }; else if (place !== 'hall') game.checkpoint = place === 'cave' ? { ...doorSpot } : { x: Math.round(at.x), y: Math.round(at.y) };
@@ -1282,7 +1319,7 @@ function afterEnd() {
 }
 // back out into the snow
 function leaveCave() {
-  gather(); moveTo('', doorSpot); player.invuln = 3; game.recall = true; save();
+  gather(); moveTo('', doorSpot); player.invuln = 3; offerRecall(); save();
 }
 // the shadow has gone out again: the lights come back
 function shadowDown() {
@@ -1330,7 +1367,6 @@ function resetEncounters() {
 
 const isFighting = (e) => !e.dead && !e.object && e.state !== 'idle' && e.state !== 'return';
 const RESPAWN_SECONDS = 120;
-const BAG_SIZE = 24;
 // how corrupted the world is: one step for each guardian beaten (see difficulty.js)
 function guardiansBeaten() { return BOSS_IDS.filter((id) => game.flags.defeated?.[id]).length; }
 function foeScale() {
@@ -1474,7 +1510,7 @@ function onBossDefeated(boss) {
   endBossFight();
   game.flags.defeated = { ...(game.flags.defeated || {}), [id]: true };
   game.flags.felled = { ...(game.flags.felled || {}), [id]: Date.now() };
-  game.justFought = id; game.recall = true;
+  game.justFought = id; offerRecall();
   save();
   if (p2.isBoss(id)) {
     combat.dropItem(boss.x + 30, boss.y + 10, rollItem(5, 7, Math.random, null, { not: [...player.bag, ...Object.values(player.gear).filter(Boolean)] })); if (!again) combat.dropItem(boss.x - 30, boss.y + 10, rollItem(5, 6));
@@ -1556,6 +1592,8 @@ function onSecretSpot(it) {
 }
 
 // After a boss, one step back to the clearing. Whatever still lies on the snow comes along.
+// (it is an offer for just afterwards: it fades once the hero has walked away from the place, or after a minute)
+const offerRecall = () => { game.recall = { x: player.x, y: player.y, t: 0 }; };
 const canRecall = () => !!game.recall && game.state === 'play' && !game.bossFight && !game.inCave && !game.pvp && !game.scene && !dialog.open && !player.dead && !combat.pickups.some((k) => k.kind === 'key');
 function recall() {
   if (!canRecall()) return;
@@ -1675,6 +1713,17 @@ function updateSmoke(dt, cx, cy) {
   }
 }
 
+// a look at something far away: the picture goes dark, opens there, goes dark again, and comes back. { t, T, x, y, done }
+function updateView(dt) {
+  const v = game.far; if (!v) return;
+  if (v.t === 0 && (dialog.open || cine || game.scene)) return;
+  if (v.t === 0) $('banner').classList.remove('on');
+  v.t += dt; player.invuln = Math.max(player.invuln, 0.6); player.vx = player.vy = 0;
+  if (v.t < 0.45) for (let i = 0; i < 3; i++) world.prefetch(v.x - VW / 2, v.y - VH / 2, VW, VH);
+  if (v.t >= v.T) { game.far = null; const p = player; game.cam.x = p.x - VW / 2; game.cam.y = p.y - VH / 2; if (v.done) v.done(); }
+}
+const viewing = () => !!game.far && game.far.t > 0.45 && game.far.t < game.far.T - 0.45;
+const viewDark = () => { const v = game.far; if (!v || !v.t) return 0; const e = Math.min(Math.abs(v.t - 0.45), Math.abs(v.t - (v.T - 0.45))); return Math.max(0, 1 - e / 0.4); };
 function update(dt) {
   game.t += dt;
   MODE.hard = !!game.flags?.hard; // (in multiplayer the host's world decides)
@@ -1700,7 +1749,8 @@ function update(dt) {
 
   if (combat.stopT > 0) { combat.stopT -= dt; dt *= 0.12; } // a heavy blow lands
   if (menu.open && game.multiplayer && player.hp < menu.hp0 - 1) menu.close(); // hurt while choosing: back to the fight
-  const busy = dialog.open || game.finale?.stage === 'credits';
+  updateView(dt);
+  const busy = dialog.open || !!(game.far && game.far.t) || game.finale?.stage === 'credits';
   const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
   const pvp = game.pvp; if (pvp) pvp.before(dt);
@@ -1713,7 +1763,7 @@ function update(dt) {
     const how = input.touchMode ? 'tap i' : 'press ' + shortKey('menu');
     ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Nothing is in that slot yet (${how})`);
   }
-  if (!busy || pvp) {
+  if (!busy || pvp || game.far) {
     if (!game.inCave && game.place !== 'hall' && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
     combat.update(dt, player);
     for (const ev of combat.events) {
@@ -1721,10 +1771,10 @@ function update(dt) {
       else if (ev.type === 'key') onKey(ev.id);
       else if (ev.type === 'krampusDown') { if (pvp) pvp.krampusDown(); else krampusDown(); }
       else if (ev.type === 'cache') { game.flags.broken = game.flags.broken || {}; game.flags.broken[ev.id] = true; ui.banner('The cache breaks open!'); save(); }
+      else if (ev.type === 'full') { ui.banner('Your backpack is full!'); chat.add(`Your backpack is full: ${GEAR[ev.id].name} stays on the ground. Sell, wear or drop something first.`, 'sys'); sfx('beep', 0.6); }
       else if (ev.type === 'gear') {
         const g = GEAR[ev.id];
-        if (player.bag.length >= BAG_SIZE) { ev.k.taken = false; ev.k.t = -1.5; ui.banner('Your bag is full! Sell or wear something first.'); }
-        else { player.bag.push(ev.id); sfx('pickup'); ui.banner(`Found: ${g.name} (${RARITY[g.tier].name})`); chat.add(`Found ${g.name}.`, 'sys'); save(); }
+        { player.bag.push(ev.id); sfx('pickup'); ui.banner(`Found: ${g.name} (${RARITY[g.tier].name})`); chat.add(`Found ${g.name}.`, 'sys'); save(); }
       }
       else if (ev.type === 'point') { player.points++; refreshSkillUi(); ui.banner(`+1 ability point  (${player.points} to spend)`); save(); }
       else if (ev.type === 'item') { player.inv[ev.id] = Math.min(ev.id === 'gift' ? GIFT_MOST : 1e6, (player.inv[ev.id] || 0) + 1); ui.banner(`+1 ${ITEMS[ev.id].name}  (${player.inv[ev.id]})`); save(); }
@@ -1774,12 +1824,13 @@ function update(dt) {
   const bf = game.bossFight?.boss;
   const at = pvp?.camera(); if (at) { fx = at.x; fy = at.y - 18; }
   const focus = bf || (game.inCave && game.finale?.stage !== 'approach' && game.finale?.stage !== 'approach2' ? game.krampus : null);
-  if (game.look) { fx = game.look.x; fy = game.look.y; if ((game.look.t -= dt) <= 0 && !dialog.open) game.look = null; }
+  if (viewing()) { game.cam.x = game.far.x - VW / 2; game.cam.y = game.far.y - VH / 2; fx = game.far.x; fy = game.far.y; }
+  else if (game.look) { fx = game.look.x; fy = game.look.y; if ((game.look.t -= dt) <= 0 && !dialog.open) game.look = null; }
   if (focus && !focus.dead) {
     fx += clamp((focus.x - player.x) * 0.4, -VW * 0.3, VW * 0.3);
     fy += clamp((focus.y - 30 - player.y) * 0.4, -VH * 0.28, VH * 0.28);
   }
-  const k2 = game.look || game.lookT > 0 ? Math.min(1, dt * 1.6) : k; game.lookT = game.look ? 1.4 : Math.max(0, (game.lookT || 0) - dt); // (a slow look at something far off, and back)
+  const k2 = game.far && game.far.t > 0.45 ? 1 : game.look || game.lookT > 0 ? Math.min(1, dt * 1.6) : k; game.lookT = game.look ? 1.4 : Math.max(0, (game.lookT || 0) - dt); // (a slow look at something far off, and back)
   game.cam.x += (fx - VW / 2 - game.cam.x) * k2;
   game.cam.y += (fy - VH / 2 - game.cam.y) * k2;
   // music follows the action
@@ -1788,7 +1839,7 @@ function update(dt) {
   if (sk) music('peter', 1);
   else if (bf && bf.krampus) music(bf.phase >= 4 && !(bf.phase === 5 && bf.pending3) ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
   else if (game.inCave) music('lair', 1.5);
-  else if (bf && !bf.dead) music(bf.phase === 3 && !bf.pending3 ? 'boss3' : bf.phase >= 2 ? 'boss2' : 'boss');
+  else if (bf && !bf.dead) music((bf.songs || ['boss', 'boss2', 'boss3'])[bf.phase === 3 && !bf.pending3 ? 2 : bf.phase >= 2 ? 1 : 0]);
   else if (pvp) music(...pvp.song());
   else if (game.victoryT > 0) music('victory');
   else music(regionSong(dt), 1.5);
@@ -1814,6 +1865,7 @@ function update(dt) {
   }
   if ((tBack -= dt) <= 0) { tBack = 1; if (!pvp) tellBack(); }
   if (input.pressed('recall')) recall();
+  if (game.recall && !game.bossFight && !game.far && !dialog.open && ((canRecall() && (game.recall.t += dt) > 60) || Math.hypot(player.x - game.recall.x, player.y - game.recall.y) > 420)) game.recall = false;
   if (game.recall && world.hub && !game.inCave && Math.hypot(player.x - world.hub.x, player.y - world.hub.y) < world.hub.r) game.recall = false; // (home already)
   updateHudDom();
 }
@@ -1899,6 +1951,7 @@ function render() {
   if (outside && weather) weather.drawNear(ctx, VW, VH);
   if (playing && !game.scene && game.finale?.stage !== 'end') { combat.drawNumbers(ctx, cx, cy); if (game.pvp) game.pvp.drawHud(ctx); else drawHud(); }
   if (game.scene) drawScene();
+  { const d = viewDark(); if (d > 0) { ctx.fillStyle = `rgba(4,4,12,${d})`; ctx.fillRect(0, 0, VW, VH); } }
   if (game.fadeA > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, game.fadeA * 1.4)})`; ctx.fillRect(0, 0, VW, VH); }
 }
 
@@ -2030,7 +2083,7 @@ function updateHudDom() {
     const c = el.querySelector('.count');
     if (c.textContent !== pc) { c.textContent = pc; el.classList.toggle('empty', pc === '0'); }
   }
-  const rb = $('recallBtn'), show = canRecall(); if (rb.hidden === show) { rb.hidden = !show; rb.textContent = `Recall to ${game.place === 'valley' ? 'the Landing' : 'the Clearing'}${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
+  const rb = $('recallBtn'), show = canRecall() && !game.far; if (rb.classList.contains('on') !== show) { rb.classList.toggle('on', show); if (show) rb.textContent = `Recall to ${game.place === 'valley' ? 'the Landing' : game.place === 'deep' ? 'the Coat Room' : 'the Clearing'}${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
   document.body.classList.toggle('has-gifts', player.inv?.gift !== undefined && game.place === 'valley' && !game.pvp);
   const gc = String(player.inv?.gift || 0); for (const el of document.querySelectorAll('.gift-slot')) { const c = el.querySelector('.count'); if (c.textContent !== gc) { c.textContent = gc; el.classList.toggle('empty', gc === '0'); } }
   const wn = String(player.cookies || 0);

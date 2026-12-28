@@ -514,7 +514,11 @@ export class Combat {
     for (const k of this.pickups) {
       k.t += dt;
       if (k.z > 0 || k.vz > 0) { k.vz -= 300 * dt; k.z = Math.max(0, k.z + k.vz * dt); if (k.z === 0) k.vz = Math.abs(k.vz) > 40 ? -k.vz * 0.4 : 0; }
-      if (!player.dead && Math.hypot(player.x - k.x, player.y - k.y) < 16 && k.t > 0.3) {
+      const kd = Math.hypot(player.x - k.x, player.y - k.y); if (kd > 34) k.hold = k.told = false; // (hold: just put down here; told: no room for it, and that has been said)
+      if (k.asked > 0) k.asked -= dt;
+      if (!player.dead && kd < 16 && k.t > 0.3 && !k.hold && !(k.asked > 0)) {
+        if (k.kind === 'item' && this.bagFull?.()) { if (!k.told) { k.told = true; this.events.push({ type: 'full', id: k.id }); } continue; } // it stays where it lies
+        if (k.u && this.askItem?.(k)) { k.asked = 1.5; continue; }
         k.taken = true;
         if (k.kind === 'key') { sfx('key'); this.events.push({ type: 'key', id: k.id }); this.burst(k.x, k.y - 8, ['#f0c94e', '#ffffff'], 24, 80); continue; }
         if (k.kind === 'potion') { sfx('pickup'); this.events.push({ type: 'item', id: 'potion' }); this.burst(k.x, k.y - 8, ['#d8433b', '#ffffff'], 12, 60); continue; }

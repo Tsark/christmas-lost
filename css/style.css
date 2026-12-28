@@ -194,7 +194,7 @@ body.playing:not(.touch) #skillbar { display: flex; }
 #options, #confirm { z-index: 11; }
 .panel { background: rgba(12,16,36,0.96); border: 4px solid #f5f1ea; box-shadow: 0 0 0 4px #8e2b2b; padding: 18px 22px; text-align: center; max-height: 100%; overflow: auto; }
 .panel.wide { width: min(720px, 96vw); }
-.panel h2 { margin: 0 0 10px; font-size: clamp(13px, 2.2vw, 22px); text-shadow: 3px 3px 0 #8e2b2b; }
+.panel h2 { margin: 0 0 10px; line-height: 1.35; font-size: clamp(13px, 2.2vw, 22px); text-shadow: 3px 3px 0 #8e2b2b; }
 .sub2 { font-size: clamp(7px, 1vw, 10px); color: #9fb0c8; line-height: 1.7; margin: 4px 0 10px; }
 .touch-only { display: none; }
 body.touch .touch-only { display: block; }
@@ -348,6 +348,13 @@ body.has-active .gear-slot { display: flex !important; }
 .shop-row.sel { border-color: #f5f1ea; }
 .shop-row canvas { width: 24px; height: 24px; image-rendering: pixelated; }
 .shop-row .nm { flex: 1; } .shop-row .pr { color: #ffd36b; white-space: nowrap; }
+.shop-tabs .pbtn[hidden] { display: none; }
+.shop-row.tick::before { content: ''; flex: none; width: 10px; height: 10px; border: 2px solid #9fb0c8; background: #0b1024; }
+.shop-row.tick.on { background: rgba(231,193,74,0.18); border-color: #e7c14a; } .shop-row.tick.on::before { background: #e7c14a; border-color: #fff0b0; }
+.shop-info .btnrow, .shop-list .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .shop-info .sellbar { position: sticky; top: 0; background: #0f1530; z-index: 1; padding-bottom: 6px; }
+.shop-info { max-height: 52vh; overflow: auto; } .shop-list.wide { flex: 1.5; } .shop-list .inv-grid { display: flex; flex-wrap: wrap; } .shop-row canvas.gear-ico { width: 24px; height: 24px; }
+.tr-side { border: 2px solid #3a4358; padding: 4px 6px 6px; } .tr-side.ok { border-color: #7dff9a; } .tr-grid { display: flex; gap: 5px; flex-wrap: wrap; } .tr-grid .inv-cell, .shop-list .inv-cell { width: 40px; height: 40px; } .inv-cell.laid { opacity: 0.35; } .tr-note { color: #ffd36b; }
+#invGrid { max-height: 46vh; overflow: auto; padding: 2px; }
 .shop-info { flex: 1; min-width: 220px; font-size: clamp(7px, 1vw, 10px); line-height: 1.7; }
 .shop-tabs { display: flex; gap: 8px; margin: 6px 0 8px; }
 .shop-tabs .pbtn.on { background: #e7c14a; color: #2b1d1d; }
@@ -440,6 +447,6 @@ body.gaming #banner { top: calc(var(--gp) * 62); }
 .gtot .st { margin-bottom: 4px; } .gtot .st span:last-child { white-space: normal; }
 .inv-info .btnrow.top { margin: 0 0 8px; } .inv-info .btnrow.top .pbtn { margin-top: 0; }
 #recallBtn { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); z-index: 4; background: rgba(20, 40, 78, 0.92); border-color: #bfe0ee; white-space: nowrap; }
-#recallBtn[hidden] { display: none; }
+#recallBtn { opacity: 0; pointer-events: none; transition: opacity 1.4s; } #recallBtn.on { opacity: 1; pointer-events: auto; transition: opacity 0.3s; }
 body.touch #recallBtn { bottom: 9%; font-size: clamp(9px, 1.5vw, 13px); } /* (under the hero, clear of the banner above and the round buttons on the right) */
 body.cine #recallBtn, body.intro #recallBtn { visibility: hidden; }

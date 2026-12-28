@@ -161,7 +161,9 @@ export class Player {
     return leech ? { ...o, leech } : o;
   }
   mobilityMult() { return (this.has('swiftwing') ? 0.7 : 1) * (1 - Math.min(0.6, this.pas('mob'))) * (this.boons?.sportscar ? 0.75 : 1) * (this.has('sprint') ? 0.75 : 1) * (this.char === 'elf' ? 0.8 : 1); }
-  xpNeeded() { return 20 + (this.level - 1) * 22; }
+  // every level asks for more than the one before it: 22 more each time, and from level 14 on (foes are worth more by then,
+  // and the places of Part Two pay better still) by a step that itself keeps growing
+  xpNeeded() { const L = this.level; return 20 + (L - 1) * 22 + Math.round(1.6 * Math.max(0, L - 14) ** 2); }
   addXp(n, onLevel) {
     this.xp += n;
     while (this.xp >= this.xpNeeded()) {

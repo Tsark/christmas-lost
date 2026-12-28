@@ -154,7 +154,7 @@ class Boss extends Unit {
   constructor(o) {
     super(o);
     this.rage = o.rage || bossRage(0); this.party = o.party || {};
-    this.boss = true; this.phase = 1; this.transT = 0; this.props = [];
+    this.boss = true; this.songs = o.songs || ['boss', 'boss2', 'boss3']; this.phase = 1; this.transT = 0; this.props = [];
     this.T = { name: o.name, r: o.r || 16, big: true, xp: o.xp };
     this.xpValue = o.xp;
   }
@@ -2009,11 +2009,11 @@ const CLASSES = { phone: Phone, mirror: Mirror, laptop: Laptop, sportscar: Car, 
 export function createBoss(id, zone, art, world, keys, level, party) {
   const b = BASE[id];
   const kk = b.flat ? 6 : b.secret ? Math.max(keys, 3) : keys;
-  const rage = bossRage(Math.min(5, kk));
+  const rage = { ...bossRage(Math.min(5, kk)), ...(b.rage || {}) }; // (b.rage: a boss with a clock of its own)
   const hp = Math.round((b.flat ? b.hp : b.hp * (1 + 0.33 * kk) * rage.hp) * party.bossHp);
   const dmg = Math.round((b.flat ? b.dmg : b.dmg * (1 + 0.15 * kk) * rage.dmg) * party.bossDmg);
   const arena = { x: zone.x, y: zone.y, r: zone.r * 0.9 };
-  return new CLASSES[id]({
+  return new CLASSES[id]({ songs: b.songs,
     id, x: zone.x, y: zone.y - 30, hp, dmg, xp: b.xp ?? (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color, rage, party, family: b.secret ? 'coal' : id,
     minionScale: party.minion ? party.minion.hp : 1 + 0.15 * (level - 1) + 0.3 * keys,
   });

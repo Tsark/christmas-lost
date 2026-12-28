@@ -12,6 +12,7 @@
 import { Net, prettyCode } from './net.js';
 import { drawBubble } from './chat.js';
 import { drawFriend, LOOKS, SHOTS } from './friends.js';
+import { GEAR } from './gear.js';
 
 const STATE_HZ = 15, WORLD_HZ = 10, FLAGS_EVERY = 1.5, ENCS_EVERY = 1;
 export const STATE_KEYS = ['char', 'x', 'y', 'vx', 'vy', 'dir', 'anim', 'moving', 'path', 'flash', 'attackT', 'attackAng', 'combo', 'rollT', 'rollMax', 'rollAng', 'dashT', 'z', 'hp', 'maxHp', 'level', 'dead', 'castT', 'beamT', 'beamAng', 'twirlT', 'shield', 'sqx', 'sqy', 'charging', 'pose', 'unseen', 'graceT'];
@@ -74,7 +75,7 @@ export function createMultiplayer(H) {
   function dropRemote(id) {
     const r = remotes.get(id);
     if (!r) return;
-    remotes.delete(id); setParty();
+    remotes.delete(id); setParty(); H.tradeLeft(id);
     H.ui.banner(`${r.name} left the game.`); H.chat.add(`${r.name} left.`, 'sys');
   }
   function applyState(r, s) {
@@ -308,6 +309,16 @@ export function createMultiplayer(H) {
       }
       case 'cave': { if (!host) { if (m.won) G.flags.won = true; H.enterCaveRemote(); } return; }
       // Part Two: the host has decided what the party does next (part2.js)
+      // something laid on the ground for whoever wants it; the host says who got there first
+      case 'drop': { if (host) net.send({ ...m, except: from }); if ((m.p || '') === (G.place || '') && Number.isFinite(m.x) && Number.isFinite(m.y) && GEAR[m.id]) H.droppedHere({ kind: 'item', id: m.id, u: String(m.u), x: m.x, y: m.y, z: 14, vz: 60, t: 0 }); return; }
+      case 'take': { if (host) give(String(m.u), from); return; }
+      case 'took': { if (!host) H.tookItem(m.u, m.who === net.myId); return; }
+      // trading at Tinsel's counter (trade.js): the host passes it on, and keeps the desk
+      case 'tr': {
+        const who = host ? from : (m.from || 'host'), name = who === 'host' ? (host ? M.name : remotes.get('host')?.name) || 'Santa' : remotes.get(who)?.name || 'Santa';
+        if (host) { if (m.to === 'desk') { H.tradeMsg(from, m.m, name, true); return; } if (m.to === 'all') net.send({ t: 'tr', from, m: m.m, except: from }); else if (m.to !== 'host') { net.send({ t: 'tr', from, m: m.m }, m.to); return; } }
+        H.tradeMsg(who, m.m, name, false); return;
+      }
       case 'go': { if (!host) H.goRemote(String(m.w)); return; }
       // Krampus is down in somebody's game: so he is in everybody's, and everyone sees the end of it
       case 'bound': { const k = G.inCave && G.krampus; if (k && !k.bound) { k.downed = true; if (k.state === 'read') k.state = 'move'; } if (host) net.send({ t: 'bound', except: from }); return; }
@@ -417,6 +428,15 @@ export function createMultiplayer(H) {
   M.bossStarted = (id) => { if (talking()) net.send({ t: 'boss', id }); };
   M.keyTaken = (id) => { if (net.role === 'guest') net.send({ t: 'key', id }); };
   M.caveOpened = () => { if (net.role === 'host') net.send({ t: 'cave', won: !!G.flags.won }); };
+  const gone = new Set(), give = (u, who) => { if (gone.has(u)) return; gone.add(u); net.send({ t: 'took', u, who }); H.tookItem(u, who === 'host'); };
+  M.dropped = (k) => { if (talking()) net.send({ t: 'drop', u: k.u, id: k.id, x: Math.round(k.x), y: Math.round(k.y), p: G.place || '' }); };
+  M.takeItem = (u) => { if (!talking()) return false; if (net.role === 'host') give(u, 'host'); else net.send({ t: 'take', u }); return true; };
+  // to: a player, 'all', or 'desk' (the judge of a trade, which is the host's game)
+  M.trade = (to, m) => {
+    if (!talking()) return;
+    if (net.role === 'guest') { net.send({ t: 'tr', to, m }); return; }
+    if (to === 'desk') H.tradeMsg('host', m, M.name, true); else if (to === 'host') H.tradeMsg('host', m, M.name, false); else if (to === 'all') net.send({ t: 'tr', from: 'host', m }); else net.send({ t: 'tr', from: 'host', m }, to);
+  };
   M.go = (w) => { if (net.role === 'host') net.send({ t: 'go', w }); };
   M.krampusBound = () => { if (talking()) net.send({ t: 'bound' }); };
   M.isGuest = () => net.role === 'guest';

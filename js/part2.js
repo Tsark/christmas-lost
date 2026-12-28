@@ -28,13 +28,13 @@ export const PACK_TEXT = {
 export const HALL_TEXT = [{ who: 'Santa', text: 'Four from the top shelves, wrapped. And the whole team. Quickly now.' }];
 export const HALL_DONE = [{ who: 'Santa', text: "That's everything. Somebody get the doors." }];
 export const LANDED_TEXT = ['The snow comes up past the runners. No wind gets down here, and no moon. The cold has been here a long time, and is used to having the place to itself.', { who: 'Santa', text: 'Right between the two highest. The tree is up there somewhere, past those woods.' }];
-export const SAW_TEXT = ['Past the end of the canyon, where the two peaks lean together, something black stands up out of the snow. A tree, taller than any steeple, without one leaf on it.', { who: 'Santa', text: 'There you are.' }];
+export const SAW_TEXT = ['Past the end of the road, where the two peaks lean together, something black stands up out of the snow. A tree, taller than any steeple, without one leaf on it.', { who: 'Santa', text: 'There you are.' }];
 export const MOUTH_TEXT = { shut: ['Under the tree there is a cave, just as the glass showed it. Roots as thick as barrels lie across the way in, wound tight, like fingers over a mouth.', 'They are not growing there. They are being held.', 'From somewhere behind them, a long way down, comes a sound like humming.'], left: ['Nothing will move them from this side.'], open: ['The last of the roots has let go. The dark goes down, and down, and the air that comes up out of it is warm.', { who: 'Santa', text: "Peter? ...Hold on. I'm coming." }], end: ['(This is as far as the test copy goes. The cave comes next.)'] };
 export const BOONS = { clod: '{N} stands a little taller: +40 max health.', gawk: 'Nothing gets past {N} so easily now: +5 armor.', meathook: '{N} swings a little harder: +10% damage.' };
 
 export function createPart2(H) {
   // H: { game, player(), combat, art(), ui, dialog, play(scene, done), save(), mp(), move(place, at, dir), text(s), touch(), key(action), doorSpot(), overworld(), drawPresent, rematch(), leaveCave(), confirm(text, yes), reward(id, boss) , bag(q) }
-  const G = H.game; let hall = null, valley = null, map = null, V = null;
+  const G = H.game; let hall = null, valley = null, map = null, V = null; const tune = { now: null, want: null, at: 0 };
   const F = () => (G.flags.p2 = G.flags.p2 || {}), pack = () => (F().pack = F().pack || {}), beaten = () => VALLEY_BOSSES.filter((id) => G.flags.defeated?.[id]).length;
   const count = (c) => [0, 1, 2, 3].filter((k) => pack()[c + k]).length, packed = () => count('w') === 4 && count('t') === 4;
   const guest = () => !!H.mp()?.isGuest();
@@ -74,7 +74,11 @@ export function createPart2(H) {
       if (G.place === 'hall') return packed() ? 'Climb aboard the sleigh' : `Pack the sack (${count('w')}/4) and harness the team (${count('t') * 2}/8)`;
       const n = beaten(); return !F().saw && !n ? 'Find the tree' : n < 3 ? `Break the hold on the roots (${n}/3)` : 'Go in under the tree';
     },
-    song: () => (G.place === 'hall' ? 'overworld' : G.place === 'valley' ? 'valley' : null),
+    song() { // (a new tune only starts once somebody has been in a place for a few seconds)
+      if (G.place === 'hall') return 'overworld'; if (G.place !== 'valley') return null;
+      const p = H.player(), d = (q) => hypot(p.x - q[0], p.y - q[1]), want = d(SPOT.camp) < 430 ? 'landing' : d(SPOT.tree) < 620 ? 'tree' : 'valley';
+      if (want !== tune.want) { tune.want = want; tune.at = G.playT || 0; } if (!tune.now || (G.playT || 0) - tune.at > 2.5) tune.now = tune.want; return tune.now;
+    },
 
     /* -------------------------------------------------------------- moving on */
     // what the party does next. The host decides; everybody's game is told
@@ -89,7 +93,7 @@ export function createPart2(H) {
     },
     enter(where, first) {
       if (where === 'hall') { const w = M.hall(); place(0, true); H.move('hall', w.start, 'up'); if (!count('w') && !count('t')) setTimeout(() => { if (G.place === 'hall' && !H.dialog.open) H.dialog.show(HALL_TEXT); }, 700); return; }
-      const w = M.valley(); if (first) G.cp2 = null; H.move('valley', G.cp2 || w.start, G.cp2 ? 'down' : 'up'); const p = H.player();
+      const w = M.valley(); if (first) G.cp2 = null; tune.now = null; H.move('valley', G.cp2 || w.start, G.cp2 ? 'down' : 'up'); const p = H.player();
       if (!(p.inv.gift > 0) && !p.gotGifts) { p.inv.gift = GIFT_FULL; p.gotGifts = true; }
       if (first) setTimeout(() => { if (G.place === 'valley' && !H.dialog.open) H.dialog.show([...LANDED_TEXT, H.touch() ? 'The sack is full of wrapped weapons. Tap the present button to throw one.' : `The sack is full of wrapped weapons. Press ${H.key('gift')} to throw one where you are aiming.`]); }, 900);
     },
@@ -111,11 +115,11 @@ export function createPart2(H) {
       if (G.place === 'hall') { place(dt); return; }
       if (G.place !== 'valley') return;
       const p = H.player();
-      if (!F().saw && !G.bossFight && !H.dialog.open && hypot(p.x - 2900, p.y - 3010) < 190 && !H.combat.enemies.some((e) => !e.dead && !e.object && e.state !== 'idle' && e.state !== 'return')) { F().saw = true; H.save(); G.look = { x: SPOT.tree[0], y: SPOT.tree[1] - 90, t: 4.4 }; sfx('howl', 0.5); map.reveal(SPOT.tree[0], SPOT.tree[1], 380); setTimeout(() => { if (!H.dialog.open) H.dialog.show(SAW_TEXT); }, 1500); }
+      if (!F().saw && !G.bossFight && !H.dialog.open && hypot(p.x - 3410, p.y - 2140) < 200 && !H.combat.enemies.some((e) => !e.dead && !e.object && e.state !== 'idle' && e.state !== 'return')) { F().saw = true; H.save(); G.look = { x: SPOT.tree[0], y: SPOT.tree[1] - 90, t: 4.4 }; sfx('howl', 0.5); map.reveal(SPOT.tree[0], SPOT.tree[1], 380); setTimeout(() => { if (!H.dialog.open) H.dialog.show(SAW_TEXT); }, 1500); }
       if (!F().saw && hypot(p.x - SPOT.tree[0], p.y - SPOT.tree[1]) < 560) F().saw = true;
       valley.glow.r = beaten() < 3 ? 90 : 0; // (nothing shines out of the cave itself)
-      // the roots let go when somebody is there to see it
-      for (const r of valley.roots) if (r.grow > 0 && G.flags.defeated?.[r.id] && hypot(p.x - valley.mouth.x, p.y - valley.mouth.y) < 330) { if (r.grow === 1) { sfx('crash', 0.9); sfx('boom', 0.8); } r.grow = max(0, r.grow - dt * 0.42); H.combat.shake(2); if (Math.random() < dt * 24) H.combat.burst(valley.mouth.x + (Math.random() - 0.5) * 130, valley.mouth.y - Math.random() * 50, ['#e6eef8', '#5a5070'], 3, 60); break; }
+      // one of the roots letting go, watched from where the camera has been taken (main.js)
+      const v = G.far; if (v?.root) { const u = v.t - 0.95; if (u > 0 && v.root.grow > 0) { if (v.root.grow === 1) { sfx('crash', 0.6); sfx('charge', 0.7); } const was = v.root.grow; v.root.grow = max(0, 1 - u / 2.1); H.combat.shake(was > 0.64 ? 3 : 1.5); if (was > 0.64 && v.root.grow <= 0.64) { sfx('crash', 1.5); sfx('boom', 1.3); H.combat.shake(12); H.combat.burst(valley.mouth.x, valley.mouth.y - 40, ['#e6eef8', '#5a5070', '#8478a0', '#ffffff'], 60, 170, 200, 1.4); } if (Math.random() < dt * 40) H.combat.burst(valley.mouth.x + (Math.random() - 0.5) * 140, valley.mouth.y - Math.random() * 60, ['#e6eef8', '#5a5070'], 2, 60); if (v.root.grow === 0) { sfx('land', 1.4); H.combat.burst(valley.mouth.x, valley.mouth.y + 8, ['#ffffff', '#c9d6e6'], 40, 110, 160, 1); } } }
     },
     drawables: () => flying.map((f) => ({ y: f.y, draw: (g, cx, cy, t) => drawGift(g, f, cx, cy, t) })),
     // names over the two lights in the cave (above the dark, so they can be read)
@@ -130,8 +134,11 @@ export function createPart2(H) {
       if (first) { p.rewarded[id] = true; if (id === 'clod') { p.maxHp += 40; p.hp += 40; } if (id === 'gawk') p.armor += 5; if (id === 'meathook') p.power = round(p.power * 1.1); }
       for (let i = 0; i < 3; i++) c.pickups.push({ kind: i < 2 ? 'potion' : 'gift', x: boss.x - 34 + i * 34, y: boss.y + 26, z: 20, vz: 110 + i * 20, t: 0 }); c.pickups.push({ kind: 'gift', x: boss.x, y: boss.y + 40, z: 20, vz: 130, t: 0 });
       for (let i = 0; i < 30; i++) { const a = (i / 30) * PI * 2; c.pickups.push({ x: boss.x + cos(a) * 46, y: boss.y + 12 + sin(a) * 20, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
-      if (again) return; const n = beaten();
-      setTimeout(() => { if (H.dialog.open) return; H.dialog.show([{ who: 'Santa', text: BOSS_INFO[id].outro }, ...(first ? [H.text(BOONS[id])] : []), n === 3 ? 'Far up the valley, wood groans, and splits. The last of the great roots lets go. There is nothing across the cave now.' : BOSS_INFO[id].after]); }, 900);
+      if (again) return; const n = beaten(), words = [{ who: 'Santa', text: BOSS_INFO[id].outro }, ...(first ? [H.text(BOONS[id])] : []), ...(n === 3 ? ['There is nothing across the mouth of the cave now.'] : [])];
+      // then a look at the tree, far away, where one of the roots has lost whoever was holding it
+      const root = valley.roots.find((r) => r.id === id); if (!root || G.place !== 'valley') { H.dialog.show(words); return; }
+      F().saw = true; map.reveal(SPOT.tree[0], SPOT.tree[1], 380);
+      setTimeout(() => { if (G.place === 'valley') G.far = { t: 0, T: 4.2, x: valley.mouth.x, y: valley.mouth.y - 60, root, done: () => { root.grow = 0; H.dialog.show(words); } }; else root.grow = 0; }, 1700);
     },
   };
   return M;

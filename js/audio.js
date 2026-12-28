@@ -231,15 +231,46 @@ SONGS.peter = {
     { wave: 'square', v: 0.03, seq: 'A5 . F#5 . D6 . A5 . B5 . F#5 . D6 . B5 . G5 . D5 . B5 . G5 . A5 . E5 . C#6 . A5 . A5 . F#5 . D6 . A5 . B5 . F#5 . D6 . B5 . G5 . B5 . A5 . E5 . F#5 . A5 . D6 . A5 .' },
   ],
 };
-// The valley (Part Two): C minor, wide and cold, with a slow bell a long way off
-SONGS.valley = {
-  bpm: 58, spb: 2,
-  voices: [
-    { wave: 'triangle', v: 0.13, seq: 'G4 - - - C5 - Eb5 - D5 - - - G4 - - - Ab4 - - - C5 - D5 - Bb4 - - - - - . . G4 - - - C5 - Eb5 - F5 - Eb5 - D5 - C5 - B4 - - - D5 - G4 - C5 - - - - - - -' },
-    { wave: 'sine', v: 0.2, seq: 'C2 - - - - - - - G2 - - - - - - - Ab2 - - - - - - - Eb2 - - - - - - - C2 - - - - - - - F2 - - - - - - - G2 - - - - - - - C2 - - - - - - -' },
-    { wave: 'sine', v: 0.06, seq: 'Eb6 . . . . . . . . . . . D6 . . . C6 . . . . . . . . . . . Bb5 . . . Eb6 . . . . . . . . . . . Ab5 . . . D6 . . . . . . . G5 . . . . . . .' },
-  ],
+/* Part Two has a sound of its own: no chiptune squares, but plucked strings, a drone, horns, skins and voices. */
+const FLOW = {
+  pluck(t, f, d, v, bus) { for (const [m, w, k] of [[1, 'sawtooth', 0.5], [2, 'triangle', 0.5], [1.004, 'triangle', 0.7]]) { const o = ac.createOscillator(), g = ac.createGain(), q = ac.createBiquadFilter(); o.type = w; o.frequency.value = f * m; q.type = 'lowpass'; q.frequency.setValueAtTime(Math.min(6000, f * 9), t); q.frequency.exponentialRampToValueAtTime(Math.max(180, f * 1.4), t + 0.35); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * k, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.75); o.connect(q); q.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.8); } },
+  drone(t, f, d, v, bus) { for (const m of [0.996, 1, 1.497]) { const o = ac.createOscillator(), g = ac.createGain(), q = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f * m; q.type = 'lowpass'; q.frequency.value = Math.max(220, f * 3.2); q.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.45, t + Math.min(0.5, d * 0.3)); g.gain.setValueAtTime(v * 0.45, t + d * 0.8); g.gain.linearRampToValueAtTime(0, t + d * 1.1); o.connect(q); q.connect(g); g.connect(bus); o.start(t); o.stop(t + d * 1.15); } },
+  horn(t, f, d, v, bus) { for (const m of [1, 1.003, 0.5]) { const o = ac.createOscillator(), g = ac.createGain(), q = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * m * 0.97, t); o.frequency.linearRampToValueAtTime(f * m, t + 0.06); q.type = 'lowpass'; q.frequency.setValueAtTime(f * 1.5, t); q.frequency.linearRampToValueAtTime(f * 5, t + Math.min(0.14, d * 0.5)); q.frequency.linearRampToValueAtTime(f * 2, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.42, t + 0.05); g.gain.setValueAtTime(v * 0.42, t + Math.max(0.05, d * 0.8)); g.gain.linearRampToValueAtTime(0, t + d * 1.02); o.connect(q); q.connect(g); g.connect(bus); o.start(t); o.stop(t + d * 1.1); } },
+  choir(t, f, d, v, bus) { for (const [m, k] of [[1, 1], [1.007, 0.8], [0.994, 0.8], [2, 0.18]]) { const o = ac.createOscillator(), g = ac.createGain(), l = ac.createOscillator(), a = ac.createGain(); o.type = 'triangle'; o.frequency.value = f * m; l.frequency.value = 4.6 + m; a.gain.value = f * 0.007; l.connect(a); a.connect(o.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * k * 0.36, t + Math.min(0.7, d * 0.4)); g.gain.setValueAtTime(v * k * 0.36, t + d * 0.75); g.gain.linearRampToValueAtTime(0, t + d * 1.15); o.connect(g); g.connect(bus); o.start(t); l.start(t); o.stop(t + d * 1.2); l.stop(t + d * 1.2); } },
+  chime(t, f, d, v, bus) { for (const [m, k, r] of [[1, 1, 2.2], [2.76, 0.4, 1.2], [5.4, 0.18, 0.5]]) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(v * k, t); g.gain.exponentialRampToValueAtTime(0.0005, t + r); o.connect(g); g.connect(bus); o.start(t); o.stop(t + r + 0.05); } },
 };
+const SKIN = (t, v, bus) => { tone(t, 118, 0.3, 'sine', v, bus, { slide: 0.42 }); noise(t, 0.07, v * 0.5, bus, { lp: 900 }); }, RATTLE = (t, v, bus) => noise(t, 0.05, v, bus, { hp: 4200 });
+// the same tune, n half-steps up
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], up = (q, n) => q.split(/\s+/).map((s) => { if (!/^[A-G]/.test(s)) return s; const m = midi(s) + n; return NAMES[m % 12] + (Math.floor(m / 12) - 1); }).join(' ');
+const bars = (list, f) => list.split(' ').map(f).join(' ');
+// The Landing: a fire, a few plucked strings, and something humming underneath (D dorian, in six)
+SONGS.landing = { bpm: 76, spb: 3, voices: [
+  { wave: 'pluck', v: 0.17, seq: 'D4 - F4 A4 - G4 F4 - E4 D4 - . C4 - E4 G4 - E4 D4 - - - . A3 D4 - F4 A4 - B4 C5 - A4 G4 - F4 E4 - F4 E4 - C4 D4 - - - - . F4 - A4 C5 - A4 G4 - E4 C4 - . D4 - F4 A4 - F4 E4 - - - . A3 D4 - F4 G4 - A4 F4 - D4 E4 - C4 D4 - C4 A3 - C4 D4 - - - - .' },
+  { wave: 'pluck', v: 0.09, seq: 'D3 . A3 . D3 . D3 . A3 . D3 . C3 . G3 . C3 . D3 . A3 . D3 .' }, { wave: 'drone', v: 0.07, seq: 'D2 - - - - - - - - - - - - - - - - - - - - - - -' }, { wave: 'skin', v: 0.13, seq: 'x . . . . . . . . x . .' }, { wave: 'chime', v: 0.03, seq: '. . . A6 . . . . . . . . . . . . . . . . . F6 . . . . . . . . . . . . . . D6 . . . . . . . . . . .' } ] };
+// The valley roads: an old dance in seven, that has gone on too long (A phrygian)
+SONGS.valley = { bpm: 126, spb: 2, voices: [
+  { wave: 'horn', v: 0.13, seq: 'E4 - - F4 - E4 - D4 - - C4 - D4 - E4 - - - - - - . . . A3 - C4 - F4 - - G4 - F4 - E4 - - D4 - C4 - D4 - - Bb3 - C4 - A3 - - - - - - A4 - - Bb4 - A4 - G4 - - F4 - G4 - A4 - - - C5 - Bb4 A4 - - G4 - F4 - E4 - - F4 - G4 - F4 - - E4 - D4 - E4 - - D4 - Bb3 - A3 - - - - . .' },
+  { wave: 'pluck', v: 0.12, seq: bars('A A A A F C Bb A A G F F C D E A', (r) => `${r}2 . ${r}3 ${r}2 . ${r}3 ${r}2`) }, { wave: 'pluck', v: 0.06, seq: 'A4 . E4 . F4 E4 . . C5 . E4 . D4 .' },
+  { wave: 'drone', v: 0.05, seq: 'A1 ' + '- '.repeat(27).trim() }, { wave: 'skin', v: 0.24, seq: 'x . . x . x . x . x x . x .' }, { wave: 'rattle', v: 0.035, seq: '. x x . x . x' } ] };
+// Under the tree: voices, a bell, and a very long breath
+SONGS.tree = { bpm: 50, spb: 2, voices: [
+  { wave: 'choir', v: 0.13, seq: 'A3 - - - - - - - Bb3 - - - - - - - A3 - - - - - - - F3 - - - - - - - G#3 - - - - - - - A3 - - - - - - -' }, { wave: 'choir', v: 0.09, seq: 'E4 - - - - - - - E4 - - - - - - - D#4 - - - - - - - C4 - - - - - - - D4 - - - - - - - E4 - - - - - - -' },
+  { wave: 'drone', v: 0.09, seq: 'A1 - - - - - - - - - - - - - - -' }, { wave: 'chime', v: 0.07, seq: '. . . . . . E6 . . . . . . . . . . . Bb5 . . . . . . . . . . . . . . . . . . . . . . . . . . . . .' }, { wave: 'skin', v: 0.15, seq: 'x . x . . . . . . . . . . . . .' } ] };
+// The brothers: a stamping round in twelve, and it gets faster (D, with the devil's fifth in it)
+{ const H1 = 'D4 - - F4 - - G#4 - - G4 - F4 D4 - - - - - C4 - - C#4 - - D4 - - F4 - - G#4 - - C5 - B4 A#4 - - G#4 - - G4 - - F4 - D#4', H2 = 'D5 - C5 G#4 - F4 G4 - - F4 - D4 F4 - G4 G#4 - A4 A#4 - - G#4 - - D5 - C5 G#4 - A#4 C5 - - D5 - F5 D#5 - - D5 - C5 G#4 - G4 F4 - D#4';
+  const B = bars('D D D A# D D G# C', (r) => `${r}2 ${r}2 ${r}3 ${r}2 ${r}2 ${r}3 ${r}2 ${r}2 ${r}3 G#2 . G2`), D1 = 'x . . x . x x . . x . .', D2 = 'x . x x . x x . x x x x';
+  SONGS.brothers = { bpm: 138, spb: 3, voices: [{ wave: 'horn', v: 0.15, seq: H1 + ' ' + H2 }, { wave: 'pluck', v: 0.13, seq: B }, { wave: 'skin', v: 0.34, seq: D1 }, { wave: 'rattle', v: 0.05, seq: '. x x . x x' }, { wave: 'drone', v: 0.05, seq: 'D2 ' + '- '.repeat(23).trim() }] };
+  SONGS.brothers2 = { bpm: 156, spb: 3, voices: [{ wave: 'horn', v: 0.15, seq: H2 + ' ' + H1 }, { wave: 'pluck', v: 0.14, seq: B }, { wave: 'choir', v: 0.1, seq: 'D4 - - - - - - - - - - - F4 - - - - - - - - - - - G#4 - - - - - - - - - - - G4 - - - - - - - - - - -' }, { wave: 'skin', v: 0.36, seq: D2 }, { wave: 'rattle', v: 0.06, seq: 'x x x' }] };
+  SONGS.brothers3 = { bpm: 176, spb: 3, voices: [{ wave: 'horn', v: 0.16, seq: up(H2 + ' ' + H1, 3) }, { wave: 'pluck', v: 0.15, seq: up(B, 3) }, { wave: 'pluck', v: 0.07, seq: up('D5 G#4 D5 F5 D5 G#4 C5 G#4 C5 D#5 C5 G#4', 3) }, { wave: 'choir', v: 0.13, seq: up('D4 - - - - - F4 - - - - - G#4 - - - - - B4 - - - - -', 3) }, { wave: 'skin', v: 0.4, seq: 'x . x x . x x x . x x x' }, { wave: 'rattle', v: 0.07, seq: 'x x x' }] }; }
+// Down in the dark: water, a heartbeat, and somebody humming two rooms away (C locrian)
+SONGS.deep = { bpm: 48, spb: 4, voices: [
+  { wave: 'drone', v: 0.11, seq: 'C2 ' + '- '.repeat(31) + 'C#2 ' + '- '.repeat(30) + '-' }, { wave: 'choir', v: 0.08, seq: '. . . . . . . . G3 - - - F#3 - - - D#3 - - - - - - - . . . . . . . . C4 - - - A#3 - - - F#3 - - - G3 - - - . . . . . . . . . . . . . . . .' }, { wave: 'skin', v: 0.2, seq: 'x . . x . . . . . . . . . . . .' },
+  { wave: 'chime', v: 0.035, seq: '. . . . . C7 . . . . . . . . G6 . . . . . . . . . . . F#6 . . . . . . . . . . . . D#7 . . . . . . . . . . . . . . . . . . . . . . . .' } ] };
+// The three below: five beats, never where you expect them
+{ const B = 'C2 C3 C2 D#2 C2 F#2 F2 C2 A#1 B1', M = 'C5 - - F#4 - G4 - - D#4 - F4 - - F#4 - C4 - - - - C5 - - D#5 - F#5 - - F5 - D#5 - C#5 - - C5 - - - -', N = 'G4 - C5 - D#5 - F#5 - F5 D#5 C#5 - C5 - A#4 - F#4 - G4 - G4 - C5 - D#5 - A5 - G#5 F#5 F5 - D#5 - C#5 - C5 - - -';
+  SONGS.dark = { bpm: 150, spb: 2, voices: [{ wave: 'choir', v: 0.2, seq: M }, { wave: 'pluck', v: 0.16, seq: B }, { wave: 'skin', v: 0.36, seq: 'x . . x . . x . x .' }, { wave: 'chime', v: 0.05, seq: 'C6 . . . . . . F#5 . . . . . D#6 . . . . . .' }, { wave: 'drone', v: 0.06, seq: 'C2 ' + '- '.repeat(18) + '-' }] };
+  SONGS.dark2 = { bpm: 172, spb: 2, voices: [{ wave: 'horn', v: 0.15, seq: N }, { wave: 'pluck', v: 0.16, seq: B }, { wave: 'choir', v: 0.13, seq: 'C4 - - - - - - - - - D#4 - - - - - - - - - F#4 - - - - - - - - - F4 - - - - - - - - -' }, { wave: 'skin', v: 0.38, seq: 'x . x x . x x . x x' }, { wave: 'rattle', v: 0.06, seq: '. x' }] };
+  SONGS.dark3 = { bpm: 196, spb: 2, voices: [{ wave: 'horn', v: 0.16, seq: up(N, 2) }, { wave: 'choir', v: 0.16, seq: up(M, 2) }, { wave: 'pluck', v: 0.17, seq: up(B, 2) }, { wave: 'chime', v: 0.06, seq: up('C6 . G5 . F#6 . D#6 . C6 .', 2) }, { wave: 'skin', v: 0.42, seq: 'x x . x x . x x x x' }, { wave: 'rattle', v: 0.08, seq: 'x x' }] }; }
 // The sleigh ride: eight reindeer at full gallop (G major, in a hurry)
 SONGS.sleigh = {
   bpm: 176, spb: 2,
@@ -273,9 +304,12 @@ function tick() {
       const s = v.steps[step % v.steps.length];
       if (!s || s === '.' || s === '-') continue;
       if (v.wave === 'noise') { noise(nextT, 0.04, v.v, songGain, { hp: 6000 }); continue; }
+      if (v.wave === 'skin') { SKIN(nextT, v.v, songGain); continue; }
+      if (v.wave === 'rattle') { RATTLE(nextT, v.v, songGain); continue; }
       if (v.wave === 'kick') { tone(nextT, 150, 0.12, 'sine', v.v, songGain, { slide: 0.3 }); continue; }
       let n = 1;
-      while (v.steps[(step + n) % v.steps.length] === '-' && n < 16) n++;
+      while (v.steps[(step + n) % v.steps.length] === '-' && n < (FLOW[v.wave] ? 32 : 16)) n++;
+      if (FLOW[v.wave]) { FLOW[v.wave](nextT, hz(midi(s)), dur * n, v.v, songGain); continue; }
       tone(nextT, hz(midi(s)), dur * n * 0.95, v.wave, v.v, songGain, { release: Math.min(0.12, dur * n * 0.4) });
     }
     nextT += dur;
