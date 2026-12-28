@@ -452,3 +452,15 @@ body.gaming #banner { top: calc(var(--gp) * 62); }
 #recallBtn { opacity: 0; pointer-events: none; transition: opacity 1.4s; } #recallBtn.on { opacity: 1; pointer-events: auto; transition: opacity 0.3s; }
 body.touch #recallBtn { bottom: 9%; font-size: clamp(9px, 1.5vw, 13px); } /* (under the hero, clear of the banner above and the round buttons on the right) */
 body.cine #recallBtn, body.intro #recallBtn { visibility: hidden; }
+
+/* a controller: the golden frame that moves through the menus */
+#padring { position: fixed; left: 0; top: 0; z-index: 60; display: none; pointer-events: none; border: 3px solid #ffd36b; box-shadow: 0 0 0 2px #120c14, 0 0 14px rgba(255,211,107,0.55); animation: padring 1.1s steps(3) infinite alternate; }
+#padring.on { display: block; } #padring.round { border-radius: 50%; } @keyframes padring { to { border-color: #fff6dc; } }
+#padnote { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); display: none; font-size: 8px; padding: 6px 10px; color: #cfe6f6; background: rgba(10,14,32,0.8); border: 2px solid rgba(191,224,238,0.6); pointer-events: none; white-space: nowrap; z-index: 20; } #padnote.on { display: block; }
+.pad-only { display: none; } body.pad .pad-only { display: block; } body.pad .key-only, body.pad .touch-only { display: none; }
+.bind-head { grid-column: 1 / -1; color: #e7c14a; line-height: 1.7; margin-bottom: 4px; } .bind-key.wide { grid-column: span 2; }
+body.pad #skillbar { right: calc(10px + var(--sr)); bottom: 10px; gap: 5px; } body.pad .slot .key { font-size: 7px; right: 0; bottom: 0; padding: 2px 1px 1px 2px; background: rgba(8,10,24,0.82); }
+@media (max-height: 460px) { body.pad .slot { width: 38px; height: 38px; font-size: 17px; } body.pad .slot.small { width: 34px; height: 34px; } body.pad #prompt { bottom: 62px; } body.pad #recallBtn { bottom: 98px; } body.pad #dialog { width: min(640px, 78vw); } }
+@media (orientation: portrait) and (pointer: coarse) { body.pad #rotate { display: flex; } }
+body.pad .pbtn:focus-visible { outline: none; } body.pad .card:focus { transform: none; }
+body.pad .slot .key.arrow { font: bold 11px/10px system-ui, sans-serif; }

@@ -273,5 +273,10 @@ Christmas Eve 2026 is the deadline for the family to play it.
   bickering is only ever bickering: nothing they say may give away how to fight her. `defeated.gryla` without `p2.home` means somebody left in
   the middle of the ending: it plays again when they come back to the den. Afterwards the tree is a stump, and she stands in the den in stone.
 - Part Two's bosses are `steady`: once a stun wears off they cannot be stunned again for five seconds (ice heroes used to hold them still).
+- Controllers (a Backbone on a phone, or any standard pad): `pad.js`. `Pad` reads the Gamepad API once a frame (`input.poll`), `settings.pads` says which
+  button does what (codes Pad0 to Pad15, Hold8 for a held one), and `createPadMenu` moves a golden frame through whatever screen `under()` in
+  main.js says is on top. A new screen has to be added to `under()`, and anything clickable in it must be a button, an input, `.shop-row` or
+  `.char-card`; things drawn on a canvas need `spots()` as in skymenu.js. Text that names a key goes through `shortKey`, which gives the
+  button's name when a controller is in use; test `input.touchMode` first, then `input.padOn`. `body.pad` is set while one is in use.
 - The view can be zoomed out a little (`ZOOMS` in main.js; - and =, the mouse wheel, or Options). VW and VH change with it, so never assume them.
 - Bosses marked `flat` in `enlist` have their final numbers written down as they are.

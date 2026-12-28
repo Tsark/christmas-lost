@@ -4,6 +4,8 @@
 let ac = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 const vol = { music: 0.5, sfx: 0.7 };
 
+// true while the browser is still holding the sound back (it wants a touch on the screen first)
+export const audioWaits = () => !!ac && ac.state !== 'running' && ac.state !== 'closed';
 export function initAudio() {
   if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;

@@ -1,4 +1,5 @@
 import { Input } from './input.js';
+import { createPadMenu } from './pad.js';
 import { buildSanta, buildElf, buildHudArt, buildCombatArt, whiteOf } from './chars.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
@@ -9,13 +10,13 @@ import { statsHtml, gearRows, rowsHtml } from './stats.js';
 import { makeSnowman } from './props.js';
 import { Combat, TYPES } from './combat.js';
 import { clamp } from './util.js';
-import { settings, ACTIONS, keyName, shortKey } from './settings.js';
+import { settings, ACTIONS, keyName, shortKey, padsFor, padName } from './settings.js';
 import { MapView, MapScreen } from './mapview.js';
 import { partyScale, MODE, corruption, lootBand, TIER_LEVEL, bossRage, LEVELS, DIALS, levelOf, setLevel } from './difficulty.js';
 import { buildBossArt } from './bossart.js';
 import { createBoss, BOSS_INFO } from './bosses.js';
 import { echo } from './shots.js';
-import { initAudio, sfx, music, setVolumes } from './audio.js';
+import { initAudio, audioWaits, sfx, music, setVolumes } from './audio.js';
 import { ITEMS, buildItemArt, START_INVENTORY } from './items.js';
 import { buildCave, Krampus } from './finale.js';
 import { Chat, drawBubble } from './chat.js';
@@ -86,7 +87,7 @@ function setZoom(z, tell = true) {
   z = clamp(z, 0, mostZoom()); if (z === Math.min(mostZoom(), settings.zoom)) return; const mx = game.cam.x + VW / 2, my = game.cam.y + VH / 2;
   settings.zoom = z; settings.save(); resize(); game.cam.x = mx - VW / 2; game.cam.y = my - VH / 2; showZoom(); if (tell) ui.banner(`View: ${ZOOM_NAMES[z]}`);
 }
-function showZoom() { const z = Math.min(mostZoom(), settings.zoom); $('zoomName').textContent = ZOOM_NAMES[z]; $('zoomInBtn').disabled = z <= 0; $('zoomOutBtn').disabled = z >= mostZoom(); $('zoomKeys').textContent = input.touchMode ? '' : `(${shortKey('zoomOut')} and ${shortKey('zoomIn')}, or the mouse wheel)`; }
+function showZoom() { const z = Math.min(mostZoom(), settings.zoom); $('zoomName').textContent = ZOOM_NAMES[z]; $('zoomInBtn').disabled = z <= 0; $('zoomOutBtn').disabled = z >= mostZoom(); $('zoomKeys').textContent = input.touchMode || input.padOn ? '' : `(${shortKey('zoomOut')} and ${shortKey('zoomIn')}, or the mouse wheel)`; }
 $('zoomInBtn').addEventListener('click', () => setZoom(settings.zoom - 1, false)); $('zoomOutBtn').addEventListener('click', () => setZoom(settings.zoom + 1, false));
 let wheelAt = 0, wheelSum = 0;
 canvas.addEventListener('wheel', (e) => { // (a trackpad sends a great many small steps: they are added up)
@@ -98,6 +99,7 @@ const input = new Input();
 const unlockAudio = () => { initAudio(); setVolumes(settings.music ?? 0.5, settings.sfx ?? 0.7); };
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
+addEventListener('pointerup', unlockAudio);
 document.body.classList.toggle('touch', input.touchMode);
 
 let art, world, player, combat, mapView, mp = null, p2 = null;
@@ -321,7 +323,7 @@ const menu = {
 const slotAct = (i) => 'a' + (i + 1);
 let subject = null; // { id, pl }: whose abilities are open on the PvP screen
 const sky = createSkyMenu({
-  player: () => (subject ? subject.pl : player), touch: () => input.touchMode, sfx, keyName: (i) => (input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))),
+  player: () => (subject ? subject.pl : player), touch: () => input.touchMode, pad: () => (input.padOn ? padName('Pad0') : ''), sfx, keyName: (i) => (input.touchMode ? `button ${i + 1}` : shortKey(slotAct(i))),
   swapWhy: () => (subject ? null : game.pvp?.locked('abilities') ? 'Not now: your choices are set until this is over.' : game.bossFight ? 'Not during a guardian fight: your choices are set until it is over.' : null),
   changed: () => { if (subject) { keepSubject(); return; } refreshSkillUi(); save(); }, close: () => (subject ? closeSubject() : menu.close()), confirm: (text, yes) => confirmBox(text, yes),
   heroSprite: () => { const p = subject ? subject.pl : player, h = p.char !== 'santa' && art.heroes[p.char]; return (h || art.suits[p.path || 'classic']).set.down[1]; },
@@ -359,7 +361,7 @@ function refreshSkillUi() {
   });
   const act = player.gs().active;
   for (const el of document.querySelectorAll('[data-slot="gear"], [data-act="gear"]')) el.title = act ? ACTIVES[act].name : 'Weapon ability';
-  for (const k of ['attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'dash', 'roll', 'potion', 'gift', 'gear']) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) el.textContent = shortKey(k); }
+  for (const k of ['attack', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'dash', 'roll', 'potion', 'gift', 'gear']) { const el = document.querySelector(`[data-slot="${k}"] .key`); if (el) { el.textContent = shortKey(k, true); el.classList.toggle('arrow', /[\u2190-\u2193]/.test(el.textContent)); } }
   $('menuBtn').classList.toggle('glow', player.level >= 2 && (player.points > 0 || !player.path));
 }
 
@@ -420,6 +422,7 @@ function finishIntro() {
     ]),
     input.touchMode
       ? 'Controls: drag on the left to move. Right-side buttons attack, roll, dash and use abilities. \u270B talks, i opens abilities, \u2630 pauses, and the map button shows where you have been.'
+      : input.padOn ? `Controls: left stick to move, right stick to aim. ${padsFor('attack').map((c) => padName(c)).join(' or ')} attacks, ${shortKey('roll')} rolls (or talks and picks up, beside something), ${shortKey('dash')} dashes. ${shortKey('menu')} opens your abilities. The two small buttons: ${shortKey('map')}, on the left, is the map, and ${shortKey('pause')}, on the right, the menu. Every button is listed there, under Options.`
       : `Controls: ${shortKey('up')}${shortKey('left')}${shortKey('down')}${shortKey('right')} to move, click or ${shortKey('attack')} to attack, ${shortKey('roll')} to roll, ${shortKey('dash')} to dash, ${shortKey('act')} to interact, ${shortKey('map')} for the map, ${shortKey('menu')} for abilities, ${shortKey('chat')} to chat, Esc for the menu.`,
   ]), 700);
 }
@@ -796,31 +799,35 @@ for (const id of ['volMusic', 'volSfx']) {
 }
 function closeOptions() { input.capture = null; showOverlay('options', false); if (game.state === 'play') refreshSkillUi(); }
 function renderBinds() {
-  const list = $('bindList');
+  const list = $('bindList'), top = list.closest('.panel').scrollTop;
   list.innerHTML = '';
-  for (const [a, label] of ACTIONS) {
-    const l = document.createElement('div');
-    l.textContent = label;
-    list.appendChild(l);
-    for (const slot of [0, 1]) {
-      const b = document.createElement('button');
-      b.className = 'bind-key';
-      b.textContent = keyName(settings.binds[a][slot]);
-      b.addEventListener('click', () => {
-        for (const o of list.querySelectorAll('.wait')) o.classList.remove('wait');
-        b.classList.add('wait'); b.textContent = 'Press a key';
-        input.capture = (code) => {
-          if (code === 'Escape' && a !== 'pause') { renderBinds(); return; }
-          if (code === 'Backspace' || code === 'Delete') { settings.binds[a][slot] = null; settings.save(); }
-          else settings.bind(a, slot, code);
-          renderBinds();
-        };
-      });
-      list.appendChild(b);
-    }
-  }
+  const row = (label) => { const l = document.createElement('div'); l.textContent = label; list.appendChild(l); };
+  // one box for a key or a button: click it, then press the new one
+  const cell = (code, set, pad) => {
+    const b = document.createElement('button');
+    b.className = 'bind-key';
+    b.textContent = keyName(code);
+    b.addEventListener('click', () => {
+      if (list.querySelector('.wait')) renderBinds.wait?.();
+      b.classList.add('wait'); b.textContent = pad ? 'Press a button' : 'Press a key'; renderBinds.wait = () => { b.classList.remove('wait'); b.textContent = keyName(code); };
+      input.capture = (c) => {
+        const isPad = c.startsWith('Pad') || c.startsWith('Hold');
+        if (c === 'Backspace' || c === 'Delete') set(null); else if (isPad === !!pad && c !== 'Pad9') set(c);
+        renderBinds();
+      };
+    });
+    list.appendChild(b);
+  };
+  const keys = () => { for (const [a, label] of ACTIONS) { row(label); for (const slot of [0, 1]) cell(settings.binds[a][slot], (c) => { if (c === 'Escape' && a !== 'pause') return; if (c) settings.bind(a, slot, c); else { settings.binds[a][slot] = null; settings.save(); } }); } };
+  const head = (t) => { const h = document.createElement('div'); h.className = 'bind-head'; h.textContent = t; list.appendChild(h); };
+  if (!input.padOn) { keys(); list.closest('.panel').scrollTop = top; return; }
+  head(`Controller: the left stick moves, the right stick aims, and ${padName('Pad9')} (the small button on the right) opens the menu.`);
+  row('Names of the buttons'); { const b = document.createElement('button'); b.className = 'bind-key wide'; b.textContent = [0, 1, 2, 3].map((n) => padName('Pad' + n)).join(' '); b.addEventListener('click', () => { settings.padNames = (settings.padNames || settings.padKind) === 'ps' ? 'abc' : 'ps'; settings.save(); renderBinds(); input.onMode(); }); list.appendChild(b); }
+  for (const [a, label] of ACTIONS) if (settings.pads[a]) { row(PAD_LABELS[a] || label); for (const slot of [0, 1]) cell(settings.pads[a][slot], (c) => settings.bindPad(a, slot, c), true); }
+  list.closest('.panel').scrollTop = top;
 }
-$('bindReset').addEventListener('click', () => { settings.reset(); renderBinds(); });
+const PAD_LABELS = { attack: 'Attack', act: 'Interact / talk (beside something)' };
+$('bindReset').addEventListener('click', () => { settings.reset(); renderBinds(); if (player) refreshSkillUi(); });
 $('optClose').addEventListener('click', () => closeOptions());
 
 function openMap() {
@@ -829,7 +836,7 @@ function openMap() {
   if (indoors()) { ui.banner(game.place === 'hall' ? 'You know your way around in here' : 'There is no map of this room'); return; }
   if (game.pvp && !lobbyMap()) return;
   $('mapName').textContent = game.pvp ? world.name : 'Map';
-  $('mapHint').textContent = input.touchMode ? 'Pinch to zoom, drag to move' : `Scroll to zoom, drag to move. ${shortKey('map')} closes`;
+  $('mapHint').textContent = input.touchMode ? 'Pinch to zoom, drag to move' : input.padOn ? `${padName('Pad6')} and ${padName('Pad7')} zoom, ${padName('Pad3')} finds you, ${padName('Pad5')} next page, ${padName('Pad1')} closes` : `Scroll to zoom, drag to move. ${shortKey('map')} closes`;
   $('mapNote').textContent = game.pvp ? 'Stand on a sigil to play.' : 'Only places you have explored are shown.';
   closeHeld = false; showOverlay('map', true);
   mapScreen.open(game.pvp ? lobbyMap() : storyMap(), player); drawMap();
@@ -867,7 +874,7 @@ let invSel = 'potion';
 function openInventory() {
   if (game.state !== 'play') return;
   if (game.pvp?.locked('gear')) { ui.banner(game.pvp.play ? 'Not in the middle of this' : 'Gear is set until the match is over'); return; }
-  $('invHint').textContent = input.touchMode ? '' : `Press ${shortKey('inv')} to close`;
+  $('invHint').textContent = input.touchMode ? '' : input.padOn ? `${padName('Pad4')} and ${padName('Pad5')}: other pages. ${padName('Pad1')} closes` : `Press ${shortKey('inv')} to close`;
   renderInventory();
   showOverlay('inv', true);
 }
@@ -1772,6 +1779,8 @@ function update(dt) {
 
   if (combat.stopT > 0) { combat.stopT -= dt; dt *= 0.12; } // a heavy blow lands
   if (menu.open && game.multiplayer && player.hp < menu.hp0 - 1) menu.close(); // hurt while choosing: back to the fight
+  // a controller aims with its right stick: how far it is pushed is how far away
+  if (input.padOn && !input.padMenu && input.pad.R.m > 0.15 && !m) { const R = input.pad.R, a = Math.atan2(R.y, R.x), d = 40 + R.m * 130; input.aimAt = { x: player.x + Math.cos(a) * d, y: player.y - 14 + Math.sin(a) * d }; }
   updateView(dt); turnTorch(dt);
   const busy = dialog.open || !!(game.far && game.far.t) || game.finale?.stage === 'credits' || !!game.scene;
   const talking = dialog.open; // the press that closes a message must not open it again
@@ -1878,6 +1887,7 @@ function update(dt) {
   if (!dialog.open && !player.dead && !pvp?.inMatch()) for (const it of world.interact) if (Math.hypot(it.x - player.x, it.y - player.y) < it.r && !(it.present && game.flags.presents?.[it.present]) && !it.gone?.()) { near = it; break; }
   const fighting = combat.enemies.some((e) => isFighting(e) && Math.hypot(e.x - player.x, e.y - player.y) < 260);
   ui.prompt(near ? (fighting && near.rest ? (input.touchMode ? 'Tap \u270B to set your respawn here' : `[${shortKey('act')}] Set respawn here`) : input.touchMode ? `Tap \u270B to ${near.label[0].toLowerCase() + near.label.slice(1)}` : `[${shortKey('act')}] ${near.label}`) : '');
+  input.actBusy = !!near && !fighting;
   if (near && !dialog.open && !talking && !cine && input.pressed('act')) {
     if (pvp && pvp.act(near)) { /* a sigil, or somebody to talk to */ }
     else if (!pvp && p2.act(near)) { /* a light in the floor, a present to pack, the sleigh */ }
@@ -1994,7 +2004,7 @@ function sceneText(text, y, size, color, alpha) {
 function drawScene() {
   const s = game.scene, t = s.t;
   if (s.kind === 'end2') { // and this time it is
-    ctx.fillStyle = `rgba(4,6,16,${Math.min(1, t / 2)})`; ctx.fillRect(0, 0, VW, VH); drawSnow(); sceneText('Christmas Lost', VH * 0.3, 16, '#f0c94e', t - 1.5); sceneText('Merry Christmas', VH * 0.45, 8, '#ffffff', t - 3.5); sceneText('The End', VH * 0.58, 8, '#bcd0ec', t - 4.6); sceneText(input.touchMode ? 'Tap to go on' : 'Press Enter to go on', VH * 0.82, 8, '#7f8fa8', t > 5.5 ? 0.5 + 0.5 * Math.sin(t * 3) : 0); return;
+    ctx.fillStyle = `rgba(4,6,16,${Math.min(1, t / 2)})`; ctx.fillRect(0, 0, VW, VH); drawSnow(); sceneText('Christmas Lost', VH * 0.3, 16, '#f0c94e', t - 1.5); sceneText('Merry Christmas', VH * 0.45, 8, '#ffffff', t - 3.5); sceneText('The End', VH * 0.58, 8, '#bcd0ec', t - 4.6); sceneText(input.touchMode ? 'Tap to go on' : input.padOn ? `Press ${padName('Pad0')} to go on` : 'Press Enter to go on', VH * 0.82, 8, '#7f8fa8', t > 5.5 ? 0.5 + 0.5 * Math.sin(t * 3) : 0); return;
   }
   if (s.kind === 'end') {
     ctx.fillStyle = `rgba(4,6,16,${Math.min(1, t / 2)})`; ctx.fillRect(0, 0, VW, VH);
@@ -2174,11 +2184,54 @@ function frame(now) {
   // on a slow phone, spells throw fewer sparks (everything else about them stays)
   if (combat && combat.fx.list.length > 3) { slowF += (dt - slowF) * 0.06; combat.fx.quality = slowF > 0.03 ? 0.35 : slowF > 0.022 ? 0.65 : 1; }
   // whatever goes wrong in one frame, there is always a next one
-  try { runFrame(dt); } catch (e) { reportOnce(e); }
+  try { padFrame(dt); runFrame(dt); } catch (e) { reportOnce(e); }
   present();
   input.endFrame();
   requestAnimationFrame(frame);
 }
+// A controller: in a menu it moves the golden frame, everywhere else its buttons are the hero's
+const under = () => { // the screen on top, or null in the middle of the game
+  if ($('fshelp').classList.contains('on')) return $('fshelp');
+  if (game.state === 'intro' || cine || game.scene || chat.open) return null;
+  for (const k of ['confirm', 'options', 'diff']) if (overlays[k]) return $(overlayEl[k]);
+  if (sky.on) return $('tree');
+  if (menu.open) return $('choice');
+  for (const k of ['roster', 'charsel', 'pvp', 'mp', 'shop', 'map', 'inv', 'pause']) if (overlays[k]) return $(overlayEl[k]);
+  return game.state === 'title' ? $('menu') : null;
+};
+// the shoulder buttons turn the page: shop shelves, or map, inventory and abilities
+function padPage(d) {
+  if (overlays.shop) { const t = [...document.querySelectorAll('[data-shop]')].filter((b) => !b.hidden); t[(t.findIndex((b) => b.dataset.shop === shopTab) + d + t.length) % t.length].click(); return; }
+  if (sky.on && subject) { sky.tabTo(1 - sky.tab); return; }
+  if (!sky.on && !overlays.map && !overlays.inv) return; if (sky.on && sky.view !== 'all') return;
+  const pages = [['map', () => { openMap(); return overlays.map; }, () => showOverlay('map', false)], ['inv', () => { openInventory(); return overlays.inv; }, () => showOverlay('inv', false)], ['sky0', () => { if (player.level < 2 || !player.path) return false; if (!menu.open) menu.show(); if (sky.on) sky.tabTo(0); return sky.on; }, () => menu.close()], ['sky1', () => { if (player.level < 2 || !player.path) return false; if (!menu.open) menu.show(); if (sky.on) sky.tabTo(1); return sky.on; }, () => menu.close()]];
+  const at = overlays.map ? 0 : overlays.inv ? 1 : 2 + sky.tab; if (at > 1 && at + d > 1 && at + d < 4) { sky.tabTo(at - 2 + d); return; }
+  pages[at][2](); for (let k = 1; k <= 4; k++) if (pages[(at + d * k + 8) % 4][1]()) return;
+}
+const padMenu = createPadMenu(input, {
+  layer: under, page: padPage, view: (r) => (r === $('tree') ? `${sky.view}${sky.tab}${sky.pick ? 'p' : ''}` : r === $('shopov') ? shopTab : ''), spots: (r) => (r === $('tree') ? sky.spots() : []),
+  back: () => { if ($('fshelp').classList.contains('on')) $('fsClose').click(); else input.taps.add('back'); },
+  map(r, dt, pad, hit) {
+    if (r !== $('mapov')) return false; const D = pad.down, dx = (D.has('Pad15') ? 1 : 0) - (D.has('Pad14') ? 1 : 0), dy = (D.has('Pad13') ? 1 : 0) - (D.has('Pad12') ? 1 : 0), x = pad.L.x + pad.R.x + dx, y = pad.L.y + pad.R.y + dy;
+    if (x || y) mapScreen.pan(x * 540 * dt, y * 540 * dt); if (D.has('Pad7')) mapScreen.zoomBy(1 + 1.8 * dt); if (D.has('Pad6')) mapScreen.zoomBy(1 / (1 + 1.8 * dt)); if (hit(3)) $('mapMe').click(); if (hit(8)) showOverlay('map', false);
+    return true;
+  },
+});
+let wasPad = '';
+function padFrame(dt) {
+  const catching = !!input.capture, just = input.poll(); if (!input.padOn) { if (wasPad) { padMenu.hide(); wasPad = ''; } input.padMenu = false; return; }
+  // (the press that wakes the controller only shows where the frame is)
+  const woke = !wasPad; wasPad = 'on'; if (just.length) unlockAudio(); input.padMenu = catching || padMenu.update(dt, woke ? [] : just, input.pad, woke);
+  $('padnote').classList.toggle('on', audioWaits());
+}
+input.pad.holds = (c) => c === 'Pad8' && !input.capture && canRecall() && !game.far && !under();
+// the names of the buttons are all over the screen: when the player picks up or puts down a controller, they change
+input.onMode = () => {
+  hudCache = ''; $('recallBtn').classList.remove('on'); $('padnote').classList.remove('on'); $('skipIntro').textContent = input.padOn ? `${padName('Pad9')}: Skip >>` : 'Skip >>'; $('nextIntro').textContent = input.padOn ? `${padName('Pad0')}: Next >` : 'Next >';
+  if (player) refreshSkillUi(); showZoom(); if (sky.on) sky.refresh(); if (overlays.options) renderBinds();
+};
+// pulled out in the middle of things: wait for the player
+input.onLost = () => { if (game.state === 'play' && !cine && !dialog.open && !under() && !game.multiplayer && !game.pvp && !player.dead) pauseMenu.open(); };
 const reported = new Set();
 function reportOnce(e) { const k = String(e && e.stack || e).slice(0, 200); if (!reported.has(k) && reported.size < 20) { reported.add(k); console.error('game:', e); } }
 function runFrame(dt) {
@@ -2220,7 +2273,7 @@ try {
 // a phone that dims and sleeps drops out of the game: ask it to stay awake while friends are connected
 let awake = null;
 setInterval(async () => {
-  const want = !!(game.pvp || (mp && mp.net.active)) && !document.hidden;
+  const want = !!(game.pvp || (mp && mp.net.active) || (input.padOn && game.state !== 'title')) && !document.hidden; // (nobody touches the screen with a controller in hand)
   if (want && !awake && navigator.wakeLock) { try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { /* not allowed: fine */ } }
   else if (!want && awake) { awake.release().catch(() => {}); awake = null; }
 }, 4000);

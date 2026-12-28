@@ -211,7 +211,8 @@
         <h2>Options</h2>
         <div class="vol-row"><label for="volMusic">Music</label><input id="volMusic" type="range" min="0" max="1" step="0.05"><label for="volSfx">Sound effects</label><input id="volSfx" type="range" min="0" max="1" step="0.05"></div>
         <div class="zoom-row"><span>View</span><button id="zoomInBtn" class="pbtn ghost" aria-label="See less">&#8722;</button><span id="zoomName"></span><button id="zoomOutBtn" class="pbtn ghost" aria-label="See more">+</button><span class="sub2" id="zoomKeys"></span></div>
-        <p class="sub2">Keybinds: click a key, then press the new key. Esc cancels, Backspace clears.</p>
+        <p class="sub2 key-only">Keybinds: click a key, then press the new key. Esc cancels, Backspace clears.</p>
+        <p class="sub2 pad-only">Choose a box, then press the button you want there.</p>
         <p class="sub2 touch-only">Touch controls on phones use the on-screen buttons and can't be remapped.</p>
         <div id="bindList" class="bind-list"></div>
         <div class="row-btns">
@@ -274,6 +275,7 @@
         <div class="col-btns"><button id="fsClose" class="pbtn">Got it</button></div>
       </div>
     </div>
+    <div id="padnote">Tap the screen once to hear the sound</div>
     <div id="loading">Building the winter forest...</div>
   </div>
   <script type="module" src="js/main.js"></script>
