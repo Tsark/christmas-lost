@@ -82,7 +82,8 @@ Christmas Eve 2026 is the deadline for the family to play it.
   the workshop, the valley's story: `createPart2`), `valley.js` (`buildHall`, `buildValley`, both made with `land()`), `valleyart.js`,
   `yule.js` + `yuleart.js` (the three valley bosses, enlisted into bosses.js with `enlist`), `mobs2.js` (nine creatures), `gifts.js`
   (wrapped weapons to throw), `cine2.js` (`FatherScene`, `SleighScene`). The cave under the tree: `deep.js` (`buildDeep`), `deepart.js`,
-  `deepboss.js` + `deepbossart.js` (its three bosses), `mobs3.js`. `trade.js`: swapping things with a friend at Tinsel's counter.
+  `deepboss.js` + `deepbossart.js` (its three bosses), `mobs3.js`. The end: `room.js` (`buildRoom`, `buildDen`), `gryla.js` + `grylaart.js`,
+  `cine3.js` (`DecoyScene`, `RescueScene`, `HomeScene`). `trade.js`: swapping things with a friend at Tinsel's counter.
 
 ## The story (the owner's own; keep to it)
 - Santa dozes instead of reading the last letters ("I'll get to them tomorrow"). At midnight on Christmas
@@ -109,8 +110,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   Doorway-Sniffer, Door-Slammer and Candle-Stealer in the cave (in order). Then a child's bedroom, a boy of ice as the bait, and
   Grýla: three heads, Peter in her sack. Santa flies him home to his father in time for Christmas Eve dinner, and gets ready to
   fly out. The other seven sons are hinted at three times (thirteen coat hooks; a line of hers; footprints in the globe).
-  Stage 1 (up to the cave mouth) is built. Stage 2: the cave (always visible but dark, fully lit only by the flashlight) and its
-  three bosses. Stage 3: the bedroom, Grýla, the ending. It must feel like Part One: fight along roads to bosses, then a main boss.
+  All three stages are built (to the cave mouth; the cave; the bedroom, Grýla and the way home). The evening sun turns her to stone in
+  the middle of an argument; Peter still has his little sister and his mother, who only ever appear at the table. The cave is always
+  visible but dark, fully lit only by the flashlight. It must feel like Part One: fight along roads to bosses, then a main boss.
   Folklore is free to use, but nothing may be taken from the 1932 Icelandic poem.
 - Theme: children don't ask for more things, they ask for more of us; adults mistake love for gifts, and
   the father learns that what he already gave his son was enough.
@@ -250,10 +252,10 @@ Christmas Eve 2026 is the deadline for the family to play it.
   dummies and the bots, not by people.
 
 ## Part Two: how it hangs together
-- `game.place` says where the story is: '' the forest, 'cave', 'hall', 'valley', 'deep' (the cave under the tree). `moveTo` in main.js is the only way between them. A party
+- `game.place` says where the story is: '' the forest, 'cave', 'hall', 'valley', 'deep' (the cave under the tree), 'room' (the child's room), 'den' (Grýla's kitchen). `moveTo` in main.js is the only way between them. A party
   is always in one place: the host chooses, `mp.go(what)` tells the rest, `p2.go(what)` does it. `net.js` PREFIX went to v8 for this.
 - Once Krampus has been beaten, entering the cave starts nothing: `cave.choice` lights two sigils (continue, or fight him again).
-- `game.flags.p2` holds the progress ({ father, pack, flown, saw, mouth, under }) and is only ever added to, so co-op can merge it. Saves also
+- `game.flags.p2` holds the progress ({ father, pack, flown, saw, mouth, under, decoy, home }) and is only ever added to, so co-op can merge it. Saves also
   carry `place`, `cp2` (the last spot in the valley), `seen2` (its map), and `cp3`, `seen3` for the cave. `VALLEY_VER`: raise it when the valley's roads
   move, and old saves start again at the Landing with a clean map. Valley bosses use `flags.defeated` like all the others.
 - The valley is laid out like the forest: the Landing in the middle, three loops that leave it and come back, and one road north to the tree.
@@ -267,4 +269,9 @@ Christmas Eve 2026 is the deadline for the family to play it.
   (`xpMul`: valley 1.5, cave 2), so it takes a few more fights each level, never fewer.
 - The backpack holds 24, and up to five expansions of 8. A full backpack leaves things on the ground (`combat.bagFull`). In a party a dropped
   thing is one thing: the host says who gets it (`M.takeItem`), as it does for trades (the "desk" in trade.js).
+- Grýla has four phases (`cuts` in Boss: the health at which each one after the first begins). Her heads take turns (`lead`), and their
+  bickering is only ever bickering: nothing they say may give away how to fight her. `defeated.gryla` without `p2.home` means somebody left in
+  the middle of the ending: it plays again when they come back to the den. Afterwards the tree is a stump, and she stands in the den in stone.
+- Part Two's bosses are `steady`: once a stun wears off they cannot be stunned again for five seconds (ice heroes used to hold them still).
+- The view can be zoomed out a little (`ZOOMS` in main.js; - and =, the mouse wheel, or Options). VW and VH change with it, so never assume them.
 - Bosses marked `flat` in `enlist` have their final numbers written down as they are.

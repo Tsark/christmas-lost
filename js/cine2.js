@@ -144,7 +144,7 @@ function team(g, art, P, at, o = {}) {
   const [sx, sy, sa] = at2(gap * 4 + 34 * z), lead = [], F = at * (o.gallop ?? 15);
   for (let k = 0; k < 4; k++) lead.push(at2(k * gap)); let pr = [sx + Math.cos(sa) * 38 * z, sy + Math.sin(sa) * 38 * z - 8 * z]; for (const k of [3, 2, 1, 0]) { const q = lead[k]; line(g, pr[0], pr[1], q[0], q[1] - 4 * z, 1, '#e0b04a'); pr = [q[0], q[1] - 4 * z]; }
   for (let k = 3; k >= 0; k--) { const [x, y, a] = lead[k]; deer(g, x + 5 * z, y - 7 * z, F + k * 1.3 + 1, a, k * 2 + 1, z * 0.92, o.antlers); deer(g, x, y, F + k * 1.3, a, k * 2, z, o.antlers); }
-  g.save(); g.translate(sx, sy); g.rotate(sa); g.scale(z, z); const j = o.rattle ? Math.sin(at * 23) * 1.2 : 0; g.drawImage(V.sleigh.img, -48, -50 + j); const st = art.suits.classic.set.right[0]; g.drawImage(st, 0, 0, st.width, 24, -6, -62 + j * 0.6, st.width, 24); line(g, 8, -44, 34, -44, 1, '#3a2416'); g.restore(); return [sx, sy, sa];
+  g.save(); g.translate(sx, sy); g.rotate(sa); g.scale(z, z); const j = o.rattle ? Math.sin(at * 23) * 1.2 : 0; g.drawImage(V.sleigh.img, -48, -50 + j); const st = art.suits.classic.set.right[0]; if (!o.empty) { g.drawImage(st, 0, 0, st.width, 24, -6, -62 + j * 0.6, st.width, 24); line(g, 8, -44, 34, -44, 1, '#3a2416'); } g.restore(); return [sx, sy, sa];
 }
 const sky = (g, tones) => { const n = tones.length - 1; for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x += 2) { const v = (y / RH) * n, i = Math.floor(v), d = v - i > ((x / 2 + y) % 2 ? 0.64 : 0.36) ? 1 : 0; px(g, x, y, 2, 1, tones[Math.min(n, i + d)]); } };
 const skies = {}; const skyOf = (k, tones) => { if (!skies[k]) { const c = canvas(); sky(c.getContext('2d'), tones); skies[k] = c; } return skies[k]; };
@@ -220,3 +220,5 @@ export class SleighScene extends Scene {
     this.floor(g, at); const k = ease(s / 0.5), sink = 15 * k, b = this.off.getContext('2d'); b.clearRect(0, 0, RW, RH); team(b, this.art, (d) => [262 - d, 184 + sink], at, { gallop: 0 }); g.drawImage(this.off, 0, 0, RW, 190, 0, 0, RW, 190); for (let x = 40; x < 330; x += 2) px(g, x, 187 - Math.max(0, Math.sin((x - 40) / 92)) * 5 - vnoise(x * 0.12, 2, 3) * 4, 2, 9, '#a9bbdc'); for (let i = 0; i < 70; i++) { const t = s * 1.1 - hash2(i, 6) * 0.2, a = -0.3 - hash2(i, 3) * 2.5, v = 50 + hash2(i, 4) * 90; if (t > 0 && t < 1.7) px(g, 50 + hash2(i, 5) * 270 + Math.cos(a) * v * t, 186 + Math.sin(a) * v * t + 90 * t * t, 2, 2, '#e6eef8'); } flakes(g, at, 60, 0, 16); grade(g, 0.12);
   }
 }
+
+export { team, skyOf, stars, flakes, peak };

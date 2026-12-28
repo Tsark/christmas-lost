@@ -1,20 +1,23 @@
 // Part Two: getting from the ice cave to the valley, and what happens there. main.js owns the loop, the hero and the save;
 // this file owns the choice in the cave, the packing of the sleigh, the valley's story and the presents that bite.
-//   game.place      '' the forest, 'cave', 'hall' (the workshop), 'valley' or 'deep' (the cave under the tree). A party is always all in one place
+//   game.place      '' the forest, 'cave', 'hall' (the workshop), 'valley', 'deep' (the cave under the tree), 'room' (the child's room) or 'den' (the kitchen). A party is always all in one place
 //   game.flags.p2   { father, pack: {w0..w3, t0..t3}, flown, saw, ... }: only ever added to, so co-op can share it
 import { sfx } from './audio.js';
 import { FatherScene, SleighScene, deer } from './cine2.js';
 import { buildHall, buildValley, addPresents, HALL, SPOT, VALLEY_BOSSES } from './valley.js';
 import { buildDeep, DEEP, DEEP_BOSSES } from './deep.js';
+import { buildRoom, buildDen } from './room.js';
+import { DecoyScene, RescueScene, HomeScene } from './cine3.js';
 import { valleyArt } from './valleyart.js';
 import { MapView } from './mapview.js';
 import { BOSS_INFO } from './bosses.js';
 import { flying, flyGifts, drawGift, GIFT_FULL } from './gifts.js';
 import './yule.js';
 import './deepboss.js';
+import './gryla.js';
 
 const { hypot, round, sin, cos, min, max, floor, PI } = Math;
-export const P2_BOSSES = [...VALLEY_BOSSES, ...DEEP_BOSSES];
+export const P2_BOSSES = [...VALLEY_BOSSES, ...DEEP_BOSSES, 'gryla'];
 
 // ---- the words (also listed in the game script PDF) ----
 export const PACK_TEXT = {
@@ -34,12 +37,13 @@ export const SAW_TEXT = ['Past the end of the road, where the two peaks lean tog
 export const MOUTH_TEXT = { shut: ['Under the tree there is a cave, just as the glass showed it. Roots as thick as barrels lie across the way in, wound tight, like fingers over a mouth.', 'They are not growing there. They are being held.', 'From somewhere behind them, a long way down, comes a sound like humming.'], left: ['Nothing will move them from this side.'], open: ['The last of the roots has let go. The dark goes down, and down, and the air that comes up out of it is warm.', { who: 'Santa', text: "Peter? ...Hold on. I'm coming." }] };
 export const DEEP_TEXT = ['It goes down a long way. The roots make a sort of stair of it, and then there are no more roots. It smells of wet wool and onions.', { who: 'Santa', text: 'My wife said I would be glad of this.' }, 'It is an ordinary flashlight, with a dent in it. It has been to every house in the world, and never once been switched on.'];
 export const DEEP_OPEN = { sniffer: ['Somewhere ahead a bolt slides back.'], slammer: ['A door opens. Quietly, this time.'], candle: ['{N} has the light back. Past the last door there is another one, small and yellow, a long way off.'] };
-export const DOOR_END = ['(This is as far as the test copy goes. What is behind the door comes next.)'];
-export const BOONS = { clod: '{N} stands a little taller: +40 max health.', gawk: 'Nothing gets past {N} so easily now: +5 armor.', meathook: '{N} swings a little harder: +10% damage.', sniffer: '{N} breathes easier than before: +60 max health.', slammer: '{N} would be hard to move now: +8 armor.', candle: 'Something in {N} burns brighter: +12% damage.' };
+export const DOOR_OPEN = ['The handle is low. It turns. It was never locked.', 'The door swings open, and makes no noise at all.'];
+export const HOME_TEXT = ['The valley is very quiet now. Somebody has knocked the snow off a place beside the fire, and gone away again.'];
+export const BOONS = { clod: '{N} stands a little taller: +40 max health.', gawk: 'Nothing gets past {N} so easily now: +5 armor.', meathook: '{N} swings a little harder: +10% damage.', sniffer: '{N} breathes easier than before: +60 max health.', slammer: '{N} would be hard to move now: +8 armor.', candle: 'Something in {N} burns brighter: +12% damage.', gryla: '{N} has carried worse than this, and further: +80 max health, +10% damage.' };
 
 export function createPart2(H) {
   // H: { game, player(), combat, art(), ui, dialog, play(scene, done), save(), mp(), move(place, at, dir), text(s), touch(), key(action), doorSpot(), overworld(), drawPresent, rematch(), leaveCave(), confirm(text, yes), reward(id, boss) , bag(q) }
-  const G = H.game; let hall = null, valley = null, map = null, V = null, deep = null, deepMap = null; let hold = null; const tune = { now: null, want: null, at: 0 };
+  const G = H.game; let hall = null, valley = null, map = null, V = null, deep = null, deepMap = null, small = null, kitchen = null; let hold = null; const tune = { now: null, want: null, at: 0 };
   const F = () => (G.flags.p2 = G.flags.p2 || {}), pack = () => (F().pack = F().pack || {}), beaten = () => VALLEY_BOSSES.filter((id) => G.flags.defeated?.[id]).length;
   const count = (c) => [0, 1, 2, 3].filter((k) => pack()[c + k]).length, packed = () => count('w') === 4 && count('t') === 4;
   const guest = () => !!H.mp()?.isGuest();
@@ -69,7 +73,7 @@ export function createPart2(H) {
     valley = buildValley(H.art().land);
     // (the team, resting by the fire)
     [[-34, -34], [36, -40], [-66, 6], [74, 2], [-120, -14], [-150, -34], [-6, -62], [104, 8]].forEach(([dx, dy], i) => { const x = valley.hub.x + dx, y = valley.hub.y + dy; valley.props.push({ x, y, ox: 30, oy: 40, w: 60, h: 44, custom: true, draw: (g, ox, oy, t) => { g.save(); g.translate(round(x - ox), round(y - oy)); g.fillStyle = 'rgba(20,30,70,0.32)'; g.fillRect(-13, -2, 26, 4); if (dx > 0) g.scale(-1, 1); deer(g, 0, -14, sin(t * (0.9 + (i % 3) * 0.2) + i) * 0.5, 0, i, 1.2); g.restore(); } }); });
-    addPresents(valley, H.drawPresent); map = new MapView(valley); if (G.seen2) map.load(G.seen2); for (const r of valley.roots) r.grow = G.flags.defeated?.[r.id] ? 0 : 1; map.reveal(SPOT.camp[0], SPOT.camp[1], 340); return valley;
+    addPresents(valley, H.drawPresent); map = new MapView(valley); if (G.seen2) map.load(G.seen2); for (const r of valley.roots) r.grow = G.flags.defeated?.[r.id] ? 0 : 1; map.reveal(SPOT.camp[0], SPOT.camp[1], 340); if (F().home) valley.fell(); return valley;
   }
 
   /* ------------------------------------------------------- the cave under the tree */
@@ -79,16 +83,26 @@ export function createPart2(H) {
     for (const id of DEEP_BOSSES) deep.setGate(id, !!G.flags.defeated?.[id]); deepMap.reveal(DEEP.coats[0], DEEP.coats[1], 300); return deep;
   }
 
+  /* ------------------------------------------------- the small room, and next door */
+  function buildR() { small = buildRoom(H.art().land); return small; }
+  function buildK() { // (once it is over she is still there, in the middle of a sentence)
+    kitchen = buildDen(H.art().land); const { cx, cy } = kitchen, y = cy - 214; kitchen.props.push({ x: cx - 4, y, ox: 120, oy: 220, w: 240, h: 230, custom: true, draw: (g, ox, oy) => { if (!G.flags.defeated?.gryla || G.bossFight) return; const A = H.art().boss.gryla.stone, X = round(cx - ox), Y = round(y - oy); g.drawImage(A.body, X - 88, Y - 131); [[-58, -140], [0, -160], [56, -136]].forEach(([dx, dy], k) => { g.fillStyle = '#6a6874'; for (let i = 0; i < 9; i++) g.fillRect(round(X + dx * (0.5 + i / 18) - 5), round(Y - 104 + ((dy + 118) * i) / 9 - 4), 10, 8); g.drawImage(A.heads[k], X + dx - 34, Y + dy - 40); }); } }); kitchen.props.sort((a, b) => a.y - b.y); return kitchen;
+  }
+  // how it ends. (Told again from here if somebody leaves in the middle of it)
+  function ending() { if (ending.on) return; ending.on = true; H.gather(); H.play(new RescueScene(H.combat.art), () => H.play(new HomeScene(H.combat.art), () => { ending.on = false; F().home = true; if (valley) valley.fell(); const p = H.player(); p.dead = false; p.hp = p.maxHp; H.save(); H.end('end2'); })); }
+
   const M = {
-    hall: () => hall || buildH(), valley: () => valley || buildV(), deep: () => deep || buildD(), get map() { if (G.place === 'deep') { M.deep(); return deepMap; } M.valley(); return map; }, seen: (w) => (w === 'deep' ? (deepMap ? deepMap.serialize() : G.seen3) : map ? map.serialize() : G.seen2), beaten, isBoss: (id) => P2_BOSSES.includes(id), flown: () => !!F().flown,
-    here: () => G.place === 'hall' || G.place === 'valley' || G.place === 'deep',
+    hall: () => hall || buildH(), valley: () => valley || buildV(), deep: () => deep || buildD(), room: () => small || buildR(), den: () => kitchen || buildK(), get map() { if (G.place === 'deep') { M.deep(); return deepMap; } M.valley(); return map; }, seen: (w) => (w === 'deep' ? (deepMap ? deepMap.serialize() : G.seen3) : map ? map.serialize() : G.seen2), beaten, isBoss: (id) => P2_BOSSES.includes(id), flown: () => !!F().flown,
+    here: () => ['hall', 'valley', 'deep', 'room', 'den'].includes(G.place),
     objective() {
       if (G.place === 'hall') return packed() ? 'Climb aboard the sleigh' : `Pack the sack (${count('w')}/4) and harness the team (${count('t') * 2}/8)`;
+      if (F().home) return 'Merry Christmas';
+      if (G.place === 'room') return F().decoy ? 'Get Peter back' : 'Find Peter'; if (G.place === 'den') return 'Get Peter back';
       if (G.place === 'deep') return down() < 3 ? `Go deeper (${down()}/3)` : 'Find the small door';
       const n = beaten(); return !F().saw && !n ? 'Find the tree' : n < 3 ? `Break the hold on the roots (${n}/3)` : 'Go in under the tree';
     },
     song() { // (a new tune only starts once somebody has been in a place for a few seconds)
-      if (G.place === 'hall') return 'overworld'; if (G.place === 'deep') return 'deep'; if (G.place !== 'valley') return null;
+      if (G.place === 'hall') return 'overworld'; if (G.place === 'room') return F().decoy ? 'deep' : 'cradle'; if (G.place === 'deep' || G.place === 'den') return 'deep'; if (G.place !== 'valley') return null;
       const p = H.player(), d = (q) => hypot(p.x - q[0], p.y - q[1]), want = d(SPOT.camp) < 430 ? 'landing' : d(SPOT.tree) < 620 ? 'tree' : 'valley';
       if (want !== tune.want) { tune.want = want; tune.at = G.playT || 0; } if (!tune.now || (G.playT || 0) - tune.at > 2.5) tune.now = tune.want; return tune.now;
     },
@@ -101,12 +115,16 @@ export function createPart2(H) {
       if (what === 'fight') return H.rematch(); if (what === 'out') return H.leaveCave();
       if (what === 'father') return H.play(new FatherScene(H.combat.art), () => { F().father = true; M.enter('hall'); H.save(); });
       if (what === 'sleigh') return H.play(new SleighScene(H.combat.art), () => { F().flown = true; M.enter('valley', true); H.save(); });
+      if (what === 'decoy') return H.play(new DecoyScene(H.combat.art), () => { F().decoy = true; M.enter('den'); H.save(); });
+      if (what === 'shut') { M.deep(); G.cp3 = { x: DEEP.door[0], y: DEEP.door[1] - 60 }; M.enter('deep'); H.player().dir = 'down'; H.save(); return; }
       if (what === 'up') { M.valley(); H.move('valley', { x: SPOT.tree[0], y: SPOT.tree[1] + 60 }, 'down'); H.save(); return; }
       if (what === 'back') { H.move('', H.doorSpot(), 'down'); H.ui.banner('Back at the ice cave'); H.save(); return; }
       M.enter(what); H.save();
     },
     enter(where, first) {
       if (where === 'hall') { const w = M.hall(); place(0, true); H.move('hall', w.start, 'up'); if (!count('w') && !count('t')) setTimeout(() => { if (G.place === 'hall' && !H.dialog.open) H.dialog.show(HALL_TEXT); }, 700); return; }
+      if (where === 'room') { const w = M.room(); w.st.broken = !!F().decoy; H.move('room', G.fromDen ? { x: w.cx + 104, y: w.cy - 70 } : w.start, G.fromDen ? 'down' : 'up'); G.fromDen = false; return; }
+      if (where === 'den') { const w = M.den(); H.move('den', w.start, 'up'); if (G.flags.defeated?.gryla && !F().home) setTimeout(() => { if (G.place === 'den' && !G.bossFight) ending(); }, 900); return; }
       if (where === 'deep') {
         const w = M.deep(), new1 = !F().under; F().under = true; for (const id of DEEP_BOSSES) w.setGate(id, !!G.flags.defeated?.[id]); H.move('deep', G.cp3 || w.start, G.cp3 ? 'down' : 'up');
         if (new1) setTimeout(() => { if (G.place === 'deep' && !H.dialog.open) { sfx('pop', 0.8); H.dialog.show(DEEP_TEXT); } }, 900); return;
@@ -123,9 +141,15 @@ export function createPart2(H) {
       if (it.fly) { if (guest()) H.dialog.show(['The reindeer look past you, for the host of this world.']); else H.confirm('Fly back to the ice cave? You can come back here from the light in the cave whenever you like.', () => M.ask('back')); return true; }
       if (it.mouth) { const n = beaten(), go = () => M.ask('deep', 'The dark waits for the host of this world to go first.'); F().saw = true; if (n < 3) { H.dialog.show(F().mouth ? MOUTH_TEXT.left : MOUTH_TEXT.shut); F().mouth = true; H.save(); return true; } if (F().under) go(); else H.dialog.show(MOUTH_TEXT.open, go); return true; }
       if (it.up) { if (guest()) H.dialog.show(['It is up to the host of this world when to climb out.']); else H.confirm('Climb back up to the valley? The way down will still be here.', () => M.ask('up')); return true; }
-      if (it.child) { H.dialog.show([...it.text, ...DOOR_END]); return true; }
+      if (it.child) { const go = () => M.ask('room', 'The host of this world has to be the one to open it.'); if (F().decoy) go(); else H.dialog.show(it.text, () => { if (guest()) go(); else H.dialog.show(DOOR_OPEN, go); }); return true; }
+      if (it.boy) { M.ask('decoy', 'The host of this world is the one to go to him.'); return true; }
+      if (it.den) { M.ask('den', 'The host of this world has to go first.'); return true; }
+      if (it.room) { if (guest()) H.dialog.show(['The host of this world has to go first.']); else { G.fromDen = true; M.ask('room'); } return true; }
+      if (it.out3) { M.ask('shut', 'The host of this world has to go first.'); return true; }
       return false;
     },
+    // after the end card: the valley, and nobody in it who needs anything
+    afterEnd() { G.cp2 = null; M.enter('valley'); H.player().invuln = 2; H.save(); setTimeout(() => { if (G.place === 'valley' && !H.dialog.open) H.dialog.show(HOME_TEXT); }, 1200); },
     // a rest at any fire of the valley fills the sack again
     rested() { const p = H.player(); if (G.place !== 'hall' && M.here() && (p.inv.gift || 0) < GIFT_FULL) { p.inv.gift = GIFT_FULL; return true; } return false; },
 
@@ -157,9 +181,10 @@ export function createPart2(H) {
     /* --------------------------------------------------------- one of them falls */
     fell(id, boss, again) {
       const p = H.player(), c = H.combat; p.rewarded = p.rewarded || {}; const first = !p.rewarded[id];
-      if (first) { p.rewarded[id] = true; if (id === 'clod') { p.maxHp += 40; p.hp += 40; } if (id === 'gawk') p.armor += 5; if (id === 'meathook') p.power = round(p.power * 1.1); if (id === 'sniffer') { p.maxHp += 60; p.hp += 60; } if (id === 'slammer') p.armor += 8; if (id === 'candle') p.power = round(p.power * 1.12); }
+      if (first) { p.rewarded[id] = true; if (id === 'clod') { p.maxHp += 40; p.hp += 40; } if (id === 'gawk') p.armor += 5; if (id === 'meathook') p.power = round(p.power * 1.1); if (id === 'sniffer') { p.maxHp += 60; p.hp += 60; } if (id === 'slammer') p.armor += 8; if (id === 'candle') p.power = round(p.power * 1.12); if (id === 'gryla') { p.maxHp += 80; p.hp += 80; p.power = round(p.power * 1.1); } }
       for (let i = 0; i < 3; i++) c.pickups.push({ kind: i < 2 ? 'potion' : 'gift', x: boss.x - 34 + i * 34, y: boss.y + 26, z: 20, vz: 110 + i * 20, t: 0 }); c.pickups.push({ kind: 'gift', x: boss.x, y: boss.y + 40, z: 20, vz: 130, t: 0 });
       for (let i = 0; i < 30; i++) { const a = (i / 30) * PI * 2; c.pickups.push({ x: boss.x + cos(a) * 46, y: boss.y + 12 + sin(a) * 20, z: 14, vz: 70 + (i % 4) * 25, t: 0 }); }
+      if (id === 'gryla') { if (!again || !F().home) { p.invuln = 8; setTimeout(ending, 2600); } return; }
       if (again) return;
       if (DEEP_BOSSES.includes(id)) { // then a look at the door he was minding
         const say = [{ who: 'Santa', text: BOSS_INFO[id].outro }, ...(first ? [H.text(BOONS[id])] : [])], g = deep?.gates.find((q) => q.id === id); if (!g || G.place !== 'deep') { H.dialog.show(say); return; }

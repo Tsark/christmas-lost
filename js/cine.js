@@ -492,15 +492,15 @@ const MAN = { h: 46, shirt: '#8a6a50', shirtD: '#6a4e3a', legs: '#3a3a46', hair:
 // arms and legs are pairs of [upper, lower] angles; lean tips the body
 function body(g, x, y, P, o) {
   const k = P.h / 46, L = (n) => n * k, d = o.dir || 1, A = (a) => (d > 0 ? a : Math.PI - a), hipX = x, hipY = y - L(o.hip ?? 19), sx = hipX + d * L(o.lean || 0), sy = hipY - L(15);
-  const limb = (ax, ay, a, l1, l2, w, c, end, ec) => { const kx = ax + Math.cos(A(a[0])) * L(l1), ky = ay + Math.sin(A(a[0])) * L(l1), fx = kx + Math.cos(A(a[1])) * L(l2), fy = ky + Math.sin(A(a[1])) * L(l2); line(g, ax, ay, kx, ky, w, c); line(g, kx, ky, fx, fy, w, end === 'arm' ? P.skin : c); if (ec) px(g, fx - (d > 0 ? 1 : 2), fy - 1, 4, 2, ec); return [fx, fy]; };
-  const w = Math.max(2, Math.round(L(4))), out = {};
+  const limb = (ax, ay, a, l1, l2, w, c, end, ec) => { const kx = ax + Math.cos(A(a[0])) * L(l1), ky = ay + Math.sin(A(a[0])) * L(l1), fx = kx + Math.cos(A(a[1])) * L(l2), fy = ky + Math.sin(A(a[1])) * L(l2); line(g, ax, ay, kx, ky, w, c); line(g, kx, ky, fx, fy, w, end === 'arm' ? P.skin : c); if (ec) px(g, fx - (d > 0 ? 1 : 2) * Math.max(1, Math.round(k)), fy - Math.max(1, Math.round(k)), 4 * Math.max(1, Math.round(k)), 2 * Math.max(1, Math.round(k)), ec); return [fx, fy]; };
+  const w = Math.max(2, Math.round(L(4))), out = {}, big = Math.max(1, Math.round(k)); // (big: drawn close up, so the small things grow too)
   if (o.arms) out.far = limb(sx, sy + L(2), o.arms[1], 9, 9, w, P.shirtD, 'arm');
   if (o.legs) { limb(hipX, hipY, o.legs[1], 10, 10, w + 1, '#2c2c38', 'leg', '#2a2018'); }
   poly(g, [[hipX - L(5), hipY + 1], [hipX + L(5), hipY + 1], [sx + L(6), sy], [sx - L(6), sy]], P.shirt); line(g, hipX - d * L(4), hipY, sx - d * L(4), sy + 1, Math.max(1, Math.round(L(2))), P.shirtD);
   if (o.legs) limb(hipX, hipY, o.legs[0], 10, 10, w + 1, P.legs, 'leg', '#2a2018');
   const hx = sx + d * L(1 + (o.nod || 0)), hy = sy - L(6), r = Math.max(3, Math.round(L(5.4)));
   disc(g, hx, hy, r, P.skin); for (let q = -r; q <= 0; q++) { const ww = Math.round(Math.sqrt(r * r - q * q)); px(g, hx - ww, hy + q, q < -r * 0.45 ? ww * 2 + 1 : Math.round(ww * (d > 0 ? 0.9 : 0.4)) + (d > 0 ? 0 : 1), 1, P.hair); if (d < 0 && q >= -r * 0.45) px(g, hx + ww * 0.2, hy + q, Math.round(ww * 0.8) + 1, 1, P.hair); }
-  px(g, hx + d * Math.round(r * 0.55), hy + 1, 1, 1, '#2a1a1a');
+  px(g, hx + d * Math.round(r * 0.55), hy + 1, big, big, '#2a1a1a');
   if (o.arms) out.near = limb(sx, sy + L(2), o.arms[0], 9, 9, w, P.shirt, 'arm');
   out.head = [hx, hy]; out.sh = [sx, sy]; return out;
 }
@@ -703,4 +703,4 @@ export class EndingScene extends Scene {
 }
 
 // what the scenes of Part Two (cine2.js) are drawn with
-export { Scene, canvas, px, glow, lit, poly, spike, facets, kit, caveBack, shaft, grade, front, floorShadow, CR, ST };
+export { Scene, canvas, px, glow, lit, poly, spike, facets, kit, caveBack, shaft, grade, front, floorShadow, CR, ST, body, MAN, BOY };

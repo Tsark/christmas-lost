@@ -159,7 +159,7 @@ class Boss extends Unit {
   constructor(o) {
     super(o);
     this.rage = o.rage || bossRage(0); this.party = o.party || {};
-    this.boss = true; this.songs = o.songs || ['boss', 'boss2', 'boss3']; this.phase = 1; this.transT = 0; this.props = [];
+    this.boss = true; this.steady = !!o.steady; this.songs = o.songs || ['boss', 'boss2', 'boss3']; this.phase = 1; this.cuts = [0.66, 0.33]; this.transT = 0; this.props = [];
     this.T = { name: o.name, r: o.r || 16, big: true, xp: o.xp };
     this.xpValue = o.xp;
   }
@@ -226,15 +226,16 @@ class Boss extends Unit {
     this.age += dt;
     this.vulnerable = Math.max(0, this.vulnerable - dt);
     const f = this.hp / this.maxHp;
-    if (this.phase === 1 && f <= 0.66) {
-      this.phase = 2; this.transT = 1.4; this.state = 'move';
+    // (cuts: the health at which each phase after the first begins. The last of them is the great transformation)
+    if (this.phase < this.cuts.length && f <= this.cuts[this.phase - 1]) {
+      this.phase++; this.transT = 1.4; this.state = 'move';
       sfx('roar'); sfx('phase');
       c.shake(8);
       c.ring(this.x, this.originY(), 90, '#ffffff', '#ff5a3a');
-      if (this.onPhase2) this.onPhase2(c);
-    } else if (this.phase === 2 && f <= 0.33) {
+      if (this.phase === 2) { if (this.onPhase2) this.onPhase2(c); } else if (this.onPhase) this.onPhase(c);
+    } else if (this.phase === this.cuts.length && f <= this.cuts[this.phase - 1]) {
       // the final transformation: rise, gather power (untouchable), then explode into phase 3
-      this.phase = 3; this.transT = this.trans3 = 4.6; this.pending3 = true; this.state = 'move'; this.vulnerable = 0;
+      this.phase++; this.transT = this.trans3 = 4.6; this.pending3 = true; this.state = 'move'; this.vulnerable = 0;
       sfx('roar'); sfx('charge', 1.5);
       c.groundFx = c.groundFx.filter((g) => g.t > 1e8);
       this.clearShots(c);
@@ -2018,7 +2019,7 @@ export function createBoss(id, zone, art, world, keys, level, party) {
   const hp = Math.round((b.flat ? b.hp : b.hp * (1 + 0.33 * kk) * rage.hp) * party.bossHp);
   const dmg = Math.round((b.flat ? b.dmg : b.dmg * (1 + 0.15 * kk) * rage.dmg) * party.bossDmg);
   const arena = { x: zone.x, y: zone.y, r: zone.r * 0.9 };
-  return new CLASSES[id]({ songs: b.songs,
+  return new CLASSES[id]({ songs: b.songs, steady: b.flat,
     id, x: zone.x, y: zone.y - 30, hp, dmg, xp: b.xp ?? (b.secret ? 300 : 150) + 30 * keys, art, world, arena, color3: b.color, rage, party, family: b.secret ? 'coal' : id,
     minionScale: party.minion ? party.minion.hp : 1 + 0.15 * (level - 1) + 0.3 * keys,
   });

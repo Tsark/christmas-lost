@@ -272,6 +272,21 @@ SONGS.deep = { bpm: 48, spb: 4, voices: [
   SONGS.dark = { bpm: 150, spb: 2, voices: [{ wave: 'choir', v: 0.2, seq: M }, { wave: 'pluck', v: 0.16, seq: B }, { wave: 'skin', v: 0.36, seq: 'x . . x . . x . x .' }, { wave: 'chime', v: 0.05, seq: 'C6 . . . . . . F#5 . . . . . D#6 . . . . . .' }, { wave: 'drone', v: 0.06, seq: 'C2 ' + '- '.repeat(18) + '-' }] };
   SONGS.dark2 = { bpm: 172, spb: 2, voices: [{ wave: 'horn', v: 0.15, seq: N }, { wave: 'pluck', v: 0.16, seq: B }, { wave: 'choir', v: 0.13, seq: 'C4 - - - - - - - - - D#4 - - - - - - - - - F#4 - - - - - - - - - F4 - - - - - - - - -' }, { wave: 'skin', v: 0.38, seq: 'x . x x . x x . x x' }, { wave: 'rattle', v: 0.06, seq: '. x' }] };
   SONGS.dark3 = { bpm: 196, spb: 2, voices: [{ wave: 'horn', v: 0.16, seq: up(N, 2) }, { wave: 'choir', v: 0.16, seq: up(M, 2) }, { wave: 'pluck', v: 0.17, seq: up(B, 2) }, { wave: 'chime', v: 0.06, seq: up('C6 . G5 . F#6 . D#6 . C6 .', 2) }, { wave: 'skin', v: 0.42, seq: 'x x . x x . x x x x' }, { wave: 'rattle', v: 0.08, seq: 'x x' }] }; }
+// The small room: a music box that somebody has wound, and one tooth of it is bent (in three)
+SONGS.cradle = { bpm: 84, spb: 2, voices: [
+  { wave: 'chime', v: 0.1, seq: 'E5 - C5 - G4 - E5 - F5 - D5 - D5 - B4 - G4 - D5 - Eb5 - C5 - C5 - A4 - F4 - C5 - D5 - B4 - B4 - G4 - E4 - C#5 - - - - -' },
+  { wave: 'chime', v: 0.05, seq: 'C4 . . G4 . . D4 . . G4 . . A3 . . E4 . . G3 . . . . .' }, { wave: 'choir', v: 0.035, seq: 'C4 - - - - - - - - - - - - - - - - - - - - - - - A3 - - - - - - - - - - - Bb3 - - - - - - - - - - -' } ] };
+// Their mother: a cradle song with all her weight on the first beat, and it does not get any quieter (C minor, in six)
+{ const L1 = 'C4 - - Eb4 - - G4 - - F4 - Eb4 D4 - - F4 - - Ab4 - - G4 - F4 Eb4 - - G4 - - C5 - - B4 - Ab4 G4 - - F#4 - G4 - - - - - -', L2 = 'C5 - Eb5 - D5 C5 G4 - - Ab4 - G4 F4 - Ab4 - C5 B4 D5 - - C5 - - Eb5 - D5 - C5 B4 C5 - Ab4 - F4 - G4 - F#4 - G4 - C5 - G4 Eb4 D4 -', L3 = 'G5 - F5 Eb5 - D5 C5 - Eb5 D5 - B4 C5 - G4 Ab4 - F4 G4 - B4 D5 - F5 Eb5 - C5 G4 - C5 Ab4 - F5 Eb5 D5 C5 B4 - G4 F#4 - G4 C5 - - C5 - B4';
+  const B = bars('C C D D C Ab G G', (r) => `${r}2 . ${r}3 ${r}2 ${r}3 .`), B2 = bars('C C Ab Ab F F G G', (r) => `${r}2 ${r}2 ${r}3 ${r}2 ${r}3 ${r}2`), CH = 'C4 - - - - - - - - - - - D4 - - - - - - - - - - - Eb4 - - - - - - - - - - - B3 - - - - - - - - - - -';
+  SONGS.mother = { bpm: 128, spb: 3, voices: [{ wave: 'horn', v: 0.16, seq: L1 }, { wave: 'pluck', v: 0.14, seq: B }, { wave: 'skin', v: 0.42, seq: 'x . . x . x' }, { wave: 'choir', v: 0.1, seq: CH }, { wave: 'chime', v: 0.03, seq: 'G5 . . . . . Eb5 . . . . . D5 . . . . . B4 . . . . .' }] };
+  SONGS.mother2 = { bpm: 144, spb: 3, voices: [{ wave: 'horn', v: 0.16, seq: L2 }, { wave: 'pluck', v: 0.15, seq: B2 }, { wave: 'skin', v: 0.42, seq: 'x . x x . x' }, { wave: 'rattle', v: 0.06, seq: '. x x' }, { wave: 'choir', v: 0.12, seq: CH }] };
+  SONGS.mother3 = { bpm: 158, spb: 3, voices: [{ wave: 'horn', v: 0.16, seq: L2 + ' ' + L3 }, { wave: 'choir', v: 0.12, seq: L1 }, { wave: 'pluck', v: 0.16, seq: B2 }, { wave: 'skin', v: 0.44, seq: 'x . x x x .' }, { wave: 'rattle', v: 0.07, seq: 'x . x' }, { wave: 'drone', v: 0.05, seq: 'C2 ' + '- '.repeat(23).trim() }] };
+  SONGS.mother4 = { bpm: 178, spb: 3, voices: [{ wave: 'horn', v: 0.17, seq: up(L3, 1) }, { wave: 'choir', v: 0.17, seq: up(L2, 1) }, { wave: 'pluck', v: 0.17, seq: up(B2, 1) }, { wave: 'chime', v: 0.05, seq: up('C6 . G5 Eb6 . C6 B5 . F5 D6 . B5', 1) }, { wave: 'skin', v: 0.46, seq: 'x x . x . x x . x x x x' }, { wave: 'rattle', v: 0.08, seq: 'x x x' }] }; }
+// Home: the same three notes as Peter's letter would have if you hummed it walking up to the door (G major, slow)
+SONGS.home = { bpm: 76, spb: 2, voices: [
+  { wave: 'chime', v: 0.09, seq: 'D5 - G5 - B5 - A5 - G5 - - - E5 - G5 - - - D5 - - - - - C5 - E5 - G5 - F#5 - E5 - - - D5 - E5 - - - D5 - - - . .' },
+  { wave: 'pluck', v: 0.09, seq: 'G3 . D4 . B3 . D4 . E3 . B3 . C3 . G3 . G3 . D4 . B3 . . . C3 . G3 . E3 . G3 . D3 . A3 . F#3 . A3 . G3 . D4 . B3 . . .' }, { wave: 'choir', v: 0.05, seq: 'G3 - - - - - - - - - - - E3 - - - - - G3 - - - - - C4 - - - - - - - - - - - A3 - - - - - B3 - - - - -' } ] };
 // The sleigh ride: eight reindeer at full gallop (G major, in a hurry)
 SONGS.sleigh = {
   bpm: 176, spb: 2,

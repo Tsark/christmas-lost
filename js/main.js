@@ -107,7 +107,7 @@ const game = {
   flags: {}, checkpoint: null, deadT: 0, paused: false,
   // multiplayer groundwork: party size drives difficulty; menus don't pause the world in multiplayer
   multiplayer: false, partySize: 1,
-  place: '', // where the story is: '' the forest, 'cave', 'hall' (the workshop), 'valley', 'deep' (the cave under the tree) (part2.js)
+  place: '', // where the story is: '' the forest, 'cave', 'hall' (the workshop), 'valley', 'deep' (the cave under the tree), 'room', 'den' (part2.js)
   pvp: null, // while in the lobby or an arena (pvp.js)
 };
 
@@ -147,7 +147,7 @@ function init() {
   trade = createTrade({ mp: () => mp, player: () => player, bagMax, icon: (id) => gearIcon(id), describe: (id) => describeGear(GEAR[id], 'bag'), changed: () => { if (overlays.shop && shopTab === 'trade') renderShop(); }, save: () => save(), say: (t) => { chat.add(t, 'sys'); if (!(overlays.shop && shopTab === 'trade')) ui.banner(t.length > 60 ? t.split('. ')[0] + '.' : t); }, open: () => overlays.shop && shopTab === 'trade' });
   p2 = createPart2({
     game, combat, ui, dialog, player: () => player, art: () => art, play: playCine, save: () => save(), mp: () => mp, move: moveTo, text: heroText, touch: () => input.touchMode, key: shortKey, doorSpot: () => doorSpot,
-    drawPresent, rematch: () => rematch(), leaveCave: () => leaveCave(), confirm: (text, yes) => confirmBox(text, yes),
+    drawPresent, rematch: () => rematch(), leaveCave: () => leaveCave(), confirm: (text, yes) => confirmBox(text, yes), gather: () => gather(), end: (kind) => setScene(kind),
   });
   game.cam.x = world.hub.x - VW / 2; game.cam.y = world.hub.y - VH / 2;
   window.__game = { get p2() { return p2; }, moveTo, goPlace, get map() { return { view: mapView, screen: mapScreen }; }, get mp() { return mp; }, game, player, get world() { return world; }, get intro() { return intro; }, get weather() { return weather; }, step: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n; i++) { update(dt); } render(); input.endFrame(); }, art, combat, dialog, refreshSkillUi: () => refreshSkillUi(), onDoor: (it) => onDoor(it), enterCave: () => enterCave(), get cine() { return cine; }, stepCine: (dt = 1 / 60, n = 1) => { for (let i = 0; i < n && cine; i++) stepCine(dt); input.endFrame(); }, startGame: (c, h) => startGame(c, h), get pvp() { return game.pvp; }, input };
@@ -646,7 +646,7 @@ function showOverlay(name, on) {
 function saveHere() {
   if (game.pvp) { save(); return; }
   if (game.inCave) game.checkpoint = { ...doorSpot };
-  else if (game.place === 'hall') { /* (the workshop is always entered by its door) */ }
+  else if (indoors()) { /* (the workshop is always entered by its door) */ }
   else if (game.state === 'play' && !player.dead) game.checkpoint = { x: Math.round(player.x), y: Math.round(player.y) };
   save();
 }
@@ -826,7 +826,7 @@ $('optClose').addEventListener('click', () => closeOptions());
 function openMap() {
   if (game.state !== 'play' && game.state !== 'dead') return;
   if (game.inCave) { ui.banner("The map can't see inside the cave"); return; }
-  if (game.place === 'hall') { ui.banner('You know your way around in here'); return; }
+  if (indoors()) { ui.banner(game.place === 'hall' ? 'You know your way around in here' : 'There is no map of this room'); return; }
   if (game.pvp && !lobbyMap()) return;
   $('mapName').textContent = game.pvp ? world.name : 'Map';
   $('mapHint').textContent = input.touchMode ? 'Pinch to zoom, drag to move' : `Scroll to zoom, drag to move. ${shortKey('map')} closes`;
@@ -838,6 +838,8 @@ function openMap() {
 let closeHeld = false;
 $('mapClose').addEventListener('pointerdown', () => { closeHeld = true; });
 $('mapClose').addEventListener('click', (e) => { if (closeHeld || !e.detail) showOverlay('map', false); });
+// a single room: no map, no weather, nothing to discover
+const indoors = () => game.place === 'hall' || game.place === 'room' || game.place === 'den';
 const storyMap = () => (game.place === 'valley' || game.place === 'deep' ? p2.map : mapView);
 const mapScreen = new MapScreen($('mapc'));
 $('mapIn').addEventListener('click', () => mapScreen.zoomBy(1.6)); $('mapOut').addEventListener('click', () => mapScreen.zoomBy(1 / 1.6)); $('mapMe').addEventListener('click', () => { mapScreen.zoom = Math.max(mapScreen.zoom, Math.min(mapScreen.most, 4)); mapScreen.find(player); });
@@ -1137,7 +1139,7 @@ function onKill(e) {
   });
   killPerks(e);
   if (e.boss) { onBossDefeated(e); return; }
-  if ((game.place === 'valley' || game.place === 'deep') && !e.minion && Math.random() < (e.T.big ? 0.28 : 0.06)) combat.pickups.push({ kind: 'gift', x: e.x, y: e.y + 4, z: 14, vz: 90, t: 0 });
+  if ((game.place === 'valley' || game.place === 'deep' || game.place === 'den') && !e.minion && Math.random() < (e.T.big ? 0.28 : 0.06)) combat.pickups.push({ kind: 'gift', x: e.x, y: e.y + 4, z: 14, vz: 90, t: 0 });
   if (first) {
     game.flags.firstDone = true;
     save();
@@ -1211,12 +1213,12 @@ function moveTo(place, at, dir = 'down') {
   if (game.place === 'valley') game.cp2 = game.checkpoint; if (game.place === 'deep') game.cp3 = game.checkpoint;
   if (!game.place) game.homeCp = game.checkpoint;
   if (place === 'cave' && !cave) cave = buildCave();
-  world = combat.world = place === 'cave' ? cave : place === 'hall' ? p2.hall() : place === 'valley' ? p2.valley() : place === 'deep' ? p2.deep() : overworld;
+  world = combat.world = place === 'cave' ? cave : place === 'hall' ? p2.hall() : place === 'valley' ? p2.valley() : place === 'deep' ? p2.deep() : place === 'room' ? p2.room() : place === 'den' ? p2.den() : overworld;
   game.place = place; game.inCave = place === 'cave';
   game.krampus = null; game.finale = null; game.bossFight = null; game.zone = null; game.look = game.far = null; game.haven = null; game.justFought = null; game.recall = false; $('bossbar').classList.remove('on');
   player.x = at.x; player.y = at.y; player.vx = player.vy = 0; player.dir = dir; player.invuln = Math.max(player.invuln > 1e6 ? 0 : player.invuln, 1.5);
   for (const f of combat.sentries) { f.x = player.x + 20; f.y = player.y + 6; }
-  if (place === 'valley' || place === 'deep') game.checkpoint = { x: Math.round(at.x), y: Math.round(at.y) }; else if (place !== 'hall') game.checkpoint = place === 'cave' ? { ...doorSpot } : { x: Math.round(at.x), y: Math.round(at.y) };
+  if (place === 'valley' || place === 'deep' || place === 'den') game.checkpoint = { x: Math.round(at.x), y: Math.round(at.y) }; else if (place !== 'hall' && place !== 'room') game.checkpoint = place === 'cave' ? { ...doorSpot } : { x: Math.round(at.x), y: Math.round(at.y) };
   game.cam.x = player.x - VW / 2; game.cam.y = player.y - VH / 2 - (place === 'cave' ? 60 : 0); game.fadeA = 1;
 }
 // the party is somewhere else already: go and stand with them
@@ -1615,7 +1617,7 @@ function onSecretSpot(it) {
 // After a boss, one step back to the clearing. Whatever still lies on the snow comes along.
 // (it is an offer for just afterwards: it fades once the hero has walked away from the place, or after a minute)
 const offerRecall = () => { game.recall = { x: player.x, y: player.y, t: 0 }; };
-const canRecall = () => !!game.recall && game.state === 'play' && !game.bossFight && !game.inCave && !game.pvp && !game.scene && !dialog.open && !player.dead && !combat.pickups.some((k) => k.kind === 'key');
+const canRecall = () => !!game.recall && !indoors() && game.state === 'play' && !game.bossFight && !game.inCave && !game.pvp && !game.scene && !dialog.open && !player.dead && !combat.pickups.some((k) => k.kind === 'key');
 function recall() {
   if (!canRecall()) return;
   gather(); game.recall = false; game.justFought = null;
@@ -1666,7 +1668,7 @@ function onKey(id) {
 // joining a friend's world: start at the clearing (no foes there), and at level 2 at least, so a
 // brand-new Santa can pick an ability path straight away
 function onJoined() {
-  if (game.inCave || game.place === 'hall') { player.dead = false; player.hp = player.maxHp; if (!game.checkpoint) game.checkpoint = { ...doorSpot }; save(); return; }
+  if (game.inCave || indoors()) { player.dead = false; player.hp = player.maxHp; if (!game.checkpoint) game.checkpoint = { ...doorSpot }; save(); return; }
   const h = world.hub;
   player.x = h.x + 46; player.y = h.y + 70; player.vx = player.vy = 0; player.dead = false; player.hp = player.maxHp;
   for (const s of combat.sentries) { s.x = player.x + 20; s.y = player.y + 6; }
@@ -1762,7 +1764,7 @@ function update(dt) {
   if (overlays.map) { if (game.pvp && !lobbyMap()) showOverlay('map', false); else drawMap(); }
   if (game.paused) { updateHudDom(); return; }
   game.playT = (game.playT || 0) + dt;
-  if (!game.inCave && !game.pvp && game.place !== 'hall' && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) storyMap().reveal(player.x, player.y, 320);
+  if (!game.inCave && !game.pvp && !indoors() && Math.floor(game.t * 5) !== Math.floor((game.t - dt) * 5)) storyMap().reveal(player.x, player.y, 320);
 
   // the mouse aims attacks at the cursor while clicking or holding
   const m = input.click || (input.mouseDown && !input.touchMode ? input.mouse : null);
@@ -1771,7 +1773,7 @@ function update(dt) {
   if (combat.stopT > 0) { combat.stopT -= dt; dt *= 0.12; } // a heavy blow lands
   if (menu.open && game.multiplayer && player.hp < menu.hp0 - 1) menu.close(); // hurt while choosing: back to the fight
   updateView(dt); turnTorch(dt);
-  const busy = dialog.open || !!(game.far && game.far.t) || game.finale?.stage === 'credits';
+  const busy = dialog.open || !!(game.far && game.far.t) || game.finale?.stage === 'credits' || !!game.scene;
   const talking = dialog.open; // the press that closes a message must not open it again
   if (dialog.open) dialog.update(dt);
   const pvp = game.pvp; if (pvp) pvp.before(dt);
@@ -1785,7 +1787,7 @@ function update(dt) {
     ui.banner(player.level < 2 ? 'Reach level 2 to unlock abilities' : !player.path ? `Choose an ability path (${how})` : `Nothing is in that slot yet (${how})`);
   }
   if (!busy || pvp || game.far) {
-    if (!game.inCave && game.place !== 'hall' && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
+    if (!game.inCave && game.place !== 'hall' && game.place !== 'room' && !pvp) { manageEncounters(); manageBoss(); manageCaches(); }
     combat.update(dt, player);
     for (const ev of combat.events) {
       if (ev.type === 'kill') { if (pvp) { killPerks(ev.e); pvp.onKill(ev.e); } else onKill(ev.e); }
@@ -1808,6 +1810,7 @@ function update(dt) {
   if (!pvp) p2.update(dt);
   if (cave?.choice) for (const q of cave.sigils) q.hot = Math.hypot(player.x - q.x, player.y - q.y) < 44;
   if (game.scene) game.scene.t += dt;
+  if (game.scene?.kind === 'end2' && game.scene.t > 5.5 && (input.pressed('start') || input.pressed('attack') || input.anyTap)) { setScene(null); p2.afterEnd(); return; }
   game.fadeA = Math.max(0, (game.fadeA || 0) - dt * 0.8);
 
   if (player.dead && game.state === 'play' && !pvp) {
@@ -1847,9 +1850,10 @@ function update(dt) {
   const focus = bf || (game.inCave && game.finale?.stage !== 'approach' && game.finale?.stage !== 'approach2' ? game.krampus : null);
   if (viewing()) { game.cam.x = game.far.x - VW / 2; game.cam.y = game.far.y - VH / 2; fx = game.far.x; fy = game.far.y; }
   else if (game.look) { fx = game.look.x; fy = game.look.y; if ((game.look.t -= dt) <= 0 && !dialog.open) game.look = null; }
+  if (world.still && !viewing()) { fx += (world.still[0] - fx) * 0.86; fy += (world.still[1] - fy) * 0.8; } // (a small room is looked at whole)
   if (focus && !focus.dead) {
     fx += clamp((focus.x - player.x) * 0.4, -VW * 0.3, VW * 0.3);
-    fy += clamp((focus.y - 30 - player.y) * 0.4, -VH * 0.28, VH * 0.28);
+    fy += focus.tall ? clamp((focus.y - focus.tall - player.y) * 0.56, -VH * 0.36, VH * 0.3) : clamp((focus.y - 30 - player.y) * 0.4, -VH * 0.28, VH * 0.28);
   }
   const k2 = game.far && game.far.t > 0.45 ? 1 : game.look || game.lookT > 0 ? Math.min(1, dt * 1.6) : k; game.lookT = game.look ? 1.4 : Math.max(0, (game.lookT || 0) - dt); // (a slow look at something far off, and back)
   game.cam.x += (fx - VW / 2 - game.cam.x) * k2;
@@ -1857,10 +1861,10 @@ function update(dt) {
   // music follows the action
   game.victoryT = Math.max(0, (game.victoryT || 0) - dt);
   const sk = game.scene?.kind;
-  if (sk) music('peter', 1);
+  if (sk) music(sk === 'end2' ? 'home' : 'peter', 1);
   else if (bf && bf.krampus) music(bf.phase >= 4 && !(bf.phase === 5 && bf.pending3) ? 'krampus3' : bf.phase >= 2 ? 'krampus2' : 'krampus');
   else if (game.inCave) music('lair', 1.5);
-  else if (bf && !bf.dead) music((bf.songs || ['boss', 'boss2', 'boss3'])[bf.phase === 3 && !bf.pending3 ? 2 : bf.phase >= 2 ? 1 : 0]);
+  else if (bf && !bf.dead) { const l = bf.songs || ['boss', 'boss2', 'boss3']; music(l[Math.min(l.length, bf.phase) - 1 - (bf.pending3 ? 1 : 0)]); }
   else if (pvp) music(...pvp.song());
   else if (game.victoryT > 0) music('victory');
   else music(regionSong(dt), 1.5);
@@ -1900,9 +1904,9 @@ function render() {
   let cy = Math.round(world.H < VH ? (world.H - VH) / 2 : clamp(game.cam.y, 0, world.H - VH));
   game.view.x = cx; game.view.y = cy;
   if (combat.shakeA > 0) { cx += Math.round((Math.random() - 0.5) * combat.shakeA * 2); cy += Math.round((Math.random() - 0.5) * combat.shakeA * 2); }
-  ctx.globalAlpha = 1; echo.on = !!world.torch; echo.list.length = 0;
+  ctx.globalAlpha = 1; echo.on = !!(world.torch || world.marks); echo.list.length = 0;
   world.drawGround(ctx, cx, cy, VW, VH);
-  if (game.state !== 'title') { if (!game.inCave && !world.torch) player.drawPrints(ctx, cx, cy); combat.drawGround(ctx, cx, cy, game.t); }
+  if (game.state !== 'title') { if (!game.inCave && !world.torch && !indoors()) player.drawPrints(ctx, cx, cy); combat.drawGround(ctx, cx, cy, game.t); }
   world.prefetch(cx, cy, VW, VH);
   updateSmoke(1 / 60, cx, cy);
 
@@ -1952,14 +1956,14 @@ function render() {
   }
   if (playing) combat.drawEffects(ctx, cx, cy);
   // falling snow lives in the world: each flake is lit by the lights it falls through
-  const outside = !game.inCave && game.place !== 'hall' && !world.torch;
+  const outside = !game.inCave && !indoors() && !world.torch;
   if (outside && weather) {
     const wdt = Math.min(0.05, Math.max(0, game.t - lastWeatherT)); lastWeatherT = game.t;
     weather.update(wdt, cx, cy, VW, VH);
   }
 
   drawLighting(cx, cy);
-  if (world.torch && playing) combat.drawDark(ctx, cx, cy);
+  if ((world.torch || world.marks) && playing) combat.drawDark(ctx, cx, cy);
   if (outside && weather) weather.draw(ctx, cx, cy, VW, VH, lastLights.map((v) => ({ x: v.x, y: v.y, r: v.r, cold: v.L.cold })), playing ? { x: player.x - cx, y: player.y - 18 - cy, r: 105 } : null);
   // while the night hushes around a spell, whoever cast it stays lit
   if (playing && combat.fx.hushA > 0.12 && !game.scene && !player.dead && !game.pvp?.hidden()) player.draw(ctx, cx, cy, game.t);
@@ -1989,6 +1993,9 @@ function sceneText(text, y, size, color, alpha) {
 // the end card, after the last scene (cine.js)
 function drawScene() {
   const s = game.scene, t = s.t;
+  if (s.kind === 'end2') { // and this time it is
+    ctx.fillStyle = `rgba(4,6,16,${Math.min(1, t / 2)})`; ctx.fillRect(0, 0, VW, VH); drawSnow(); sceneText('Christmas Lost', VH * 0.3, 16, '#f0c94e', t - 1.5); sceneText('Merry Christmas', VH * 0.45, 8, '#ffffff', t - 3.5); sceneText('The End', VH * 0.58, 8, '#bcd0ec', t - 4.6); sceneText(input.touchMode ? 'Tap to go on' : 'Press Enter to go on', VH * 0.82, 8, '#7f8fa8', t > 5.5 ? 0.5 + 0.5 * Math.sin(t * 3) : 0); return;
+  }
   if (s.kind === 'end') {
     ctx.fillStyle = `rgba(4,6,16,${Math.min(1, t / 2)})`; ctx.fillRect(0, 0, VW, VH);
     drawSnow();
@@ -2135,7 +2142,7 @@ function updateHudDom() {
     if (c.textContent !== pc) { c.textContent = pc; el.classList.toggle('empty', pc === '0'); }
   }
   const rb = $('recallBtn'), show = canRecall() && !game.far; if (rb.classList.contains('on') !== show) { rb.classList.toggle('on', show); if (show) rb.textContent = `Recall to ${game.place === 'valley' ? 'the Landing' : game.place === 'deep' ? 'the Coat Room' : 'the Clearing'}${input.touchMode ? '' : ` [${shortKey('recall')}]`}`; }
-  document.body.classList.toggle('has-gifts', player.inv?.gift !== undefined && (game.place === 'valley' || game.place === 'deep') && !game.pvp);
+  document.body.classList.toggle('has-gifts', player.inv?.gift !== undefined && (game.place === 'valley' || game.place === 'deep' || game.place === 'den') && !game.pvp);
   const gc = String(player.inv?.gift || 0); for (const el of document.querySelectorAll('.gift-slot')) { const c = el.querySelector('.count'); if (c.textContent !== gc) { c.textContent = gc; el.classList.toggle('empty', gc === '0'); } }
   const wn = String(player.cookies || 0);
   if ($('walletN').textContent !== wn) $('walletN').textContent = wn;

@@ -3,7 +3,7 @@
 // down, a crossroads, three grounds that belong to three brothers, and at the far end of it a tree.
 import { rng, hash2, fbm, vnoise, col, clamp } from './util.js';
 import { land } from './land.js';
-import { valleyArt } from './valleyart.js';
+import { stumpOf, valleyArt } from './valleyart.js';
 import { POSTS, CRACKS } from './yule.js';
 import { familyType } from './mobs.js';
 
@@ -90,7 +90,7 @@ const CAUTION = [
 ];
 
 export function buildValley(art) {
-  const V = valleyArt(), open = new Field(-420), way = new Field(-400), rock = new Field(0), R0 = rng(908), trails = [];
+  let treeProp = null; const V = valleyArt(), open = new Field(-420), way = new Field(-400), rock = new Field(0), R0 = rng(908), trails = [];
   for (const r of ROADS) { const pts = curve(r.pts); trails.push({ ...r, pts, dest: { id: r.id, boss: !!r.boss } }); pts.forEach(([x, y], i) => { if (i % 2) return; open.dab(x, y, 440, (d) => r.hw - d); way.dab(x, y, 90, (d) => 30 - d); if (r.rock && i > 60) rock.dab(x, y, 440, (d) => clamp(1.6 - d / 260, 0, 1)); }); }
   for (const [[x, y], r] of PLACES) open.dab(x, y, r + 420, (d) => r - d); rock.dab(...S.gully, 640, (d) => clamp(2 - d / 330, 0, 1)); rock.dab(...S.tree, 640, (d) => clamp(1.8 - d / 330, 0, 1));
   way.dab(...S.camp, 170, (d) => 128 - d); way.dab(...S.farm, 110, (d) => 74 - d);
@@ -149,7 +149,7 @@ export function buildValley(art) {
       const m = S.smoke; L.keep(m[0], m[1], 290); L.add(V.smokehouse, m[0], m[1] - 236); L.rect(m[0] - 74, m[1] - 270, m[0] + 74, m[1] - 236); L.light(m[0], m[1] - 246, 130, { c: '255,140,60', flicker: true }); L.smoke(m[0] - 44, m[1] - 380); L.smoke(m[0] + 44, m[1] - 380);
       for (const [dx, dy] of [[-236, -120], [236, -110], [-272, 40], [270, 60], [-190, 190], [196, 188]]) { L.add(V.rack, m[0] + dx, m[1] + dy); L.rect(m[0] + dx - 34, m[1] + dy - 6, m[0] + dx + 34, m[1] + dy); L.light(m[0] + dx, m[1] + dy - 20, 84, { c: '255,140,60', flicker: true }); L.keep(m[0] + dx, m[1] + dy, 44); }
       /* the tree */
-      const t = S.tree; L.add(V.tree, t[0], t[1]); L.rect(t[0] - 150, t[1] - 60, t[0] - 56, t[1] - 4); L.rect(t[0] + 56, t[1] - 60, t[0] + 150, t[1] - 4); L.rect(t[0] - 60, t[1] - 70, t[0] + 60, t[1] - 18); for (const s of [-1, 1]) { L.circ(t[0] + s * 170, t[1] - 4, 18); L.circ(t[0] + s * 214, t[1] + 6, 12); } L.keep(t[0], t[1], 270); glowed.push(L.light(t[0], t[1] - 20, 90, { c: '150,120,220' })); L.light(t[0], t[1] + 60, 150, { cold: true }); fire(...fires[4], 'It takes a long time to light. Nothing here wants to burn.');
+      const t = S.tree; treeProp = L.add(V.tree, t[0], t[1]); L.rect(t[0] - 150, t[1] - 60, t[0] - 56, t[1] - 4); L.rect(t[0] + 56, t[1] - 60, t[0] + 150, t[1] - 4); L.rect(t[0] - 60, t[1] - 70, t[0] + 60, t[1] - 18); for (const s of [-1, 1]) { L.circ(t[0] + s * 170, t[1] - 4, 18); L.circ(t[0] + s * 214, t[1] + 6, 12); } L.keep(t[0], t[1], 270); glowed.push(L.light(t[0], t[1] - 20, 90, { c: '150,120,220' })); L.light(t[0], t[1] + 60, 150, { cold: true }); fire(...fires[4], 'It takes a long time to light. Nothing here wants to burn.');
       // (grow: 1 whole, 0 gone. Letting go, it shakes, snaps in the middle, and both halves drop away)
       for (const r of roots) L.own(t[0], t[1] + 3 + r.k, (g, ox, oy, now) => { if (r.grow <= 0) return; const im = V.roots[r.k], X = round(t[0] - ox), Y = round(t[1] + 14 - oy), h = im.width >> 1; if (r.grow >= 1) { g.drawImage(im, X - h, Y - im.height); return; } const u = 1 - r.grow, sh = u < 0.36 ? round(sin(now * 70) * 3 * (u / 0.36)) : 0, f = max(0, (u - 0.36) / 0.64); if (!f) { g.drawImage(im, X - h + sh, Y - im.height); return; }
         g.save(); g.globalAlpha = min(1, (1 - f) * 2.4); for (const s of [-1, 1]) { g.save(); g.translate(X + s * (h / 2 + f * 46), Y - im.height / 2 - 14 * sin(f * PI) + f * f * 52); g.rotate(s * f * 0.9); g.drawImage(im, s < 0 ? 0 : h, 0, h, im.height, -h / 2, -im.height / 2, h, im.height); g.restore(); } g.restore(); });
@@ -172,6 +172,7 @@ export function buildValley(art) {
     },
   });
   // (presents are drawn by the game, which knows which are open)
+  w.fell = () => { treeProp.img = stumpOf(V.tree).img; }; // (the end of Part Two)
   w.presents = presents; w.bossZone = (id) => dests.find((d) => d.id === id) || null; w.zone = (id) => zones.find((z) => z.id === id) || null; w.hub = { x: S.camp[0], y: S.camp[1], r: 170 }; w.xpMul = 1.5; w.glow = glowed[0];
   return w;
 }

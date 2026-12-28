@@ -1,6 +1,7 @@
 // The creatures of the cave (Part Two). They have never seen the sky. One family for each of the three who live down here:
 // noses for the Sniffer, things with hinges for the Slammer, and wax for the Stealer. Their eyes, where they have any, are pale.
 import { PixBuf, col, hash2 } from './util.js';
+import { yulekit } from './grylaart.js';
 
 export const MOB_TYPES3 = {
   // before the threshold
@@ -15,8 +16,11 @@ export const MOB_TYPES3 = {
   wickling: { name: 'Wickling', role: 'chaser', hp: 42, dmg: 15, speed: 108, range: 20, windup: 0.34, recover: 0.6, xp: 11, r: 6, lunge: 240 },
   tallow: { name: 'Tallow Imp', role: 'shooter', hp: 42, dmg: 11, speed: 56, ranged: true, keep: 112, windup: 0.5, recover: 0.85, cd: 1.6, xp: 13, r: 7, shot: 'wax', shotSpeed: 145, shots: [-0.26, 0, 0.26], wave: [10, 5] },
   chandler: { name: 'Old Chandler', role: 'heavy', hp: 250, dmg: 30, speed: 42, range: 28, aoe: 48, windup: 0.78, recover: 1.0, xp: 42, r: 12, big: true, lunge: 120 },
+  // in the kitchen
+  yulekit: { name: 'Yule Cat', role: 'chaser', hp: 44, dmg: 15, speed: 122, range: 20, windup: 0.3, recover: 0.55, xp: 12, r: 7, lunge: 330 },
 };
 export const FAMILIES3 = {
+  gryla: { chaser: 'yulekit', shooter: 'keyling', heavy: 'chandler' },
   sniffer: { chaser: 'snuffler', shooter: 'sneezer', heavy: 'tuskmole' },
   slammer: { chaser: 'knocker', shooter: 'keyling', heavy: 'doorward' },
   candle: { chaser: 'wickling', shooter: 'tallow', heavy: 'chandler' },
@@ -28,6 +32,7 @@ const fleck = (pb, x0, y0, w, h, base, c, n, seed) => { for (let k = 0; k < n; k
 const fire = (pb, x, y, ph) => { pb.rect(x - 1, y - 4, 3, 5, K('#ff8a3c')); pb.rect(x - 1 + ph, y - 6, 2, 4, K('#ffd36b')); pb.rect(x, y - 3, 1, 3, K('#fff6d8')); };
 
 export const MAKERS3 = {
+  yulekit, // hers, and her mother's before her
   snuffler(ph, hot) { // a long low thing that is nearly all snout
     const pb = new PixBuf(28, 22), S = K('#8a7a8e'), Sd = K('#5e5266'), P = K('#d89aa0'), Pd = K('#a8646e');
     for (const [x, l] of [[4, ph], [8, 1 - ph], [13, ph], [16, 1 - ph]]) { pb.rect(x, 15, 2, 5 - l, Sd); pb.rect(x, 19 - l, 3, 1, P); }

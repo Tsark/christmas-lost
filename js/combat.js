@@ -119,7 +119,8 @@ export class Combat {
     sfx(e.vulnerable > 0 || d > 40 ? 'bigHit' : 'hit', 0.8);
     const k = e.boss || e.object ? 0 : e.T.big ? kb * 0.35 : kb || 0;
     e.kx += Math.cos(ang) * k; e.ky += Math.sin(ang) * k * 0.8;
-    if (opts.stun) { e.stunT = Math.max(e.stunT, opts.stun * (e.boss ? 0.25 : e.T.big ? 0.7 : 1) * (!e.boss && e.stunImm > 0 ? 0.4 : 1)); e.frost = !!opts.frost; if (e.state === 'windup' && !e.boss) e.state = 'chase'; }
+    // (e.steady: the bosses of Part Two shake a stun off, and cannot be stunned again for a few seconds, however much ice there is)
+    if (opts.stun && !(e.steady && e.stunImm > 0)) { e.stunT = Math.max(e.stunT, opts.stun * (e.boss ? 0.25 : e.T.big ? 0.7 : 1) * (!e.boss && e.stunImm > 0 ? 0.4 : 1)); e.frost = !!opts.frost; if (e.state === 'windup' && !e.boss) e.state = 'chase'; }
     if (opts.slow) e.slowT = Math.max(e.slowT, opts.slow);
     const N = e.num; // blows in quick succession add up to one number
     if (N && N.t < 0.2 && this.nums.includes(N) && !opts.lucky) { N.v = +N.v + d; N.t = Math.min(N.t, 0.06); } else e.num = this.number(e.x, (e.hitRect ? e.y - e.hitRect.h - (e.hitRect.lift || 0) : e.y - (e.T.big ? 40 : 30)), d, opts.lucky ? '#ffe066' : e.vulnerable > 0 ? '#ffb84d' : opts.frost ? '#bfe9ff' : '#fff1b0');
@@ -332,7 +333,7 @@ export class Combat {
       } else { e.wallD = 0; e.domD = 0; }
       if (e.stunImm > 0) e.stunImm -= dt;
       // a foe that has just shaken off a stun is only briefly stunned again (no stun-locking whole groups)
-      if (e.stunT > 0) { e.stunT -= dt; e.moving = false; if (e.stunT <= 0) { e.frost = false; e.stunImm = 2.5; } continue; }
+      if (e.stunT > 0) { e.stunT -= dt; e.moving = false; if (e.stunT <= 0) { e.frost = false; e.stunImm = e.steady ? 5 : 2.5; } continue; }
       if (e.custom) { if (e.frame) e.frame(dt, pl, this); else e.update(dt, pl, this); continue; }
       const T = e.T, dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1;
       const spd = T.speed * (e.slowT > 0 ? 0.5 : 1) * (e.affix === 'swift' ? 1.45 : 1);

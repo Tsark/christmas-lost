@@ -4,7 +4,7 @@ import { valleyArt } from './valleyart.js';
 export const GIFT_FULL = 4, GIFT_MOST = 9;
 export const flying = [];
 const { hypot, atan2, cos, sin, min, max, round, PI } = Math;
-const out = (c) => c.world.place === 'valley' || c.world.place === 'deep'; // (nowhere else)
+const out = (c) => c.world.place === 'valley' || c.world.place === 'deep' || c.world.place === 'den'; // (nowhere else)
 let bag = [];
 const next = () => { if (!bag.length) bag = [0, 1, 2, 3].sort(() => Math.random() - 0.5); return bag.pop(); };
 const PAL = [{ c: '#ffd36b', hi: '#fff6d8', deep: '#4a3410', x: ['#ffffff', '#ffd36b', '#ff9a3c'] }, { c: '#6fe0ff', hi: '#e3f8ff', deep: '#12365a', x: ['#ffffff', '#6fe0ff', '#9fb8ff'] }, { c: '#c98aff', hi: '#f2e3ff', deep: '#2c1450', x: ['#ffffff', '#c98aff', '#ffd36b'] }, { c: '#ff6a5e', hi: '#ffe0d8', deep: '#4a1420', x: ['#ffffff', '#ff6a5e', '#d8eeff'] }];
