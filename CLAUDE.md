@@ -199,6 +199,11 @@ Christmas Eve 2026 is the deadline for the family to play it.
   host's world. If a change makes old and new versions unable to play together (a new world layout, new
   messages), raise the number in `PREFIX`. The game loop never stops on an error (it is logged), and runs on in
   a hidden tab while friends are connected.
+- Every boss has a last fire a few steps before its ring (`LAST_FIRES` in world.js, `lastFire` in valley.js and deep.js), besides the older one
+  farther back. Krampus and Gryla need none: a fall there starts again inside. Each group has `enc.road`; `roadQuiet(boss)` in main.js empties
+  that road while the boss is being fought, for five minutes after a lost fight (`flags.fought`), and from its defeat until it can come back.
+  Then everyone on it is back at once, but only once the players are out of sight.
+- Nothing among the abilities gives extra experience (it was too strong, and stacked). Don't bring it back. Four hats still give 10%.
 - Fires are safe: no group lives within 330 px of one (`FIRE_SAFE` in world.js). With foes close by, the fire still sets the
   respawn point (no healing); healing needs a quiet moment. After a fall: 3 s untouchable, 4 s unnoticed, and alone, groups
   beside the respawn point stay away until the player has left it (`game.haven`).

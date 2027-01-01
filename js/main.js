@@ -1137,7 +1137,7 @@ function onKill(e) {
   const enc = e.enc;
   const first = !!(enc && enc.first && !game.flags.firstDone);
   // the very first foe always lifts Santa to level 2, so the ability menu opens up right away
-  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * (e.enc ? world.xpMul || 1 : 1) * ((player.has('starlight') ? 1.1 : 1) + player.pas('xp'))));
+  const xp = first ? Math.max(e.T.xp, player.xpNeeded() - player.xp) : Math.max(1, Math.round((e.xpValue ?? e.T.xp) * (e.xpMul || 1) * XP_RATE * (e.enc ? world.xpMul || 1 : 1) * (player.has('starlight') ? 1.1 : 1)));
   player.addXp(xp, (lvl) => {
     ui.banner(slotsAt(lvl) > slotsAt(lvl - 1) ? `Level ${lvl}!  A new ability slot opens` : `Level ${lvl}!  +${POINTS_PER_LEVEL} ability points`);
     sfx('level');
@@ -1416,6 +1416,7 @@ function manageEncounters() {
     // only the lone first elf exists until Santa has seen the cave door
     const active = enc.first ? !game.flags.firstDone : !!game.flags.sawDoor;
     if (!active) continue;
+    const quiet = roadQuiet(bossOfRoad(enc)); if (quiet) { if (enc.spawned) sweepGroup(enc); enc.hush = true; continue; }
     // the clearing is a safe place: no groups gather within a stone's throw of the campfire
     if (Math.hypot(enc.x - world.hub.x, enc.y - world.hub.y) < world.hub.r + 320) continue;
     // fallen elves come back two minutes later, but only while Santa (and every friend) is away from
@@ -1429,6 +1430,8 @@ function manageEncounters() {
         if (enc.spawned) combat.spawnMember(enc, i, scale, party); // out of sight, so it simply appears
       });
     }
+    // the road is theirs again: all of them are back, but nobody appears in front of anyone's nose
+    if (enc.hush) { if ((guest ? d : dAll) < Math.max(560, VW / 2 + 150)) continue; enc.hush = false; if (!guest) { enc.dead = []; enc.deadAt = []; } }
     const allDead = enc.dead && enc.dead.length && enc.members.every((_, i) => enc.dead[i]);
     // the host keeps foes awake near any player, so it always knows about the fights its friends are in
     const dNear = guest ? d : dAll;
@@ -1482,6 +1485,26 @@ function drawPresent(g, pr, cx, cy, t) {
 // world is by then; its key stays with whoever has it, and it carries finer things than the first time.
 const BACK = 5 * 60000;
 const bossBack = (id) => Date.now() - (game.flags.felled?.[id] || 0) > BACK;
+// beaten before: not until its key has been taken, and not until its time has passed
+const stillDown = (id) => !!game.flags.defeated?.[id] && ((BOSS_IDS.includes(id) && !game.flags.beat?.[id]) || !bossBack(id));
+/* A boss's road is empty while somebody is fighting it, for a while after a fight that was lost (so that the way back is
+   clear), and from the moment it falls until it is ready to come back. enc.road says which road a group lives on;
+   in Part Two the loop that leads back from a brother counts as his too. */
+const ROAD_OF = { farm: 'clod', rim: 'gawk', soot: 'meathook', a: 'sniffer', a2: 'sniffer', b: 'slammer', b2: 'slammer', c: 'candle', c2: 'candle', d: 'gryla' };
+const bossOfRoad = (enc) => ROAD_OF[enc.road] || enc.road;
+const TRY_AGAIN = 5 * 60000, ALL_BOSSES = new Set([...BOSS_IDS, ...SECRET_IDS, ...P2_BOSSES]);
+function roadQuiet(id) {
+  if (!id || !ALL_BOSSES.has(id)) return false;
+  if (game.bossFight?.zone.id === id || stillDown(id)) return true;
+  const t = game.flags.fought?.[id] || 0; return Date.now() - t < TRY_AGAIN;
+}
+const noteFight = (id) => { if (ALL_BOSSES.has(id)) game.flags.fought = { ...(game.flags.fought || {}), [id]: Date.now() }; };
+// whoever is still about on that road goes up in a puff of snow (no reward: nobody fought them)
+function sweepGroup(enc) {
+  for (const e of combat.enemies) if (e.enc === enc && !e.dead && Math.abs(e.x - player.x) < VW / 2 + 40 && Math.abs(e.y - player.y) < VH / 2 + 60) combat.burst(e.x, e.y - 10, ['#ffffff', '#cfe6f6', '#9ab4d8'], 14, 60);
+  combat.despawn(enc);
+}
+const sweepRoad = (id) => { for (const enc of world.encounters) if (enc.spawned && bossOfRoad(enc) === id) sweepGroup(enc); };
 const waiting = new Set(); // beaten bosses who haven't come back yet, to say so when they do
 let tBack = 0;
 function tellBack() {
@@ -1502,8 +1525,7 @@ function manageBoss() {
     const d = Math.hypot(player.x - z.x, (player.y - z.y) * 1.25);
     if (game.justFought === z.id && d > z.r * 1.1) game.justFought = null; // (it never comes back on top of whoever beat it: they must leave first)
     if (d > z.r * 0.55 || game.justFought === z.id) continue;
-    // beaten before: not until its key has been taken, and not until its time has passed
-    if (game.flags.defeated?.[z.id] && ((BOSS_IDS.includes(z.id) && !game.flags.beat?.[z.id]) || !bossBack(z.id))) continue;
+    if (stillDown(z.id)) continue;
     startBoss(z); return;
   }
 }
@@ -1521,7 +1543,7 @@ function startBoss(z, remote) {
   const boss = createBoss(z.id, z, art.boss, world, game.keys, player.level, { ...party, bossHp: party.bossHp * cor.catchUp.hp, bossDmg: party.bossDmg * cor.catchUp.dmg, minion: { hp: cor.rawHp } });
   combat.enemies.push(boss);
   const again = !!game.flags.defeated?.[z.id]; game.recall = false;
-  game.bossFight = { zone: z, boss, here, again };
+  game.bossFight = { zone: z, boss, here, again }; noteFight(z.id); sweepRoad(z.id);
   $('bossName').textContent = BOSS_INFO[z.id].name;
   $('bossbar').classList.add('on');
   if (here && again) { ui.banner(`${BOSS_INFO[z.id].name} has come back`); sfx('roar'); }
@@ -1530,6 +1552,7 @@ function startBoss(z, remote) {
   if (!remote && mp) mp.bossStarted(z.id);
 }
 function endBossFight() {
+  if (game.bossFight && !game.bossFight.boss.dead) noteFight(game.bossFight.zone.id);
   world.setArena(null);
   game.bossFight = null;
   $('bossbar').classList.remove('on');
@@ -1540,7 +1563,7 @@ function onBossDefeated(boss) {
   endBossFight();
   game.flags.defeated = { ...(game.flags.defeated || {}), [id]: true };
   game.flags.felled = { ...(game.flags.felled || {}), [id]: Date.now() };
-  game.justFought = id; offerRecall();
+  game.justFought = id; offerRecall(); sweepRoad(id); if (game.flags.fought) delete game.flags.fought[id];
   save();
   if (p2.isBoss(id)) {
     combat.dropItem(boss.x + 30, boss.y + 10, rollItem(5, 7, Math.random, null, { not: [...player.bag, ...Object.values(player.gear).filter(Boolean)] })); if (!again) combat.dropItem(boss.x - 30, boss.y + 10, rollItem(5, 6));

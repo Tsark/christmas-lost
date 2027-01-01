@@ -107,6 +107,17 @@ const PLACE_TEXT = {
   'The Whispering Stones': ['The stones whisper when the wind blows through them. Runes ring the circle:', '"Put out the lamp. There. Now see who is sitting beside you."'],
   'The Ember Ring': ['A ring of warm stones. The snow melts wherever it touches them. The runes read:', '"Bring what you have. Somebody will bring a spoon."'],
 };
+// the last fire before each guardian's ring, and before the two that no road leads to
+const LAST_FIRES = {
+  laptop: 'The last fire on this road. The logs have been dragged around so that nobody has to sit with their back to the trees.',
+  mirror: 'The last fire on this road. A hand mirror lies beside it in the snow, face down.',
+  phone: 'The last fire on this road. It is very quiet here. Then, not far off: ding.',
+  chocolate: 'The last fire on this road. The snow around it is sticky, and smells wonderful.',
+  money: 'The last fire on this road. A single coin lies at the edge of the light. Nobody has picked it up.',
+  sportscar: 'The last fire on this road. The flames are still leaning over from whatever went past.',
+  yeti: 'A small fire, banked with great care. The footprints around it are as long as a sled.',
+  snowman: 'A small fire, a good way back from the garden. Nobody in there wants it any closer.',
+};
 const KNOCKS = [
   ['A voice behind the door: "Santa?! Thank goodness. Monsters came out of the woods tonight... a giant glowing thing buzzing like a hornet\'s nest."'],
   ['"Something huge went by on all fours, just after midnight. It stopped at our gate. It looked at the little sled for the longest time." The door stays shut.'],
@@ -833,7 +844,7 @@ export function buildWorld() {
         const type = f > 0.55 && k === 0 && R() < 0.7 ? 'brute' : R() < 0.32 ? 'ember' : 'coal';
         members.push({ type: familyType(fam, type), dx: Math.round((R() - 0.5) * 70), dy: Math.round((R() - 0.5) * 46) });
       }
-      encounters.push({ id: 'e' + encounters.length, x: Math.round(q[0]), y: Math.round(q[1]), members, fam });
+      encounters.push({ id: 'e' + encounters.length, x: Math.round(q[0]), y: Math.round(q[1]), members, fam, road: t.dest.id });
     }
   }
   // the very first foe: a lone coal elf on the claw-track trail, just before the ice cave
@@ -854,13 +865,14 @@ export function buildWorld() {
         const type = g === 1 && k === 0 ? 'brute' : R() < 0.35 ? 'ember' : 'coal';
         members.push({ type: familyType(fam, type), dx: Math.round((R() - 0.5) * 60), dy: Math.round((R() - 0.5) * 40) });
       }
-      encounters.push({ id: 'p' + p.id + g, poi: p.id, x: Math.round(s[0]), y: Math.round(s[1]), members, fam });
+      encounters.push({ id: 'p' + p.id + g, poi: p.id, x: Math.round(s[0]), y: Math.round(s[1]), members, fam, road: p.road });
     }
   }
 
   // a fire is a safe place: no group makes its home within sight of one (taken out last, so nothing else moves)
-  const FIRE_SAFE = 330, fires = interact.filter((i) => i.rest);
-  for (let i = encounters.length - 1; i >= 0; i--) if (!encounters[i].first && fires.some((f) => Math.hypot(f.x - encounters[i].x, f.y - encounters[i].y) < FIRE_SAFE)) encounters.splice(i, 1);
+  const FIRE_SAFE = 330;
+  const quietFires = () => { const fires = interact.filter((i) => i.rest); for (let i = encounters.length - 1; i >= 0; i--) if (!encounters[i].first && fires.some((f) => Math.hypot(f.x - encounters[i].x, f.y - encounters[i].y) < FIRE_SAFE)) encounters.splice(i, 1); };
+  quietFires();
 
   /* ---------- caches and hidden presents (own random stream: nothing else moves) ---------- */
   const caches = [], presents = [];
@@ -1197,6 +1209,44 @@ export function buildWorld() {
         decal(x - 2, y - 2, x + 3, y + 3, (put) => { put(x, y, col('#3a4868')); put(x + 1, y, col('#3a4868')); put(x, y + 1, col('#5a6a8a')); });
       }
     }
+  }
+
+  /* ---------- the last fires: one beside the way, a few steps before each ring (laid in late, no random numbers:
+     nothing else moves) ---------- */
+  {
+    const places2 = [...trails.filter((t) => t.dest.boss).map((t) => ({ z: t.dest, way: t.pts, off: 64 })), ...secrets.filter((z) => z.boss && z.way.length).map((z) => ({ z, way: z.way, off: 48 }))];
+    const ok = (x, y) => {
+      for (let k = 0; k < 16; k++) for (const r of [0, 20, 40]) {
+        const px = x + Math.cos((k / 8) * Math.PI) * r, py = y + Math.sin((k / 8) * Math.PI) * r;
+        if (riverV(px, py) > -0.4 || lakeV(px, py) > -0.3 || faceDepth(px, py) || bridgeAt(px, py)) return false;
+      }
+      return clearOfTrail(x, y, 0.3) && clearOfTrail(x - 16, y, 0.1) && clearOfTrail(x + 16, y, 0.1) && !solids.some((q) => x > q.x0 - 40 && x < q.x1 + 40 && y > q.y0 - 40 && y < q.y1 + 50)
+        && !interact.some((q) => Math.hypot(q.x - x, q.y - y) < 76) && !caches.some((q) => Math.hypot(q.x - x, q.y - y) < 76);
+    };
+    for (const { z, way, off } of places2) {
+      let best = null, bs = 1e9;
+      for (let i = 1; i < way.length - 1; i++) {
+        const q = way[i], d = Math.hypot(q[0] - z.x, q[1] - z.y); if (d < z.r + 70 || d > z.r + 420) continue;
+        const dx = way[i + 1][0] - way[i - 1][0], dy = way[i + 1][1] - way[i - 1][1], l = Math.hypot(dx, dy) || 1;
+        for (const s of [1, -1]) for (const more of [0, 14, 28]) {
+          const x = Math.round(q[0] - (dy / l) * (off + more) * s), y = Math.round(q[1] + (dx / l) * (off + more) * s), far = Math.hypot(x - z.x, y - z.y), score = Math.abs(far - z.r - 110) + more;
+          if (far > z.r + 60 && score < bs && ok(x, y)) { bs = score; best = [x, y, q]; }
+        }
+      }
+      if (!best) continue; // (tools/check: there is one for each of them)
+      const [x, y, q] = best, on = (px, py, r) => Math.hypot(px - x, (py - y) * 1.15) < r || Math.hypot(px - (x + q[0]) / 2, (py - (y + q[1]) / 2) * 1.15) < 30;
+      for (let i = props.length - 1; i >= 0; i--) {
+        const p = props[i]; if (p.present || p.flat) continue; let hit = on(p.x, p.y, 44);
+        if (!hit && p.kind === 'tree' && p.y > y && p.y < y + 240 && Math.abs(p.x - x) < 80) for (let k = 20; k < p.h - 10 && !hit; k += 10) hit = Math.hypot(p.x - x, (p.y - k - (y - 12)) * 1.15) < 66; // (its crown would hide the flames)
+        if (!hit) continue; props.splice(i, 1); for (let j = circles.length - 1; j >= 0; j--) if (Math.abs(circles[j].x - p.x) < 2 && Math.abs(circles[j].y - p.y) < 9) circles.splice(j, 1);
+      }
+      for (let i = circles.length - 1; i >= 0; i--) if (on(circles[i].x, circles[i].y, 40)) circles.splice(i, 1);
+      F.open.stamp(x, y, 46, 30); F.open.stamp((x + q[0]) / 2, (y + q[1]) / 2, 34, 24);
+      const p = add(art.campfire, x, y); props.pop(); let lo = 0, hi = props.length; while (lo < hi) { const m = (lo + hi) >> 1; if (props[m].y < p.y) lo = m + 1; else hi = m; } props.splice(lo, 0, p);
+      circ(x, y - 6, 14); lights.push({ x, y: y - 14, r: 120, flicker: true }); z.fire = { x, y };
+      interact.push({ x, y: y + 8, r: 30, label: 'Rest', rest: true, text: [LAST_FIRES[z.id], '(Resting here will heal Santa and save your progress.)'] });
+    }
+    quietFires();
   }
 
   /* ---------- Peter's house (own random stream; laid in last so nothing else moves) ----------
